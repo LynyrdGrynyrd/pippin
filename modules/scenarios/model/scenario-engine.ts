@@ -2,6 +2,12 @@ import { isActiveProject, missingCosts, noRank } from '@/modules/projects/model'
 import type { PrismProject } from '@/modules/projects/model';
 import type { ScenarioDecision, ScenarioResult, ScenarioDelta } from './scenario';
 
+/** Compare and add budget amounts in whole cents so an exact fit stays within the limit. */
+export const cents = (dollars: number) => Math.round(dollars * 100);
+
+const totalDollars = (projects: PrismProject[]) =>
+  projects.reduce((sum, p) => sum + cents(p.financials.resourcesRemaining), 0) / 100;
+
 /**
  * Compute aggregate portfolio metrics for a subset of the active projects: a project killed or
  * completed since a scenario was saved counts for nothing in it.
@@ -24,13 +30,14 @@ export function calculateScenarioResult(
 
   const totalEcv = included.reduce((sum, p) => sum + (p.financials.ecv ?? 0), 0);
   const inDollars = included.filter(countsDollars);
-  const totalResources = inDollars.reduce((sum, p) => sum + p.financials.resourcesRemaining, 0);
+  const totalResources = totalDollars(inDollars);
   const withEcv = included.filter((p) => p.financials.ecv !== null);
   // Both sides over the same projects: an ECV whose cost is in person-days has no dollars to divide by.
   // A cost nobody entered counts as $0 in both, so the PI would look better than it is.
-  const comparable = inDollars.filter((p) => p.financials.ecv !== null && missingCosts(p) === null);
+  const costed = inDollars.filter((p) => missingCosts(p) === null);
+  const comparable = costed.filter((p) => p.financials.ecv !== null);
   const comparableEcv = comparable.reduce((sum, p) => sum + (p.financials.ecv ?? 0), 0);
-  const comparableResources = comparable.reduce((sum, p) => sum + p.financials.resourcesRemaining, 0);
+  const comparableResources = totalDollars(comparable);
   const portfolioPi = comparableResources === 0 ? null : comparableEcv / comparableResources;
 
   // Over the projects whose stored pay-off has both.
@@ -50,6 +57,7 @@ export function calculateScenarioResult(
     projectCount: included.length,
     projectsWithoutEcv: included.length - withEcv.length,
     projectsInPersonDays: included.length - inDollars.length,
+    projectsMissingCosts: inDollars.length - costed.length,
     projectsWithPayoff: fpom.length,
     aggregateRov,
     meanSuccessFactor,
@@ -114,19 +122,34 @@ export function optimizePortfolio(
 ): string[] {
   const candidates = projects
     .filter(isFundable)
-    .map((p) => ({ id: p.id, pi: p.financials.ecv / p.financials.resourcesRemaining, resources: p.financials.resourcesRemaining }))
+    .map((p) => ({ id: p.id, pi: p.financials.ecv / p.financials.resourcesRemaining, cost: cents(p.financials.resourcesRemaining) }))
     .sort((a, b) => (a.pi === b.pi ? 0 : b.pi - a.pi)); // two projects at Infinity stay in order
 
   const included: string[] = [];
-  let remaining = resourceConstraint;
+  let remaining = cents(resourceConstraint);
   for (const c of candidates) {
     // One too big for what is left is passed over, and the next in PI order gets its chance.
-    if (c.resources <= remaining) {
+    if (c.cost <= remaining) {
       included.push(c.id);
-      remaining -= c.resources;
+      remaining -= c.cost;
     }
   }
   return included;
+}
+
+/** A project no longer open counts on neither side, even when its id is still in a saved selection. */
+export function selectionChanges(projects: readonly PrismProject[], before: readonly string[], after: readonly string[]) {
+  const reference = new Set(before);
+  const draft = new Set(after);
+  const added: PrismProject[] = [];
+  const removed: PrismProject[] = [];
+  for (const project of projects) {
+    if (!isActiveProject(project)) continue;
+    const was = reference.has(project.id);
+    const now = draft.has(project.id);
+    if (was !== now) (now ? added : removed).push(project);
+  }
+  return { added, removed };
 }
 
 /**

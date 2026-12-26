@@ -44,15 +44,15 @@ const ExportEnvelopeSchema = z.object({
   /** Semver-style schema version. Increment when the shape changes. */
   _version: z.string(),
   /** ISO 8601 timestamp when the export was created. */
-  exportedAt: z.string(),
+  exportedAt: z.iso.datetime({ offset: true }),
   projects: z.array(StoredPrismProjectSchema),
   ideas: z.array(IdeaModelSchema),
   portfolio: PortfolioSchema.nullable(),
-  gateReviews: z.array(GateReviewRecordSchema).default([]),
-  postLaunchReviews: z.array(StoredPostLaunchReviewSchema).default([]),
-  scenarios: z.array(ScenarioSchema).default([]),
-  objectives: z.array(ObjectiveSchema).default([]),
-  scorecards: z.array(ScorecardRecordSchema).default([]),
+  gateReviews: z.array(GateReviewRecordSchema),
+  postLaunchReviews: z.array(StoredPostLaunchReviewSchema),
+  scenarios: z.array(ScenarioSchema),
+  objectives: z.array(ObjectiveSchema),
+  scorecards: z.array(ScorecardRecordSchema),
   /**
    * Revenue and the gridlock threshold, which older files keep beside the portfolio.
    * Read on import only: newer files carry them in `portfolio.settings`.
@@ -155,7 +155,7 @@ function findBadDate(value: unknown, path: readonly (string | number)[] = [], da
  * imported, to follow "<file> was not imported: ". A file of a newer format is refused: its parts
  * this version does not know would be lost. Never throws.
  */
-export function importFromJson(json: string): { data: ImportedData; notes: string[] } | { error: string } {
+export function importFromJson(json: string): { data: ImportedData; exportedAt: string; notes: string[] } | { error: string } {
   let parsed: unknown;
 
   try {
@@ -172,11 +172,21 @@ export function importFromJson(json: string): { data: ImportedData; notes: strin
     };
   }
 
-  const result = ExportEnvelopeSchema.safeParse(parsed);
+  // Only a file that predates a list can omit it. Otherwise restoring a partial
+  // backup would silently clear that list. Always validate any records supplied.
+  const [major, minor = 0] = header.data._version.split('.').map(Number);
+  const result = ExportEnvelopeSchema.safeParse({
+    ...(major === 1 && minor < 1 && { gateReviews: [], postLaunchReviews: [], scenarios: [] }),
+    ...(major === 1 && minor < 2 && { objectives: [] }),
+    ...(major === 1 && minor < 4 && { scorecards: [] }),
+    ...parsed,
+  });
   const legacy = z.object({ projects: z.array(LegacyProjectDecisionsSchema) }).safeParse(parsed);
   if (!result.success || !legacy.success) {
     const [first, ...more] = (result.success ? legacy.error : result.error)?.issues ?? [];
     const others = more.length > 0 ? ` (and ${more.length} more)` : '';
+    const field = first?.path[0];
+    if (typeof field === 'string' && !Object.hasOwn(parsed, field)) return { error: `it is missing ${field}${others}.` };
     return { error: `${placeOf(parsed, first?.path ?? [])} is not valid${others}.` };
   }
   const badDate = findBadDate(result.data);
@@ -204,5 +214,5 @@ export function importFromJson(json: string): { data: ImportedData; notes: strin
     dropped === 0
       ? []
       : [dropped === 1 ? '1 review or scorecard is left out: its project is not in the file.' : `${dropped} reviews and scorecards are left out: their projects are not in the file.`];
-  return { data: whole, notes };
+  return { data: whole, exportedAt, notes };
 }

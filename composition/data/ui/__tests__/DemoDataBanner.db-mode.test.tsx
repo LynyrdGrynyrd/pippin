@@ -69,6 +69,8 @@ describe('DemoDataBanner Start Fresh', () => {
       expect(mockReplaceAll).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ projects: [] }), {
         forgetBrowserData: true,
         replacedBy: 'Start Fresh',
+        expectedVersions: expect.any(String),
+        onBrowserDataError: expect.any(Function),
       }),
     );
     await waitFor(() => expect(state.loadPrismData).toHaveBeenCalled());

@@ -58,6 +58,15 @@ function PreviousDataCard({ onPutBack }: { onPutBack: (request: ReplaceAllReques
   function putBack(): void {
     const copy = readPreviousData();
     if (copy) onPutBack('writes' in copy ? copy : undoRequest(copy));
+    else toast.error('The previous data could not be read. Check browser storage and try again.');
+  }
+
+  function deleteCopy(): void {
+    try {
+      deletePreviousData();
+    } catch {
+      toast.error('This browser could not delete the copy. Check browser storage and try again.');
+    }
   }
 
   return (
@@ -84,7 +93,7 @@ function PreviousDataCard({ onPutBack }: { onPutBack: (request: ReplaceAllReques
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={deletePreviousData}>
+              <AlertDialogAction variant="destructive" onClick={deleteCopy}>
                 Delete Copy
               </AlertDialogAction>
             </AlertDialogFooter>

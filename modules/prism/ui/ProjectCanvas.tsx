@@ -139,7 +139,7 @@ export function ProjectCanvas({ projectId, defaultOpen }: ProjectCanvasProps) {
   return (
     <Card className="shadow-sm">
       <CardHeader className="pb-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-1 items-center gap-2">
             <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <SectionHeader title="Innovation Project Brief" className="mb-0 flex-1" />

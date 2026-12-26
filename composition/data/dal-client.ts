@@ -33,9 +33,9 @@ import type { PostLaunchReview } from '@/modules/gates/model/post-launch-review'
 import { StoredPostLaunchReviewSchema, withReviewType } from '@/modules/gates/model/post-launch-review';
 import * as z from '@/shared/lib/zod';
 import { DATA_FORMAT_KEY, LEGACY_ANALYTICS_KEY, PREVIOUS_DATA_KEY, SHARED_DATA_KEYS, STORAGE_KEYS } from '@/platform/storage/client-storage';
-import type { DataAccessLayer } from './dal';
+import type { BrowserDataChange, DataAccessLayer } from './dal';
 import { DATA_FORMAT, isNewerFormat } from './data-format';
-import { DalHttpError, OutdatedPageError, StorageClearedError, StorageFullError } from './dal-http-error';
+import { DalHttpError, OutdatedPageError, StorageClearedError, StorageFullError, StorageRollbackError } from './dal-http-error';
 import type { PreviousData, PreviousUpdate } from './previous-data';
 import type { ProjectWrite } from './project-write';
 import type { SharedData } from './shared-data';
@@ -251,10 +251,11 @@ function readArray<T>(key: string, schema: z.ZodType<T>): T[] {
   return results;
 }
 
+const isFull = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError';
+
 /** A failed write as the caller hears of it: storage that is full says so, and whether the undo copy is part of it. */
 function writeError(error: unknown): unknown {
-  const full = error instanceof DOMException && error.name === 'QuotaExceededError';
-  return full ? new StorageFullError(readRaw(PREVIOUS_DATA_KEY) !== null, error) : error;
+  return isFull(error) ? new StorageFullError(readRaw(PREVIOUS_DATA_KEY) !== null, error) : error;
 }
 
 // Writes throw (storage is full, or a key could not be read) so the
@@ -277,39 +278,55 @@ function writeKey(key: string, value: unknown): void {
 }
 
 /**
- * Writes several keys, all or nothing, and returns how to put the old values back. A value of
- * `undefined` removes its key. Near the storage limit new values fit only once the old ones are
- * gone, and the old ones only once the new ones are: so a write that does not fit is tried again
- * with the keys emptied first, and putting back empties them first too.
+ * A failed setItem leaves its own key intact. Retry only writes that ran out of room, once
+ * smaller values and removals have made space. Undo only completed changes in reverse order:
+ * each intermediate state fit on the way in, and a blocked write never costs us the old key.
  */
-function writeTogether(entries: readonly (readonly [key: string, value: unknown])[]): () => void {
+function writeTogether(entries: readonly (readonly [key: string, value: unknown])[], browserChanges: readonly BrowserDataChange[] = []): (cause: unknown) => void {
   const texts = [
     ...entries.map(([key, value]) => [key, value === undefined ? null : JSON.stringify(value)] as const),
+    ...browserChanges,
     [DATA_FORMAT_KEY, DATA_FORMAT] as const,
   ];
-  const copies = texts.map(([key]) => [key, window.localStorage.getItem(key)] as const);
-  const empty = () => texts.forEach(([key]) => window.localStorage.removeItem(key));
-  const setAll = (values: readonly (readonly [key: string, text: string | null])[]) => {
-    for (const [key, text] of values) {
-      if (text === null) window.localStorage.removeItem(key);
-      else window.localStorage.setItem(key, text);
-    }
+  const changes = texts.map(([key, text]) => ({ key, text, before: readRaw(key) })).filter(({ text, before }) => text !== before);
+  const done: typeof changes = [];
+  const retry: typeof changes = [];
+  const set = (key: string, text: string | null) => {
+    if (text === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, text);
   };
-  const write = () => setAll(texts);
-  const putBack = () => {
-    empty();
-    setAll(copies);
+  const putBack = (cause: unknown) => {
+    // A blocked removal of the new Undo copy must not prevent restoring the projects.
+    const failures: unknown[] = [];
+    for (const { key, before } of done.reverse()) {
+      try {
+        set(key, before);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new StorageRollbackError(cause, failures);
   };
   try {
-    write();
-  } catch {
-    try {
-      empty();
-      write();
-    } catch (error) {
-      putBack();
-      throw writeError(error);
+    for (const change of changes) {
+      // Some browsers refuse every setItem, even with a quota error. Before our first
+      // change removes a key, check we can still store its value. An identical set is a no-op.
+      if (change.text === null && done.length === 0) set(change.key, change.before);
+      try {
+        set(change.key, change.text);
+        done.push(change);
+      } catch (error) {
+        if (!isFull(error)) throw error;
+        retry.push(change);
+      }
     }
+    for (const change of retry) {
+      set(change.key, change.text);
+      done.push(change);
+    }
+  } catch (error) {
+    putBack(error);
+    throw writeError(error);
   }
   for (const key of SHARED_DATA_KEYS) if (heldKeys && readRaw(key) !== null) heldKeys.add(key);
   requestPersistentStorage();
@@ -474,19 +491,25 @@ function recordStore<T extends StoredRecord>(key: string, read: () => T[], asPro
     versions.set(record.id, record.updatedAt);
   };
 
-  /** The stored records with `record` in its place; throws when the stored copy is gone or is not the one this page read. */
-  function replaced(id: string, record: T): T[] {
+  /** The stored records if this page still has the version it would change. A missing record is already deleted. */
+  function readForWrite(id: string): T[] | null {
     assertCurrent();
     const records = read();
     assertRead(key);
     const stored = records.find((other) => other.id === id);
-    if (!stored) throw new DalHttpError(`"${id}" is no longer in "${key}"`, 404);
+    if (!stored) return null;
     const version = versions.get(id);
     if (version !== undefined && version !== stored.updatedAt) {
       // The stored copy is what the page shows after a refusal, and so what its next save is made from.
       note(stored);
       throw new DalHttpError(`"${id}" in "${key}" changed since this page read it`, 409, asProject(stored));
     }
+    return records;
+  }
+
+  function replaced(id: string, record: T): T[] {
+    const records = readForWrite(id);
+    if (!records) throw new DalHttpError(`"${id}" is no longer in "${key}"`, 404);
     return records.map((other) => (other.id === id ? record : other));
   }
 
@@ -514,7 +537,7 @@ function recordStore<T extends StoredRecord>(key: string, read: () => T[], asPro
       writeArray(key, read().filter((stored) => stored.id !== id));
     },
   };
-  return { methods, replaced, note };
+  return { methods, readForWrite, replaced, note };
 }
 
 /** One project's records of a kind. */
@@ -573,7 +596,8 @@ export const localStorageDAL = {
     /** Also deletes what the DB cascades (db/schema.ts): gate reviews, post-launch reviews, scorecards and scenario links. */
     delete: async (id: string) => {
       // Read all five first, so a key that cannot be read stops the delete before anything is written.
-      const projects = readProjects();
+      const projects = projectStore.readForWrite(id);
+      if (!projects) return;
       const gateReviews = readGateReviews();
       const postLaunchReviews = readPostLaunchReviews();
       const scenarios = readScenarios();
@@ -682,7 +706,7 @@ export const localStorageDAL = {
     },
   },
   /** All or nothing: write every key, re-read each strictly, and put the old values back on any error. */
-  replaceAll: async (snapshot: ReplaceAllSnapshot, previous?: PreviousData) => {
+  replaceAll: async (snapshot: ReplaceAllSnapshot, previous?: PreviousData, _readAt?: string, browserChanges?: readonly BrowserDataChange[]) => {
     const { projects, ideas, portfolio, gateReviews, scenarios, postLaunchReviews, objectives, scorecards } = STORAGE_KEYS;
     // Storage cleared under the page is no reason to refuse: this writes every key anew.
     if (checkOutdated()) throw new OutdatedPageError();
@@ -697,7 +721,7 @@ export const localStorageDAL = {
       [objectives, snapshot.objectives],
       [scorecards, snapshot.scorecards],
       [PREVIOUS_DATA_KEY, previous],
-    ]);
+    ], browserChanges);
     const reread = (key: string): unknown => JSON.parse(window.localStorage.getItem(key) ?? 'null');
     try {
       ReplaceAllSnapshotSchema.parse({
@@ -711,7 +735,7 @@ export const localStorageDAL = {
         scorecards: reread(scorecards),
       });
     } catch (error) {
-      putBack();
+      putBack(error);
       throw error;
     }
     portfolioVersion = versionOf(snapshot.portfolio);

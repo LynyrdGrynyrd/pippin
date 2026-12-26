@@ -46,6 +46,16 @@ describe('AddPrismProjectModal', () => {
     expect(await axe(screen.getByRole('dialog'))).toHaveNoViolations();
   });
 
+  it('lets a keyboard user enter all required fields before the track and rating choices', async () => {
+    const user = userEvent.setup();
+    render(<AddPrismProjectModal open onOpenChange={vi.fn()} trigger={TRIGGER} />);
+    for (const label of ['Project Name', 'Project Lead', 'Sponsor', 'Description']) {
+      expect(screen.getByRole('textbox', { name: label })).toHaveFocus();
+      await user.tab();
+    }
+    expect(screen.getByRole('combobox', { name: 'Track Type' })).toHaveFocus();
+  });
+
   it('reports every missing field at once and adds nothing', async () => {
     const onOpenChange = vi.fn();
     render(<AddPrismProjectModal open onOpenChange={onOpenChange} trigger={TRIGGER} />);

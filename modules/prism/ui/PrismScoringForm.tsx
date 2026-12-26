@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, EyeOff, History } from 'lucide-react';
 import { Card, CardContent } from '@/shared/ui/card';
 import { ScoreButtonGroup } from '@/shared/components/ScoreButtonGroup';
@@ -67,6 +67,18 @@ export function PrismScoringForm({
   earlierWordingUpdatedAt,
 }: PrismScoringFormProps) {
   const [openSections, setOpenSections] = useState<string[]>([PRISM_CRITERIA[0]!.id]);
+  const totalRef = useRef<HTMLDivElement>(null);
+  const [pinTotal, setPinTotal] = useState(false);
+
+  // The scoring buttons reserve 8rem above focus. Let a long name or enlarged text
+  // scroll away when the total grows beyond that space at the default text size.
+  useEffect(() => {
+    const card = totalRef.current;
+    if (!card) return;
+    const observer = new ResizeObserver(() => setPinTotal(card.offsetHeight <= 128));
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
 
   const toggleSection = useCallback((criterionId: string) => {
     setOpenSections((current) =>
@@ -82,17 +94,22 @@ export function PrismScoringForm({
     // Focus scrolls clear of the sticky total.
     <section aria-label={`${raterName}’s PRISM card`} className="flex flex-col gap-3 [&_button]:scroll-mt-32">
       {/* Whose card it is and its total stay in view, on a screen tall enough to spare the room. */}
-      <Card data-tour="prism-score" className="z-10 border-primary/20 bg-[color-mix(in_oklab,var(--color-primary)_5%,var(--color-card))] [@media_screen_and_(min-height:560px)]:sticky [@media_screen_and_(min-height:560px)]:top-0">
+      <Card
+        ref={totalRef}
+        data-tour="prism-score"
+        data-compact={pinTotal}
+        className="top-0 z-10 border-primary/20 bg-[color-mix(in_oklab,var(--color-primary)_5%,var(--color-card))] [@media_screen_and_(min-height:560px)]:data-[compact=true]:sticky"
+      >
         <CardContent className="flex flex-col gap-1 p-3 sm:p-4">
-          <div className="flex items-center justify-between gap-x-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
             <div className="min-w-0">
               <p className="break-words font-semibold">{raterName}</p>
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total PRISM Score</p>
             </div>
             {totalScore === null ? (
-              <p className="shrink-0 text-lg font-semibold tabular-nums text-muted-foreground">{scoredCriteria} of 7 scored</p>
+              <p className="text-lg font-semibold tabular-nums text-muted-foreground">{scoredCriteria} of 7 scored</p>
             ) : (
-              <p className="shrink-0 tabular-nums">
+              <p className="flex flex-wrap items-baseline tabular-nums">
                 <span className="text-3xl font-bold text-primary">{totalScore.toFixed(1)}</span>
                 <span className="ml-1 text-sm text-muted-foreground">/ 100</span>
               </p>
@@ -196,7 +213,7 @@ function CriterionAccordion({
       <button
         type="button"
         onClick={() => onToggle(criterion.id)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left @max-[16rem]:flex-wrap @max-[16rem]:wrap-anywhere"
         aria-expanded={isOpen}
       >
         <div>
@@ -218,7 +235,7 @@ function CriterionAccordion({
       </button>
 
       {isOpen ? (
-        <CardContent className="space-y-4 pt-0">
+        <CardContent className="space-y-4 pt-0 wrap-anywhere @max-[16rem]:px-2">
           {distribution && <p className="text-xs text-muted-foreground">{distribution.text}</p>}
           {criterion.subFactors.map((subFactor) => (
             <SubFactorInput

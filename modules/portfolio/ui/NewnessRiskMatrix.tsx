@@ -3,7 +3,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import { buildNewnessMatrixPoints, classifyProjectRisk, summarizeRiskDistribution } from '@/modules/portfolio/model/newness-matrix';
-import type { NewnessMatrixPoint } from '@/modules/portfolio/model/newness-matrix';
+import { resourceBubbleScale } from './resource-bubble-scale';
 import { isActiveProject, isProductProject, NEWNESS_LABELS } from '@/modules/projects/model';
 import { editHref } from '@/modules/projects/ui/edit-link';
 import { activeAiAdoptionCount, aiAdoptionNote } from '@/modules/projects/ui/product-scope';
@@ -32,14 +32,9 @@ export const RISK_ZONE_SHADE: Record<RiskZone, number> = {
 /** The zones the title counts; only their bubbles leave gray. */
 const HIGH_RISK: ReadonlySet<RiskZone> = new Set(['high', 'very-high']);
 
-/** Bubble diameters, px: area tracks resources remaining, and the smallest stays visible. */
+/** Diameter limits in pixels. Mixed resource units use a common size inside this range. */
 const MIN_D = 8;
 const MAX_D = 28;
-
-function diameter(resourcesRemaining: number, points: readonly NewnessMatrixPoint[]): number {
-  const max = Math.max(0, ...points.map((p) => p.resourcesRemaining));
-  return max === 0 ? MIN_D : Math.max(MIN_D, MAX_D * Math.sqrt(Math.max(0, resourcesRemaining) / max));
-}
 
 /** How many unrated projects the note names; rating one brings the next. */
 const UNRATED_NAMED = 5;
@@ -108,12 +103,16 @@ export function NewnessRiskMatrix({ projects }: NewnessRiskMatrixProps) {
     highRisk === 0
       ? 'No Project Is High Risk by Newness'
       : `${highRisk} of ${allPoints.length} Projects ${highRisk === 1 ? 'Is' : 'Are'} High Risk by Newness`;
-  const unit = new Map(prismProjects.map(p => [p.id, p.financials.resourcesRemainingUnit]));
+  const unit = new Map(classified.map(p => [p.id, p.financials.resourcesRemainingUnit]));
+  const scale = resourceBubbleScale(allPoints.map((p) => ({
+    size: p.resourcesRemaining,
+    resourcesUnit: unit.get(p.projectId)!,
+  })));
 
   return (
     <ChartFrame
       title={title}
-      subtitle="Bubble area: resources remaining"
+      subtitle={scale.subtitle}
       notes={notes}
       table={{
         columns: [
@@ -168,7 +167,7 @@ export function NewnessRiskMatrix({ projects }: NewnessRiskMatrixProps) {
                         className="flex flex-col gap-1"
                       >
                         {points.map((point) => {
-                          const size = diameter(point.resourcesRemaining, allPoints);
+                          const size = Math.max(MIN_D, MAX_D * Math.sqrt(scale.fraction(point.resourcesRemaining)));
                           return (
                             // The name wraps beside its bubble, so every bubble is named at any width.
                             <li key={point.projectId}>

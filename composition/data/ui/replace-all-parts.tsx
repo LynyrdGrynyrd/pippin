@@ -51,7 +51,7 @@ export function Notes({ notes }: { notes: readonly string[] | undefined }) {
 }
 
 /** Cancel and `confirm`. When there is no copy to put back, or one that goes with the page, it says so and offers an export. */
-export function ConfirmFooter({ hasRoom, confirm }: { hasRoom: boolean; confirm: ReactNode }) {
+export function ConfirmFooter({ hasRoom, confirm, offerExport = false }: { hasRoom: boolean; confirm: ReactNode; offerExport?: boolean }) {
   const isLimited = !hasRoom || isAuthEnabled();
   return (
     <>
@@ -64,11 +64,11 @@ export function ConfirmFooter({ hasRoom, confirm }: { hasRoom: boolean; confirm:
           </WarningLine>
         </p>
       )}
-      <AlertDialogFooter>
+      <AlertDialogFooter className="sm:flex-wrap">
         <AlertDialogCancel>Cancel</AlertDialogCancel>
-        {isLimited && (
-          <Button variant="outline" onClick={() => void exportPortfolio()}>
-            Export JSON
+        {(isLimited || offerExport) && (
+          <Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={() => void exportPortfolio()}>
+            {offerExport ? 'Export current portfolio' : 'Export JSON'}
           </Button>
         )}
         {confirm}

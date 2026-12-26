@@ -18,6 +18,7 @@ export function ExploreDemoData() {
 
   async function handleClick(): Promise<void> {
     // Reviews and scenarios load only on the pages that show them. What cannot be read counts as data to lose: ask.
+    const [demo] = (await import('@/composition/demo/demo-sets')).DEMO_SETS;
     await reloadSharedData();
     const s = useStore.getState();
     const isEmpty =
@@ -30,7 +31,6 @@ export function ExploreDemoData() {
         s.objectives.length +
         s.scorecards.length ===
       0;
-    const [demo] = (await import('@/composition/demo/demo-sets')).DEMO_SETS;
     const next = demoRequest(demo);
     if (!isEmpty) {
       setRequest(next);
@@ -41,7 +41,7 @@ export function ExploreDemoData() {
 
   return (
     <>
-      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs [&_svg]:size-3" onClick={() => void handleClick()}>
+      <Button variant="outline" size="sm" className="h-auto min-h-9 max-w-full gap-1 px-2 py-1 text-xs whitespace-normal md:min-h-7 [&_svg]:size-3" onClick={() => void handleClick()}>
         <Database aria-hidden="true" />
         Load Sample Data
       </Button>

@@ -82,8 +82,9 @@ function NextStepAction({
   const page = `/pipeline/${project.id}`;
   const scorecard = isProductProject(project) ? 'PRISM' : 'SPARK';
   const arrow = <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />;
+  const action = 'h-auto min-h-9 py-1 text-center whitespace-normal';
   const to = (href: string, text: string) => (
-    <Button asChild size="sm">
+    <Button asChild size="sm" className={action}>
       <Link href={href}>
         {text}
         {arrow}
@@ -91,7 +92,7 @@ function NextStepAction({
     </Button>
   );
   const edit = (field: string, text: string) => (
-    <Button asChild size="sm">
+    <Button asChild size="sm" className={action}>
       <EditLink projectId={project.id} field={field} onEdit={onEdit}>
         {text}
         {arrow}
@@ -111,7 +112,7 @@ function NextStepAction({
           onOpenChange={onReviewing}
           onFocusLost={onFocusLost}
           trigger={
-            <Button size="sm" disabled={!reviewsLoaded}>
+            <Button size="sm" className={action} disabled={!reviewsLoaded}>
               Record the Gate {step.gate} decision
               {arrow}
             </Button>
@@ -201,7 +202,7 @@ export function ProjectBand({
       </div>
       {step?.kind === 'post-launch-review' && canEdit && <PostLaunchBanner onOpenReview={onPostLaunchReview} />}
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @min-[32rem]:grid-cols-3 @min-[60rem]:grid-cols-6">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-4 @min-[16rem]:grid-cols-2 @min-[32rem]:grid-cols-3 @min-[60rem]:grid-cols-6">
         <Figure
           tour="ecv"
           label="ECV"

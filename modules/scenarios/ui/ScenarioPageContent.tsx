@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
-import type { Scenario } from '@/modules/scenarios/model/scenario';
+import type { OptimizerSettings, Scenario } from '@/modules/scenarios/model/scenario';
 import { calculateScenarioResult } from '@/modules/scenarios/model/scenario-engine';
 import { BudgetOptimizerCard, parseBudget } from './BudgetOptimizerCard';
 import { ScenarioDecisions } from './ScenarioDecisions';
@@ -30,11 +30,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
-import { Save, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { isActiveProject } from '@/modules/projects/model';
+import { SaveScenarioCopy } from './SaveScenarioCopy';
+import { ScenarioComparison, type ComparisonOption } from './ScenarioComparison';
 
 const NEW_NAME = 'My Scenario';
+
+/** A scenario name can repeat. The same number distinguishes the copies in both pickers. */
+function namedScenarios(scenarios: Scenario[]) {
+  const counts = new Map<string, number>();
+  for (const { name } of scenarios) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const reserved = new Set(['All open projects', 'New scenario', 'Previous run', 'Current selection']);
+  const seen = new Map<string, number>();
+  return scenarios.map((scenario) => {
+    const { id, name } = scenario;
+    let position = seen.get(name) ?? 0;
+    let label = name;
+    if (reserved.has(name) || counts.get(name) !== 1) {
+      // A user may have already called a different scenario "Plan (1)".
+      do { label = `${name} (${++position})`; } while (counts.has(label));
+    }
+    seen.set(name, position);
+    return { key: `saved:${id}`, label, scenario };
+  });
+}
 
 export function ScenarioPageContent() {
   const prismProjects = useStore((s) => s.prismProjects);
@@ -51,16 +72,22 @@ export function ScenarioPageContent() {
 
   const [scenarioName, setScenarioName] = useState(NEW_NAME);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
-  /** The loaded scenario's `updatedAt` when its values came on screen. */
-  const [loadedVersion, setLoadedVersion] = useState<string | null>(null);
+  // Updates are shown before storage confirms them. Each opened draft owns its versions,
+  // so a late reply cannot advance or roll back a different draft.
+  const versions = useRef<{ shown: string | null; saved: string | null }>({ shown: null, saved: null });
   // The selection is a draft, a loaded scenario's too: it is stored only on Save or Update.
   const [includedIds, setIncludedIds] = useState<string[]>(() =>
     prismProjects.filter(isActiveProject).map((p) => p.id),
   );
   /** What a new scenario starts with: another list means that someone ticked or unticked a project. */
   const [untouchedIds, setUntouchedIds] = useState(includedIds);
-  const [compareToBaseline, setCompareToBaseline] = useState(false);
+  const [compareWith, setCompareWith] = useState<string | null>(null);
+  const [previousRun, setPreviousRun] = useState<ComparisonOption | null>(null);
   const [budget, setBudget] = useState('');
+  // Only a successful run changes the settings saved with the selection. The budget being tried can differ.
+  const [optimizer, setOptimizer] = useState<OptimizerSettings>();
+  const [draft, setDraft] = useState(0);
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     if (!isScenariosHydrated) {
@@ -77,41 +104,73 @@ export function ScenarioPageContent() {
     [prismProjects],
   );
 
-  const baseline = useMemo(() => {
-    if (!compareToBaseline) return null;
-    const allActiveIds = activeProjects.map((project) => project.id);
-    return calculateScenarioResult(prismProjects, allActiveIds);
-  }, [activeProjects, compareToBaseline, prismProjects]);
+  const saved = useMemo(() => namedScenarios(scenarios), [scenarios]);
+  const references = useMemo<ComparisonOption[]>(() => [
+    { key: 'all', label: 'All open projects', includedProjectIds: activeProjects.map(({ id }) => id) },
+    ...(previousRun ? [previousRun] : []),
+    ...saved.map(({ key, label, scenario }) => ({ key, label, includedProjectIds: scenario.includedProjectIds, optimizer: scenario.optimizer })),
+  ], [activeProjects, previousRun, saved]);
+  const reference = references.find(({ key }) => key === compareWith);
+  const baseline = useMemo(() => reference ? calculateScenarioResult(prismProjects, reference.includedProjectIds) : null, [prismProjects, reference]);
+
+  function toggleComparison() {
+    const initial = previousRun?.key ?? (activeScenario ? `saved:${activeScenario.id}` : 'all');
+    setCompareWith(compareWith === null ? initial : null);
+  }
+
+  function select(ids: string[], settings?: OptimizerSettings) {
+    // Only changing the selection replaces a run. A failed attempt leaves both sides alone.
+    if (optimizer) setPreviousRun({ key: 'previous', label: 'Previous run', includedProjectIds: includedIds, optimizer });
+    setIncludedIds(ids);
+    setOptimizer(settings);
+  }
 
   function handleToggle(projectId: string) {
-    setIncludedIds((prev) =>
-      prev.includes(projectId)
-        ? prev.filter((id) => id !== projectId)
-        : [...prev, projectId],
-    );
+    select(includedIds.includes(projectId) ? includedIds.filter((id) => id !== projectId) : [...includedIds, projectId]);
   }
 
-  function show(scenario: Scenario) {
-    setActiveScenarioId(scenario.id);
-    setLoadedVersion(scenario.updatedAt);
-    setScenarioName(scenario.name);
-    setIncludedIds(scenario.includedProjectIds);
+  function show(scenario?: Scenario) {
+    setActiveScenarioId(scenario?.id ?? null);
+    versions.current = { shown: scenario?.updatedAt ?? null, saved: scenario?.updatedAt ?? null };
+    setScenarioName(scenario?.name ?? NEW_NAME);
+    const ids = scenario?.includedProjectIds ?? activeProjects.map((project) => project.id);
+    setPreviousRun(null);
+    if (compareWith === 'previous') setCompareWith(null);
+    setIncludedIds(ids);
+    setOptimizer(scenario?.optimizer);
+    setUntouchedIds(ids);
+    setBudget(scenario?.optimizer ? String(scenario.optimizer.budget) : '');
+    // An explicit load, including after a conflict, starts a fresh Undo history.
+    setDraft((value) => value + 1);
   }
 
-  async function handleSave() {
-    const name = scenarioName.trim() || 'Untitled Scenario';
+  async function handleSave(copyName?: string) {
+    const name = copyName ?? (scenarioName.trim() || 'Untitled Scenario');
     // One deleted since it was ticked is no longer listed, and the server refuses its link.
-    const included = includedIds.filter((id) => prismProjects.some((p) => p.id === id));
-    if (activeScenario && activeScenario.updatedAt !== loadedVersion) {
+    const existing = new Set(prismProjects.map(({ id }) => id));
+    const included = includedIds.filter((id) => existing.has(id));
+    const version = versions.current;
+    if (!copyName && activeScenario && activeScenario.updatedAt !== version.shown) {
       // Another tab saved it since it was loaded here, and this draft was made from the older copy.
       show(activeScenario);
       toast.error(`Someone else changed “${activeScenario.name}”, so your change was not saved. Their version is shown.`);
-    } else if (activeScenario) {
-      const saving = updateScenario(activeScenario.id, { name, includedProjectIds: included });
-      setLoadedVersion(useStore.getState().scenarios.find((s) => s.id === activeScenario.id)?.updatedAt ?? null);
-      if (await saving) toast.success(`Scenario "${name}" updated.`);
+    } else if (!copyName && activeScenario) {
+      const saving = updateScenario(activeScenario.id, { name, includedProjectIds: included, optimizer });
+      const submitted = useStore.getState().scenarios.find((s) => s.id === activeScenario.id)?.updatedAt ?? null;
+      version.shown = submitted;
+      if (await saving) {
+        version.saved = submitted;
+        toast.success(`Scenario "${name}" updated.`);
+      } else if (version.shown === submitted) {
+        // The writer also drops any queued edits after a refusal. Only retry against
+        // our last confirmed version, never a colleague's newly loaded one.
+        version.shown = version.saved;
+      }
     } else {
-      show(createScenario(name, included, (saved) => saved && toast.success(`Scenario "${name}" saved.`)));
+      const created = createScenario(name, included, (saved) => saved && toast.success(`Scenario "${name}" saved.`), optimizer);
+      setActiveScenarioId(created.id);
+      versions.current = { shown: created.updatedAt, saved: created.updatedAt };
+      setScenarioName(created.name);
     }
   }
 
@@ -127,17 +186,12 @@ export function ScenarioPageContent() {
     document.getElementById('scenario-name')?.focus();
   }
 
-  function handleLoadScenario(id: string) {
-    if (id === '__new__') {
-      setActiveScenarioId(null);
-      setScenarioName(NEW_NAME);
-      const ids = activeProjects.map((project) => project.id);
-      setIncludedIds(ids);
-      setUntouchedIds(ids);
-      return;
+  function handleLoadScenario(key: string) {
+    if (key === 'new') show();
+    else {
+      const item = saved.find((option) => option.key === key);
+      if (item) show(item.scenario);
     }
-    const s = scenarios.find((sc) => sc.id === id);
-    if (s) show(s);
   }
 
   return (
@@ -155,25 +209,26 @@ export function ScenarioPageContent() {
               maxLength={200}
               className="h-9 w-52"
             />
-            <Button size="sm" onClick={() => void handleSave()} className="h-9 gap-1.5">
+            <Button size="sm" disabled={running} onClick={() => void handleSave()} className="h-9 gap-1.5">
               <Save className="h-3.5 w-3.5" />
               {activeScenario ? 'Update' : 'Save'}
             </Button>
+            {activeScenario && <SaveScenarioCopy name={scenarioName} disabled={running} onSave={(name) => void handleSave(name)} />}
           </>
         )}
         {scenarios.length > 0 && (
           <Select
-            value={activeScenarioId ?? '__new__'}
+            value={activeScenario ? `saved:${activeScenario.id}` : 'new'}
             onValueChange={handleLoadScenario}
           >
             <SelectTrigger className="h-9 w-48 text-sm" aria-label="Load saved scenario">
               <SelectValue placeholder="Load scenario…" />
             </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__new__">New scenario</SelectItem>
-              {scenarios.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.name}
+            <SelectContent className="max-w-[calc(100vw-2rem)]">
+              <SelectItem value="new">New scenario</SelectItem>
+              {saved.map(({ key, label }) => (
+                <SelectItem key={key} value={key} className="wrap-anywhere">
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -216,26 +271,38 @@ export function ScenarioPageContent() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setCompareToBaseline((v) => !v)}
+          onClick={toggleComparison}
           className="h-9 gap-1.5 ml-auto"
-          aria-pressed={compareToBaseline}
+          aria-expanded={compareWith !== null}
+          aria-controls={compareWith === null ? undefined : 'scenario-comparison'}
         >
-          {compareToBaseline ? (
-            <ToggleRight className="h-4 w-4 text-warning" />
-          ) : (
-            <ToggleLeft className="h-4 w-4" />
-          )}
-          Compare to Baseline
+          <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
+          Compare scenarios
         </Button>
       </div>
 
       <BudgetOptimizerCard
+        key={draft}
+        optimizer={optimizer}
+        onRunningChange={setRunning}
         projects={activeProjects}
         includedIds={includedIds}
         budget={budget}
         onBudgetChange={setBudget}
-        onSelect={setIncludedIds}
+        onSelect={select}
       />
+
+      {compareWith !== null && (
+        <ScenarioComparison
+          options={references}
+          reference={reference}
+          baseline={baseline}
+          onChange={setCompareWith}
+          projects={activeProjects}
+          includedIds={includedIds}
+          optimizer={optimizer}
+        />
+      )}
 
       {/* Two-column layout */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
@@ -243,7 +310,7 @@ export function ScenarioPageContent() {
           activeProjects={activeProjects}
           includedIds={includedIds}
           onToggle={handleToggle}
-          onSetAll={setIncludedIds}
+          onSetAll={select}
         />
         <ScenarioMetrics
           includedProjectIds={includedIds}

@@ -167,10 +167,9 @@ describe('recordedNumbers', () => {
     createdAt: '2026-12-24T10:00:00.000Z', updatedAt: '2026-12-24T10:00:00.000Z',
   };
 
-  it('reads the snapshot, not what the project is worth now', () => {
-    const now = { ...flagship, financials: { ...flagship.financials, cashFlows: [] } };
+  it('reads the original value and dollar unit from a Hold decision', () => {
     // S × Pc × Pv − C × Pv − V = 16,954,531 × 0.56 − 720,000 − 440,000 left = 8,334,537; PI = that ÷ 1,340,000.
-    expect(recordedNumbers(record, now)).toEqual([
+    expect(recordedNumbers(record)).toEqual([
       { term: 'ECV (Gate 4)', value: '$8.3M' },
       { term: 'PI (Gate 4)', value: '6.22' },
       { term: 'Resources remaining from Gate 4', value: '$1.3M' },
@@ -179,8 +178,56 @@ describe('recordedNumbers', () => {
     ]);
   });
 
+  it('keeps the effective formula gate, person-days and missing ECV reason on a Lite decision', () => {
+    const then = makeProject({
+      processVariant: 'lite', stage: 'testing', gateNumber: 3,
+      financials: { ...project.financials, cashFlows: [], resourcesRemainingUnit: 'person-days', resourcesRemaining: 15 },
+    });
+    const snapshot = gateSnapshot({ ...then, financials: deriveFinancials(then) }, record.createdAt);
+    const { after: _after, ...review } = record;
+    expect(recordedNumbers({ ...review, snapshot })).toEqual([
+      { term: 'ECV (Gate 4)', value: 'Needs a cash flow' },
+      { term: 'PI (Gate 4)', value: '—' },
+      { term: 'Resources remaining', value: '15 person-days' },
+      { term: 'Ps (PRISM estimate)', value: '—' },
+      { term: 'PRISM score', value: '—' },
+    ]);
+  });
+
+  it('keeps an AI-adoption decision free of product scores', () => {
+    const then = makeProject({ trackType: 'ai-adoption', processVariant: 'rapid' });
+    const snapshot = gateSnapshot({ ...then, financials: deriveFinancials(then) }, record.createdAt);
+    const numbers = recordedNumbers({ ...record, snapshot });
+    expect(numbers[0]?.value).toBe('Not computed for AI-adoption projects');
+    expect(numbers.map(({ term }) => term)).not.toContain('PRISM score');
+  });
+
+  it('leaves an unrecorded resource unit unknown on older decisions', () => {
+    const { financialContext: _context, ...snapshot } = record.snapshot!;
+    expect(recordedNumbers({ ...record, snapshot })).toContainEqual({
+      term: 'Resources remaining (unit not recorded)', value: '1,340,000',
+    });
+  });
+
+  it('uses only recorded evidence for the formula gate and scores on legacy decisions', () => {
+    const { financialContext: _context, ...snapshot } = record.snapshot!;
+    const { after: _after, ...review } = record;
+    const numbers = recordedNumbers({ ...review, snapshot });
+    expect(numbers).toContainEqual({ term: 'ECV (Gate 4)', value: '$8.3M' });
+    expect(numbers).toContainEqual({ term: 'PRISM score', value: '74.4 of 100' });
+  });
+
+  it('does not guess a track for legacy decisions without scores or an ECV', () => {
+    const { financialContext: _context, ...snapshot } = record.snapshot!;
+    const unknown = { ...snapshot, ecv: null, pi: null, ps: null, prismScore: null, resourcesRemaining: null };
+    expect(recordedNumbers({ ...record, snapshot: unknown })).toEqual([
+      { term: 'ECV (Gate 4)', value: 'Reason not recorded' },
+      { term: 'PI (Gate 4)', value: '—' },
+    ]);
+  });
+
   it('has none for a review recorded before snapshots', () => {
     const { snapshot: _snapshot, ...old } = record;
-    expect(recordedNumbers(old, flagship)).toEqual([]);
+    expect(recordedNumbers(old)).toEqual([]);
   });
 });

@@ -26,6 +26,25 @@ test.describe('Case study', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the worked example stays available after Start Fresh removes its project in another tab', async ({ page, context }) => {
+    await page.goto('/case-study');
+    const project = page.getByRole('link', { name: 'Open the project' });
+    await expect(project).toBeVisible();
+    const dashboard = await context.newPage();
+    await dashboard.goto('/dashboard');
+    await dashboard.getByRole('button', { name: 'Start Fresh' }).click();
+    await dashboard.getByRole('alertdialog').getByRole('button', { name: 'Start fresh' }).click();
+    await expect(dashboard.getByRole('button', { name: 'Load Sample Data' })).toBeVisible();
+    await expect(project).toHaveCount(0);
+    await dashboard.close();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Case Study: Halogen-Free Flame-Retardant PA6');
+    await expect(project).toHaveCount(0);
+    await page.getByRole('link', { name: 'Open the dashboard' }).click();
+    await expect(page.getByRole('link', { name: 'Open Projects 0' })).toBeVisible();
+  });
+
   test('prints light on 2 pages or fewer, without its links', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
     await page.goto('/case-study');

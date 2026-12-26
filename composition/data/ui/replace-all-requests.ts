@@ -22,6 +22,8 @@ export interface ReplaceAllRequest {
   source: string;
   snapshot: ReplaceAllSnapshotInput;
   options?: Pick<ReplaceAllOptions, 'forgetBrowserData' | 'browserData'>;
+  /** Whether the settings and objectives carried into the snapshot still match what the dialog loaded. */
+  stillCurrent?: () => boolean;
   /** Success toast, before the counts: "Cooper Case Studies loaded". */
   done: string;
   failed: string;
@@ -29,6 +31,8 @@ export interface ReplaceAllRequest {
   destructive?: true;
   /** Names the projects a file brings, which nobody has seen yet. */
   listProjects?: boolean;
+  /** The backup's own timestamp stays with the confirmation, outside the data to restore. */
+  exportedAt?: string;
   /** What the import skips or changes. */
   notes?: readonly string[];
 }
@@ -67,6 +71,17 @@ function keptSettings(): { settings: PortfolioSettings; notes: string[] } {
     : { settings: portfolioSettings, notes: [] };
 }
 
+/** The request is made before the dialog reloads. A newer setting or objective must not be replaced with the older one it kept. */
+function checkKeptData({ keepObjectives = false } = {}): () => boolean {
+  const { prismPortfolio, objectives } = useStore.getState();
+  const versions = keepObjectives ? new Map(objectives.map(({ id, updatedAt }) => [id, updatedAt])) : null;
+  return () => {
+    const current = useStore.getState();
+    if (prismPortfolio?.id !== current.prismPortfolio?.id || prismPortfolio?.updatedAt !== current.prismPortfolio?.updatedAt) return false;
+    return !versions || (versions.size === current.objectives.length && current.objectives.every(({ id, updatedAt }) => versions.get(id) === updatedAt));
+  };
+}
+
 /** Loading a demo set over everything. */
 export function demoRequest(demo: DemoSet): ReplaceAllRequest {
   return {
@@ -87,12 +102,13 @@ export function startFreshRequest(): ReplaceAllRequest {
     confirmLabel: 'Start fresh',
     source: 'Start Fresh',
     snapshot: emptySnapshot(settings),
-    notes,
+    stillCurrent: checkKeptData(),
+    notes: ['This removes all projects, including any you added, imported or edited.', ...notes],
     options: { forgetBrowserData: true },
     // It removes every record, as Clear All does.
     destructive: true,
     done: 'Started fresh',
-    failed: 'Failed to clear the demo data.',
+    failed: 'Failed to clear the portfolio.',
   };
 }
 
@@ -104,6 +120,7 @@ export function clearAllRequest(): ReplaceAllRequest {
     confirmLabel: 'Yes, clear everything',
     source: 'Clear All Data',
     snapshot: emptySnapshot(settings),
+    stillCurrent: checkKeptData(),
     notes,
     options: { forgetBrowserData: true },
     destructive: true,
@@ -127,7 +144,7 @@ export function undoRequest(previous: PreviousData): ReplaceAllRequest {
 
 /** What a chosen file opens: a replace to confirm, the cells to fix first, or why the file cannot be read. */
 export async function importRequest(file: File, kind: 'json' | 'csv'): Promise<ReplaceAllRequest | ImportProblems | { error: string }> {
-  const read = await readImportFile(file);
+  const read = await readImportFile(file, kind);
   if ('error' in read) return read;
   const { prismPortfolio, objectives } = useStore.getState();
   const { settings, notes } = keptSettings();
@@ -145,6 +162,8 @@ export async function importRequest(file: File, kind: 'json' | 'csv'): Promise<R
     return {
       ...request,
       snapshot: jsonSnapshot(result.data, settings),
+      ...(!result.data.portfolio && { stillCurrent: checkKeptData() }),
+      exportedAt: result.exportedAt,
       notes: [...result.notes, ...(result.data.portfolio ? [] : notes)],
       done: 'Imported',
     };
@@ -159,12 +178,18 @@ export async function importRequest(file: File, kind: 'json' | 'csv'): Promise<R
   const result = importProjectsFromCsv(read.text, portfolioId, settings.defaultDiscountRate);
   if ('error' in result) return result;
   if ('problems' in result) return { title: `${file.name} was not imported`, problems: result.problems };
-  return { ...request, snapshot: csvSnapshot(result.projects, portfolioId, settings, kept), notes: [...result.notes, ...notes], done: 'Imported from CSV' };
+  return {
+    ...request,
+    snapshot: csvSnapshot(result.projects, portfolioId, settings, kept),
+    stillCurrent: checkKeptData({ keepObjectives: true }),
+    notes: [...result.notes, ...notes],
+    done: 'Imported from CSV',
+  };
 }
 
 /** What a CSV file chosen to add and update opens: its changes to what is stored now, the cells to fix first, or why it cannot be read. */
 export async function csvUpdateRequest(file: File): Promise<CsvUpdate | ImportProblems | { error: string }> {
-  const read = await readImportFile(file);
+  const read = await readImportFile(file, 'csv');
   if ('error' in read) return read;
   // The list must be made from what is stored: over a short list, a stored project would look new.
   await reloadSharedData();

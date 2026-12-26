@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, Printer } from 'lucide-react';
+import type { GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { PrismProject } from '@/modules/projects/model';
 import { ProjectHeader } from '@/modules/projects/ui/ProjectHeader';
 import { SectionHeader } from '@/shared/components/SectionHeader';
@@ -8,10 +9,12 @@ import { Button } from '@/shared/ui/button';
 
 /**
  * A printed page about a project: the project's header on screen, then one letter-wide sheet that
- * prints as it looks. `heading` names the review; the description, lead and sponsor say what the
- * project is and whose it is.
+ * prints as it looks. The page names today's project. A recorded decision prints the details
+ * the meeting saw, and identifies current details if the record predates that snapshot.
  */
-export function Sheet({ project, heading, children }: { project: PrismProject; heading: string; children: ReactNode }) {
+export function Sheet({ project, heading, review, children }: { project: PrismProject; heading: string; review?: GateReviewRecord; children: ReactNode }) {
+  const recorded = review?.snapshot?.projectHeader;
+  const { name, description, lead, sponsor } = recorded ?? project;
   return (
     <>
       <ProjectHeader
@@ -24,13 +27,14 @@ export function Sheet({ project, heading, children }: { project: PrismProject; h
           </Button>
         }
       />
-      <article className="mx-auto mt-6 flex max-w-[7.5in] flex-col gap-5 text-sm print:mt-0 print:gap-2 print:leading-tight">
+      <article className="mx-auto mt-6 flex max-w-[7.5in] flex-col gap-5 text-sm not-print:@container print:mt-0 print:gap-2 print:leading-tight">
         <header className="flex flex-col gap-1 print:gap-0.5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{heading}</p>
-          <p className="text-2xl font-bold print:text-xl">{project.name}</p>
-          {project.description && <p className="line-clamp-2">{project.description}</p>}
+          {review && !recorded && <p className="text-xs text-muted-foreground">Current project details</p>}
+          <p className="text-2xl font-bold print:text-xl">{name}</p>
+          {description && <p className="line-clamp-2">{description}</p>}
           <p className="text-xs text-muted-foreground">
-            {[project.lead && `Lead: ${project.lead}`, project.sponsor && `Sponsor: ${project.sponsor}`].filter(Boolean).join(' · ')}
+            {[lead && `Lead: ${lead}`, sponsor && `Sponsor: ${sponsor}`].filter(Boolean).join(' · ')}
           </p>
         </header>
         {children}
@@ -52,7 +56,7 @@ export function SheetSection({ id, title, busy, children }: { id: string; title:
 /** The figures, three to a row, so today's sit beside the gate's. On paper a figure shares its label's line. */
 export function SheetNumbers({ numbers, className }: { numbers: readonly { term: string; value: ReactNode }[]; className?: string }) {
   return (
-    <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-3 print:grid-cols-[5fr_7fr_6fr] print:gap-x-5 print:gap-y-0.5', className)}>
+    <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-3 @max-[16rem]:grid-cols-1 print:grid-cols-[5fr_7fr_6fr] print:gap-x-5 print:gap-y-0.5', className)}>
       {numbers.map(({ term, value }) => (
         <div key={term} className="print:flex print:flex-wrap print:items-baseline print:justify-between print:gap-x-2">
           <dt className="text-xs text-muted-foreground">{term}</dt>
@@ -66,7 +70,7 @@ export function SheetNumbers({ numbers, className }: { numbers: readonly { term:
 /** Label and value rows; a row without a value leaves a line to write on. */
 export function SheetFacts({ facts, className }: { facts: readonly { term: string; value: ReactNode }[]; className?: string }) {
   return (
-    <dl className={cn('grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 print:gap-y-1', className)}>
+    <dl className={cn('grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 @max-[16rem]:grid-cols-1 print:gap-y-1', className)}>
       {facts.map(({ term, value }) => (
         <div key={term} className="contents">
           <dt className="font-medium">{term}</dt>

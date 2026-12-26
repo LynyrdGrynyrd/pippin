@@ -115,7 +115,7 @@ export function RiskRegisterCard({ projectId }: { projectId: string }) {
               </Button>
             )}
             {!assuming && gates.length > 0 && (
-              <Button data-focus-key="add-assumption" size="sm" variant="outline" onClick={() => setAssuming(true)}>
+              <Button data-focus-key="add-assumption" size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => setAssuming(true)}>
                 <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
                 Add assumption
               </Button>
@@ -191,7 +191,7 @@ export function RiskRegisterCard({ projectId }: { projectId: string }) {
                         <span className={cn('font-medium', !open && 'text-muted-foreground')}>{risk.title}</span>
                       </div>
                       {canEdit && (
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1">
                           <Button
                             data-focus-key={`edit:${risk.id}`}
                             size="sm"

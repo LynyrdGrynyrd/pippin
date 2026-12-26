@@ -38,7 +38,7 @@ export const LABEL_CHAR_PX = 6.3;
 const LABEL_HEIGHT = 14;
 const GAP = 4;
 
-function overlaps(a: Box, b: Box): boolean {
+export function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
@@ -89,7 +89,9 @@ export function placeBubbleLabels(
   const noRoom = new Set<string>();
 
   function place(bubble: BubbleLabelRequest, text: string): boolean {
-    const spot = spotsAround(bubble, text.length * LABEL_CHAR_PX, bubble.r + GAP).find(
+    // Repeated wide letters in product codes can run well past the average and off the plot.
+    const width = text.replace(/[MW@]/g, 'xx').length * LABEL_CHAR_PX;
+    const spot = spotsAround(bubble, width, bubble.r + GAP).find(
       ({ box }) =>
         box.left >= plot.left &&
         box.right <= plot.right &&

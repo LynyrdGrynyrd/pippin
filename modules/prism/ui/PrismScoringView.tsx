@@ -18,6 +18,8 @@ import { isProductProject } from '@/modules/projects/model';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
 
+const SCORING_ACTION = 'h-auto min-h-9 max-w-full py-1 font-normal whitespace-normal';
+
 function PrismPanelSkeleton({
   title,
   description,
@@ -162,15 +164,15 @@ function PrismScoring({ projectId }: PrismScoringViewProps) {
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList aria-label="Scoring mode">
+          <TabsList aria-label="Scoring mode" className="h-auto flex-wrap">
             <TabsTrigger value="individual">Individual</TabsTrigger>
             <TabsTrigger value="group">Group</TabsTrigger>
           </TabsList>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {/* Scores save on every tap; this takes the last one back (UX review, 2026-12-15). Always
                 shown in Individual, off until there is a score to undo, so the form never shifts. */}
             {canScore && mode === 'individual' && (
-              <Button variant="outline" size="sm" onClick={undo} disabled={!canUndo} className="font-normal">
+              <Button variant="outline" size="sm" onClick={undo} disabled={!canUndo} className={SCORING_ACTION}>
                 <Undo2 className="mr-2 h-4 w-4" aria-hidden="true" />
                 Undo last score
               </Button>
@@ -184,13 +186,13 @@ function PrismScoring({ projectId }: PrismScoringViewProps) {
                   ensureEvaluation();
                   setAddAiOpen(true);
                 }}
-                className="font-normal"
+                className={SCORING_ACTION}
               >
                 <Bot className="mr-2 h-4 w-4" />
                 Add AI Rater
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => setPromptModalOpen(true)} className="font-normal">
+            <Button variant="outline" size="sm" onClick={() => setPromptModalOpen(true)} className={SCORING_ACTION}>
               <Sparkles className="mr-2 h-4 w-4" />
               Generate AI Prompt
             </Button>

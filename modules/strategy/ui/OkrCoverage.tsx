@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { calculateOkrCoverage } from '@/modules/strategy/model/okr-coverage';
-import { formatCurrencyShort } from '@/shared/lib/format-utils';
+import { formatCurrencyShort, NO_VALUE } from '@/shared/lib/format-utils';
 import { ChartFrame } from '@/shared/components/ChartFrame';
 import type { PrismProject } from '@/modules/projects/model';
 import type { Objective } from '@/modules/strategy/model/objectives';
@@ -13,6 +13,10 @@ const NOTES =
   'Open projects linked to each objective or its key results. Progress is the mean of measured key results (Pippin convention).';
 
 const LINK = 'underline underline-offset-2 hover:text-primary';
+
+function partialCoverage(valued: number, total: number) {
+  return valued > 0 && valued < total ? `${valued} of ${total} valued` : '';
+}
 
 /** Beside the project count, a percent says what it measures: "45% progress". */
 const rowProgress = (objective: Objective) => objectiveProgressText(objective).replace(/^(\d+%)/, '$1 progress');
@@ -46,15 +50,20 @@ export function OkrCoverage({ projects, objectives }: { projects: PrismProject[]
       notes={NOTES}
       table={{
         columns: [{ label: 'Objective' }, { label: 'Projects', numeric: true }, { label: 'ECV', numeric: true }, { label: 'Progress', numeric: true }],
-        rows: coverage.map((c) => [c.objective.title, c.projectCount, formatCurrencyShort(c.ecv), objectiveProgressText(c.objective)]),
+        rows: coverage.map(({ objective, projectCount, valuedCount, ecv }) => {
+          const partial = partialCoverage(valuedCount, projectCount);
+          const value = valuedCount ? formatCurrencyShort(ecv) : NO_VALUE;
+          return [objective.title, projectCount, partial ? `${value} (${partial})` : value, objectiveProgressText(objective)];
+        }),
       }}
     >
       {/* One grid for every row, so the bars start together and their lengths compare. The objective
           takes its own column once the card is wide enough to leave the bars room. */}
       <div className="@container">
         <ul aria-label={title} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-sm @2xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]">
-          {coverage.map(({ objective, projectCount, ecv }) => {
+          {coverage.map(({ objective, projectCount, valuedCount, ecv }) => {
             const { progress } = objectiveProgress(objective);
+            const partial = partialCoverage(valuedCount, projectCount);
             return (
               <li key={objective.id} className="col-span-full grid grid-cols-subgrid items-center gap-y-1">
                 <Link href={`/strategy#${objectiveAnchorId(objective.id)}`} className={`col-span-full @2xl:col-span-1 ${LINK}`}>
@@ -71,7 +80,8 @@ export function OkrCoverage({ projects, objectives }: { projects: PrismProject[]
                   </span>
                 ) : (
                   <span className="whitespace-nowrap text-right tabular-nums">
-                    {projectCount} project{projectCount === 1 ? '' : 's'} · {formatCurrencyShort(ecv)}
+                    {projectCount} project{projectCount === 1 ? '' : 's'} · {valuedCount ? formatCurrencyShort(ecv) : `ECV ${NO_VALUE}`}
+                    {partial && <span className="block text-xs text-muted-foreground">{partial}</span>}
                   </span>
                 )}
               </li>

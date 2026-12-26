@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
@@ -15,14 +15,15 @@ import type { PrismProject } from '@/modules/projects/model';
 import { ProjectStatusBadge } from '@/modules/projects/ui/ProjectStatusBadge';
 import { PROJECT_STATUS_TONE } from '@/modules/projects/ui/status-tone';
 import type { StatusTone } from '@/shared/components/StatusBadge';
-import { hitsCircle, LABEL_CHAR_PX, placeBubbleLabels } from './place-bubble-labels';
+import { hitsCircle, LABEL_CHAR_PX, overlaps, placeBubbleLabels, type Box } from './place-bubble-labels';
 import { PAPER_WIDTH, usePrinting } from './use-printing';
+import { resourceBubbleScale } from './resource-bubble-scale';
 
 /**
  * Portfolio risk-reward bubble chart, drawn in SVG with the page.
  *   X = Ps (%), from the latest PRISM evaluation
  *   Y = what the project is worth if it succeeds: its payoff less the costs still ahead, not weighed by risk
- *   Bubble area = resourcesRemaining
+ *   Bubble area follows resources remaining when all plotted projects use one unit.
  *   Bubble color = gray, unless the status needs attention
  *   Lines at Ps 50% and at the portfolio's median reward (`rewardLine`)
  *
@@ -56,8 +57,32 @@ const MARGIN = { top: 16, right: 24, bottom: 48, left: 72 };
 const FALLBACK_WIDTH = 640;
 const PS_TICKS = [0, 25, 50, 75, 100];
 const AXIS_TEXT = { fontSize: 11, fill: 'var(--color-muted-foreground)' };
-/** The exported picture's name key: a line per name under the plot. */
-const KEY_LINE = 16;
+
+/** Wrap the PNG's text at word boundaries, splitting only codes too long to fit on their own. */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width <= width) {
+      line = next;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = word;
+    if (ctx.measureText(word).width <= width) continue;
+    line = '';
+    for (const char of word) {
+      if (line && ctx.measureText(line + char).width > width) {
+        lines.push(line);
+        line = '';
+      }
+      line += char;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
 
 /**
  * The chart paints with CSS variables, which an SVG drawn as an image cannot
@@ -114,6 +139,99 @@ function NotPlotted({ projects }: { projects: PrismProject[] }) {
   );
 }
 
+type Bubble = ReturnType<typeof generateBubbleChartData>[number] & {
+  cx: number;
+  cy: number;
+  r: number;
+  fill: string;
+  standing: string | null;
+};
+
+/** Only a bubble gaining or losing its ring needs to redraw when the pointer or focus moves. */
+const BubbleLink = memo(function BubbleLink({ b, ringed, setHovered, setFocused }: {
+  b: Bubble;
+  ringed: boolean;
+  setHovered: (id: string | null) => void;
+  setFocused: (id: string | null) => void;
+}) {
+  return (
+    <Link
+      href={`/pipeline/${b.id}`}
+      prefetch={false}
+      aria-label={`${[b.name, b.standing, b.status === 'active' ? null : labelize(b.status)].filter(Boolean).join(', ')}: ${PS_PRISM_LABEL} ${formatPs(b.x)}, ${REWARD_LABEL.toLowerCase()} ${formatCurrencyShort(b.y)}`}
+      className="cursor-pointer outline-hidden"
+      onMouseEnter={() => setHovered(b.id)}
+      onMouseLeave={() => setHovered(null)}
+      onFocus={() => setFocused(b.id)}
+      onBlur={() => setFocused(null)}
+    >
+      <circle
+        cx={b.cx}
+        cy={b.cy}
+        r={b.r}
+        fill={b.fill}
+        stroke={ringed ? 'var(--color-foreground)' : 'var(--color-card)'}
+        strokeWidth={2}
+      />
+    </Link>
+  );
+});
+
+/** Keep interaction local to the plot so it never rebuilds the key, table or project comparisons. */
+function InteractivePlot({ measure, width, height, title, bubbles, axes, labels }: {
+  measure: Ref<HTMLDivElement>;
+  width: number;
+  height: number;
+  title: string;
+  bubbles: Bubble[];
+  axes: ReactNode;
+  labels: ReactNode;
+}) {
+  // The bubbles under the pointer and with keyboard focus, kept apart so a pointer leaving one
+  // bubble never hides the focus on another. Focus wins the details.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const shown = bubbles.find((b) => b.id === (focused ?? hovered));
+
+  return (
+    <div ref={measure} className="relative">
+      {/* The viewBox is the drawn size, so export scales the chart whole. The height is CSS in print, or
+          paper wider than PAPER_WIDTH would stretch it. */}
+      <svg role="group" aria-label={title} viewBox={`0 0 ${width} ${height}`} height={height} className="block w-full print:h-[300px]">
+        {axes}
+        {bubbles.map((b) => (
+          <BubbleLink key={b.id} b={b} ringed={b.id === focused || b.id === hovered} setHovered={setHovered} setFocused={setFocused} />
+        ))}
+        {labels}
+      </svg>
+
+      {shown && (
+        // Above the bubble, or below it near the top; kept inside the chart's width.
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-10 w-44 rounded-md border bg-background px-3 py-2 text-xs shadow-md print:hidden"
+          style={{
+            left: `${(Math.min(Math.max(shown.cx, 88), width - 88) / width) * 100}%`,
+            top: `${((shown.cy < height / 2 ? shown.cy + shown.r + 8 : shown.cy - shown.r - 8) / height) * 100}%`,
+            transform: `translate(-50%, ${shown.cy < height / 2 ? '0' : '-100%'})`,
+          }}
+        >
+          <p className="font-semibold">{shown.name}</p>
+          {shown.standing && <p>{shown.standing}</p>}
+          <p>{PS_PRISM_LABEL}: {formatPs(shown.x)}</p>
+          <p>PRISM score: {shown.prismScore.toFixed(1)}</p>
+          <p>{REWARD_LABEL}: {formatCurrencyShort(shown.y)}</p>
+          <p>ECV: {formatCurrencyShort(shown.ecv)}</p>
+          <p>Resources: {formatResources(shown.size, shown.resourcesUnit)}</p>
+          <p>Status: {labelize(shown.status)}</p>
+          <p className="capitalize">Type: {shown.innovationType}</p>
+          <p className="capitalize">Stage: {shown.stage.replace('-', ' ')}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface PortfolioBubbleChartProps {
   projects: PrismProject[];
 }
@@ -126,11 +244,6 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
   const printing = usePrinting();
   const width = printing ? PAPER_WIDTH : boxWidth;
   const height = printing ? PRINT_HEIGHT : HEIGHT;
-  // The bubbles under the pointer and with keyboard focus, kept apart so a pointer leaving one
-  // bubble never hides the focus on another. Focus wins the details.
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [focused, setFocused] = useState<string | null>(null);
-
   // Draw at the container's width so text stays 11px. The first measure lands while the ref
   // attaches, before the browser paints; the observer follows later resizes.
   const measure = useCallback((el: HTMLDivElement | null) => {
@@ -145,39 +258,10 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
     return () => observer.disconnect();
   }, []);
 
-  const handleExportPng = (nameKey: readonly string[]) => {
-    const svg = chartRef.current?.querySelector('svg');
-    if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(inlinePaint(svg));
-    const theme = getComputedStyle(document.documentElement);
-    const background = theme.getPropertyValue('--color-card');
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const img = new Image();
-    img.onload = () => {
-      canvas.width = img.width;
-      canvas.height = img.height + (nameKey.length > 0 ? (nameKey.length + 1) * KEY_LINE : 0);
-      if (ctx) {
-        ctx.fillStyle = background;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0);
-        // The key is HTML under the chart, so the picture writes it out.
-        ctx.font = `12px ${getComputedStyle(svg).fontFamily}`;
-        ctx.fillStyle = theme.getPropertyValue('--color-foreground');
-        nameKey.forEach((line, i) => ctx.fillText(line, MARGIN.left, img.height + (i + 1) * KEY_LINE));
-      }
-      const link = document.createElement('a');
-      link.download = 'pippin-portfolio-chart.png';
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-    };
-    img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
-  };
-
-  const { bubbleData, line } = useMemo(() => {
+  const { bubbleData, line, subtitle } = useMemo(() => {
     const points = generateBubbleChartData(projects);
     const line = rewardLine(points.map((d) => d.y));
-    const maxSize = Math.max(0, ...points.map((d) => d.size));
+    const scale = resourceBubbleScale(points);
     const bubbleData = points.map((d) => {
       // A colored bubble names its status too, so color is never the only cue.
       const toneFill = TONE_FILL[PROJECT_STATUS_TONE[d.status]];
@@ -189,16 +273,16 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
         fill: toneFill ?? 'var(--viz-context)',
         flagged: flags.length > 0,
         label: [d.name, ...flags].join(' · '),
-        r: Math.sqrt((MIN_AREA + (MAX_AREA - MIN_AREA) * (maxSize > 0 ? d.size / maxSize : 0)) / Math.PI),
+        r: Math.sqrt((MIN_AREA + (MAX_AREA - MIN_AREA) * scale.fraction(d.size)) / Math.PI),
         standing,
       };
     });
-    return { bubbleData, line };
+    return { bubbleData, line, subtitle: scale.subtitle };
   }, [projects]);
 
   // The reward runs over round ticks that always take in $0.
   // Layout depends on the data and the size, not on hover or focus.
-  const { plot, xAt, yAt, rewardTicks, bubbles, quadrantNames, labels, nameKey } = useMemo(() => {
+  const { plot, xAt, yAt, rewardTicks, bubbles, quadrantNames, medianBox, labels, nameKey } = useMemo(() => {
     const plot = { left: MARGIN.left, right: width - MARGIN.right, top: MARGIN.top, bottom: height - MARGIN.bottom };
     const lowest = Math.min(0, ...bubbleData.map((d) => d.y));
     const highest = Math.max(0, ...bubbleData.map((d) => d.y));
@@ -209,6 +293,7 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
     const xAt = linearScale([0, 100], [plot.left, plot.right]);
     const yAt = linearScale(rewardDomain, [plot.bottom, plot.top]);
     const bubbles = bubbleData.map((d) => ({ ...d, cx: xAt(d.x), cy: yAt(d.y) }));
+    const covered = (box: Box) => bubbles.some((b) => hitsCircle(box, b));
 
     // Cooper's quadrant names, just inside the plot's top and bottom edges: at the left of their half,
     // or at its right when a bubble sits there. A name too wide for its half of a narrow plot is left
@@ -223,24 +308,76 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
       const textWidth = text.length * LABEL_CHAR_PX;
       if (from + 8 + textWidth > to - 4) return [];
       const boxAt = (left: number) => ({ left, right: left + textWidth, top: y - 11, bottom: y + 3 });
-      const [atLeft, atRight] = [boxAt(from + 8), boxAt(to - 8 - textWidth)];
-      const covered = (box: typeof atLeft) => bubbles.some((b) => hitsCircle(box, b));
-      const box = covered(atLeft) && !covered(atRight) ? atRight : atLeft;
-      return [{ text, x: box.left, y, box }];
+      const box = [boxAt(from + 8), boxAt(to - 8 - textWidth)].find((b) => !covered(b));
+      return box ? [{ text, x: box.left, y, box }] : [];
     });
     const obstacles = quadrantNames.map(({ box }) => box);
-    if (line !== null) {
-      // The reward line's own label, above it at the right edge.
-      obstacles.push({ left: plot.right - lineLabel(line).length * LABEL_CHAR_PX, right: plot.right, top: yAt(line) - 16, bottom: yAt(line) - 2 });
-    }
+    // Try either end of the median. If both are crowded the notes and PNG still give its value.
+    const medianWidth = line === null ? 0 : lineLabel(line).length * LABEL_CHAR_PX;
+    const medianBox = line === null ? undefined : [plot.right - medianWidth, plot.left]
+      .map((left) => ({ left, right: left + medianWidth, top: yAt(line) - 16, bottom: yAt(line) - 2 }))
+      .find((box) => box.left >= plot.left && box.right <= plot.right && box.top >= plot.top &&
+        !covered(box) && !obstacles.some((other) => overlaps(box, other)));
+    if (medianBox) obstacles.push(medianBox);
     const { placed, key } = placeBubbleLabels(
       bubbles.map((b) => ({ id: b.id, cx: b.cx, cy: b.cy, r: b.r, text: b.label, flagged: b.flagged })),
       plot,
       obstacles,
     );
-    return { plot, xAt, yAt, rewardTicks: ticksWithin(rewardDomain[0], rewardDomain[1], step), bubbles, quadrantNames, labels: placed, nameKey: key };
+    return { plot, xAt, yAt, rewardTicks: ticksWithin(rewardDomain[0], rewardDomain[1], step), bubbles, quadrantNames, medianBox, labels: placed, nameKey: key };
   }, [bubbleData, line, width, height]);
-  const shown = bubbles.find((b) => b.id === (focused ?? hovered));
+
+  const handleExportPng = () => {
+    const svg = chartRef.current?.querySelector('svg');
+    if (!svg) return;
+    const svgData = new XMLSerializer().serializeToString(inlinePaint(svg));
+    const theme = getComputedStyle(document.documentElement);
+    const background = theme.getPropertyValue('--color-card');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const font = `12px ${getComputedStyle(svg).fontFamily}`;
+    const img = new Image();
+    img.onload = () => {
+      // The key and scale live outside the SVG. Measure them before allocating the picture,
+      // reserving a column for the numbers so wrapped names line up.
+      const pad = 16;
+      const lineHeight = 16;
+      ctx.font = font;
+      const indent = Math.ceil(ctx.measureText(String(nameKey.length)).width) + 8;
+      const lines: { text: string; x: number; y: number }[] = [];
+      let y = img.height + 8;
+      const add = (text: string, x = pad) => {
+        for (const line of wrapText(ctx, text, img.width - pad - x)) {
+          y += lineHeight;
+          lines.push({ text: line, x, y });
+        }
+      };
+      add(subtitle);
+      if (line !== null && !medianBox) add(lineLabel(line));
+      if (nameKey.length) y += 8;
+      nameKey.forEach(({ text }, i) => {
+        lines.push({ text: String(i + 1), x: pad, y: y + lineHeight });
+        add(text, pad + indent);
+      });
+      y += 8;
+      add(PS_DISCLAIMER);
+
+      canvas.width = img.width;
+      canvas.height = y + pad;
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+      ctx.font = font; // Resizing a canvas resets its font.
+      ctx.fillStyle = theme.getPropertyValue('--color-foreground');
+      lines.forEach((line) => ctx.fillText(line.text, line.x, line.y));
+      const link = document.createElement('a');
+      link.download = 'pippin-portfolio-chart.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    };
+    img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+  };
 
   // Legend lists only the statuses on the chart, in the order they first appear.
   const legendItems = useMemo(() => {
@@ -253,7 +390,11 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
 
   const plotted = new Set(bubbleData.map((d) => d.id));
   const notPlotted = projects.filter((p) => isActiveProject(p) && isProductProject(p) && !plotted.has(p.id));
-  const piOf = new Map(projects.map((p) => [p.id, p.financials.productivityIndex]));
+  const piOf = new Map(projects.map(({ id, financials }) => {
+    const pi = financials.productivityIndex;
+    const unit = financials.resourcesRemainingUnit === 'person-days' ? ' per person-day' : '';
+    return [id, pi == null ? NO_VALUE : pi.toFixed(2) + unit];
+  }));
   const aiNote = aiAdoptionNote(activeAiAdoptionCount(projects));
   const doubted = projects.flatMap((project) => {
     const own = plotted.has(project.id) ? stageChanceAgainstPrism(project) : null;
@@ -323,9 +464,9 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
   return (
     <ChartFrame
       title={title}
-      subtitle="Bubble area: resources remaining"
+      subtitle={subtitle}
       actions={
-        <Button variant="ghost" size="sm" onClick={() => handleExportPng(nameKey.map(({ text }, i) => `${i + 1}  ${text}`))}>
+        <Button variant="ghost" size="sm" onClick={handleExportPng}>
           <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
           Export PNG
         </Button>
@@ -347,83 +488,67 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
           formatPs(d.x),
           formatCurrencyShort(d.y),
           formatCurrencyShort(d.ecv),
-          piOf.get(d.id)?.toFixed(2) ?? NO_VALUE,
+          piOf.get(d.id) ?? NO_VALUE,
           formatResources(d.size, d.resourcesUnit),
           labelize(d.status),
         ]),
       }}
       notes={notes}
     >
-      <div ref={measure} className="relative">
-        {/* The viewBox is the drawn size, so export scales the chart whole. The height is CSS in print, or
-            paper wider than PAPER_WIDTH would stretch it. */}
-        <svg role="group" aria-label={title} viewBox={`0 0 ${width} ${height}`} height={height} className="block w-full print:h-[300px]">
-          {/* Ps axis: 0-100% below the plot, with its title. */}
-          <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} stroke="var(--viz-axis)" />
-          {PS_TICKS.map((tick) => (
-            <text key={tick} x={xAt(tick)} y={plot.bottom + 8} textAnchor="middle" dominantBaseline="hanging" {...AXIS_TEXT}>
-              {tick}%
-            </text>
-          ))}
-          <text x={(plot.left + plot.right) / 2} y={height - 6} textAnchor="middle" {...AXIS_TEXT}>
-            {PS_PRISM_LABEL}, %
-          </text>
-
-          {/* Reward axis: round dollar ticks left of the plot, with its title. */}
-          <line x1={plot.left} x2={plot.left} y1={plot.top} y2={plot.bottom} stroke="var(--viz-axis)" />
-          {rewardTicks.map((tick) => (
-            <text key={tick} x={plot.left - 6} y={yAt(tick)} textAnchor="end" dominantBaseline="central" {...AXIS_TEXT}>
-              {formatCurrencyTick(tick)}
-            </text>
-          ))}
-          <text transform={`translate(14 ${(plot.top + plot.bottom) / 2}) rotate(-90)`} textAnchor="middle" {...AXIS_TEXT}>
-            {REWARD_LABEL} ($)
-          </text>
-
-          {/* The quadrant lines: Ps 50% and the median reward, which names itself. $0 gets a plain line when values go below it. */}
-          {(rewardTicks[0] ?? 0) < 0 && <line x1={plot.left} x2={plot.right} y1={yAt(0)} y2={yAt(0)} stroke="var(--viz-grid)" />}
-          {line !== null && (
-            <>
-              <line x1={xAt(LIKELY_PS)} x2={xAt(LIKELY_PS)} y1={plot.top} y2={plot.bottom} stroke="var(--viz-axis)" strokeDasharray="4 4" />
-              <line x1={plot.left} x2={plot.right} y1={yAt(line)} y2={yAt(line)} stroke="var(--viz-axis)" strokeDasharray="4 4" />
-              <text x={plot.right} y={yAt(line) - 5} textAnchor="end" {...AXIS_TEXT}>
-                {lineLabel(line)}
-              </text>
-            </>
-          )}
-
-          <g className="pointer-events-none">
-            {quadrantNames.map(({ text, x, y }) => (
-              <text key={text} x={x} y={y} fontSize={11} fontStyle="italic" fill="var(--color-muted-foreground)">
-                {text}
+      <InteractivePlot
+        measure={measure}
+        title={title}
+        width={width}
+        height={height}
+        bubbles={bubbles}
+        axes={(
+          <>
+            {/* Ps axis: 0-100% below the plot, with its title. */}
+            <line x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} stroke="var(--viz-axis)" />
+            {PS_TICKS.map((tick) => (
+              <text key={tick} x={xAt(tick)} y={plot.bottom + 8} textAnchor="middle" dominantBaseline="hanging" {...AXIS_TEXT}>
+                {tick}%
               </text>
             ))}
-          </g>
+            <text x={(plot.left + plot.right) / 2} y={height - 6} textAnchor="middle" {...AXIS_TEXT}>
+              {PS_PRISM_LABEL}, %
+            </text>
 
-          {/* Each bubble opens its project; hover or focus shows its details. */}
-          {bubbles.map((b) => (
-            <Link
-              key={b.id}
-              href={`/pipeline/${b.id}`}
-              prefetch={false}
-              aria-label={`${[b.name, b.standing, b.status === 'active' ? null : labelize(b.status)].filter(Boolean).join(', ')}: ${PS_PRISM_LABEL} ${formatPs(b.x)}, ${REWARD_LABEL.toLowerCase()} ${formatCurrencyShort(b.y)}`}
-              className="cursor-pointer outline-hidden"
-              onMouseEnter={() => setHovered(b.id)}
-              onMouseLeave={() => setHovered(null)}
-              onFocus={() => setFocused(b.id)}
-              onBlur={() => setFocused(null)}
-            >
-              <circle
-                cx={b.cx}
-                cy={b.cy}
-                r={b.r}
-                fill={b.fill}
-                stroke={b.id === focused || b.id === hovered ? 'var(--color-foreground)' : 'var(--color-card)'}
-                strokeWidth={2}
-              />
-            </Link>
-          ))}
+            {/* Reward axis: round dollar ticks left of the plot, with its title. */}
+            <line x1={plot.left} x2={plot.left} y1={plot.top} y2={plot.bottom} stroke="var(--viz-axis)" />
+            {rewardTicks.map((tick) => (
+              <text key={tick} x={plot.left - 6} y={yAt(tick)} textAnchor="end" dominantBaseline="central" {...AXIS_TEXT}>
+                {formatCurrencyTick(tick)}
+              </text>
+            ))}
+            <text transform={`translate(14 ${(plot.top + plot.bottom) / 2}) rotate(-90)`} textAnchor="middle" {...AXIS_TEXT}>
+              {REWARD_LABEL} ($)
+            </text>
 
+            {/* The quadrant lines: Ps 50% and the median reward, which names itself. $0 gets a plain line when values go below it. */}
+            {(rewardTicks[0] ?? 0) < 0 && <line x1={plot.left} x2={plot.right} y1={yAt(0)} y2={yAt(0)} stroke="var(--viz-grid)" />}
+            {line !== null && (
+              <>
+                <line x1={xAt(LIKELY_PS)} x2={xAt(LIKELY_PS)} y1={plot.top} y2={plot.bottom} stroke="var(--viz-axis)" strokeDasharray="4 4" />
+                <line x1={plot.left} x2={plot.right} y1={yAt(line)} y2={yAt(line)} stroke="var(--viz-axis)" strokeDasharray="4 4" />
+                {medianBox && (
+                  <text x={medianBox.left === plot.left ? plot.left : plot.right} y={yAt(line) - 5} textAnchor={medianBox.left === plot.left ? 'start' : 'end'} {...AXIS_TEXT}>
+                    {lineLabel(line)}
+                  </text>
+                )}
+              </>
+            )}
+
+            <g className="pointer-events-none">
+              {quadrantNames.map(({ text, x, y }) => (
+                <text key={text} x={x} y={y} fontSize={11} fontStyle="italic" fill="var(--color-muted-foreground)">
+                  {text}
+                </text>
+              ))}
+            </g>
+          </>
+        )}
+        labels={(
           <g className="pointer-events-none">
             {labels.map(({ id, text, x, y, anchor }) => (
               // The halo keeps a number readable where the crowd leaves it on a bubble.
@@ -432,32 +557,8 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
               </text>
             ))}
           </g>
-        </svg>
-
-        {shown && (
-          // Above the bubble, or below it near the top; kept inside the chart's width.
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute z-10 w-44 rounded-md border bg-background px-3 py-2 text-xs shadow-md print:hidden"
-            style={{
-              left: `${(Math.min(Math.max(shown.cx, 88), width - 88) / width) * 100}%`,
-              top: `${((shown.cy < height / 2 ? shown.cy + shown.r + 8 : shown.cy - shown.r - 8) / height) * 100}%`,
-              transform: `translate(-50%, ${shown.cy < height / 2 ? '0' : '-100%'})`,
-            }}
-          >
-            <p className="font-semibold">{shown.name}</p>
-            {shown.standing && <p>{shown.standing}</p>}
-            <p>{PS_PRISM_LABEL}: {formatPs(shown.x)}</p>
-            <p>PRISM score: {shown.prismScore.toFixed(1)}</p>
-            <p>{REWARD_LABEL}: {formatCurrencyShort(shown.y)}</p>
-            <p>ECV: {formatCurrencyShort(shown.ecv)}</p>
-            <p>Resources: {formatResources(shown.size, shown.resourcesUnit)}</p>
-            <p>Status: {labelize(shown.status)}</p>
-            <p className="capitalize">Type: {shown.innovationType}</p>
-            <p className="capitalize">Stage: {shown.stage.replace('-', ' ')}</p>
-          </div>
         )}
-      </div>
+      />
 
       {/* The names the map had no room for, by the number beside their bubble. */}
       {nameKey.length > 0 && (
@@ -465,7 +566,7 @@ export const PortfolioBubbleChart = memo(function PortfolioBubbleChart({
           {nameKey.map(({ id, text }, i) => (
             <li key={id} className="flex gap-1.5 break-inside-avoid py-0.5">
               <span className="w-5 shrink-0 text-right font-medium tabular-nums">{i + 1}</span>
-              <Link href={`/pipeline/${id}`} prefetch={false} className="hover:underline">
+              <Link href={`/pipeline/${id}`} prefetch={false} className="wrap-anywhere hover:underline">
                 {text}
               </Link>
             </li>

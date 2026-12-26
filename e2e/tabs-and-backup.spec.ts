@@ -50,6 +50,36 @@ test.describe('Two tabs on one browser', () => {
     await expect(first.getByLabel('Testing estimate (V, $)')).toHaveValue(/333,333/);
   });
 
+  test('a restore protects changes made after the preview, then shows them on a fresh attempt', { tag: '@engines' }, async () => {
+    await first.goto('/settings');
+    await first.getByRole('tab', { name: 'Data Management' }).click();
+    const download = first.waitForEvent('download');
+    await first.getByTestId('export-json-btn').click();
+    const buffer = await readFile(await (await download).path());
+    const open = () => first.getByTestId('import-file-input').setInputFiles({ name: 'before.json', mimeType: 'application/json', buffer });
+    await open();
+    const dialog = first.getByRole('alertdialog');
+    const confirm = dialog.getByRole('button', { name: 'Replace all data' });
+    await expect(confirm).toBeEnabled();
+
+    await second.goto(`/pipeline/${PROJECT}/financials`);
+    await setCost(second, 'Development estimate (D, $)', '7777777');
+    await expect.poll(async () => (await storedProject(second))?.financials.devCost).toBe(7_777_777);
+    await confirm.click();
+    await expect(first.getByText(/Nothing was replaced\. The portfolio changed\. Choose the file again/)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+
+    await open();
+    await expect(dialog.getByRole('list', { name: 'Older in backup' })).toContainText('Halogen-Free Flame-Retardant PA6');
+    const current = first.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Export current portfolio' }).click();
+    const copy = JSON.parse(await readFile(await (await current).path(), 'utf8'));
+    expect(copy.projects).toContainEqual(expect.objectContaining({ id: PROJECT, financials: expect.objectContaining({ devCost: 7_777_777 }) }));
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await first.reload();
+    expect((await storedProject(first))?.financials.devCost).toBe(7_777_777);
+  });
+
   test('settings saved in each tab are both kept', async () => {
     for (const tab of [first, second]) {
       await tab.goto('/settings');
@@ -122,6 +152,39 @@ test.describe('Two tabs on one browser', () => {
     expect(project?.sponsor).toBe('Second sponsor');
     expect(project?.teamMembers.slice(-2).map(({ name }) => name)).toEqual(['From the first tab', 'From the second tab']);
   });
+});
+
+test('a phone can retry an incomplete backup and inspect unchanged totals before cancelling', { tag: '@engines' }, async ({ page }) => {
+  const errors: string[] = [];
+  collectErrors(page, errors);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/dashboard');
+  await expect(page.getByRole('button', { name: 'Start Fresh' })).toBeVisible();
+  await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Data Management' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('export-json-btn').click();
+  const buffer = await readFile(await (await download).path());
+  const choose = (bytes: Buffer) => page.getByTestId('import-file-input').setInputFiles({
+    name: `${'quarterly'.repeat(5)}.json`, mimeType: 'application/json', buffer: bytes,
+  });
+  const file = JSON.parse(buffer.toString('utf8'));
+  delete file.scorecards;
+  await choose(Buffer.from(JSON.stringify(file)));
+  await expect(page.getByText(/it is missing scorecards/)).toBeVisible();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toHaveCount(0);
+  await choose(buffer);
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(dialog.getByRole('row', { name: /^Projects/ })).toBeVisible();
+  const trials = dialog.getByRole('row', { name: /^Customer trials/ });
+  await expect(trials).toBeHidden();
+  await dialog.getByRole('button', { name: 'Show all totals' }).click();
+  await expect(trials).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  expect(await stored(page, 'prismos-prism-projects')).toEqual(file.projects);
+  expect(errors).toEqual([]);
 });
 
 test('a backup of many fully documented projects imports again, and Clear All can be undone', { tag: '@engines' }, async ({ page, browserName }) => {

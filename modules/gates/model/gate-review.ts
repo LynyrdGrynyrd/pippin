@@ -1,7 +1,7 @@
 import * as z from '@/shared/lib/zod';
-import { EcvSnapshotSchema } from '@/modules/financials/model';
+import { EcvSnapshotSchema, ProjectFinancialsSchema } from '@/modules/financials/model';
 import { PsModelConfigSchema } from '@/modules/prism/model';
-import { KillReasonSchema, LcaStatusSchema, PrismProjectStatusSchema, QualificationStageSchema, StageGateStageSchema } from '@/modules/projects/model';
+import { KillReasonSchema, LcaStatusSchema, PrismProjectSchema, PrismProjectStatusSchema, QualificationStageSchema, StageGateStageSchema } from '@/modules/projects/model';
 import { EcoCheckSchema } from './eco-design';
 import { SupplyCheckSchema } from './supply-check';
 
@@ -91,13 +91,22 @@ export const ShouldMeetCriterionSchema = z.union([
 export type ShouldMeetCriterion = z.output<typeof ShouldMeetCriterionSchema>;
 
 /**
- * The project's numbers when the decision was recorded: the ECV at the review gate with its
+ * The project and its numbers when the decision was recorded: the ECV at the review gate with its
  * inputs, plus Ps and the PRISM score (null unless all 7 criteria are scored), PI and the
  * resources still to be spent.
  *
  * @see Cooper, R.G. (2023). "Expected Commercial Value for New-Product Project Valuation When High Uncertainty Exists." IEEE Engineering Management Review, 51(2), 75–87, Appendix B.
  */
 export const GateSnapshotSchema = EcvSnapshotSchema.extend({
+  /** The printed header as the meeting saw it. A blank stays blank even if filled in later. */
+  projectHeader: z.object({ name: z.string(), description: z.string(), sponsor: z.string(), lead: z.string() }).exactOptional(),
+  /** Older decisions stored the figures without the formula gate, track, unit or reason for a missing ECV. */
+  financialContext: z.object({
+    gate: EcvSnapshotSchema.shape.gateNumber,
+    trackType: PrismProjectSchema.shape.trackType,
+    resourcesRemainingUnit: ProjectFinancialsSchema.shape.resourcesRemainingUnit,
+    noEcvReason: z.string().nullable(),
+  }).exactOptional(),
   ps: z.number().min(0).max(1).nullable(),
   prismScore: z.number().nullable(),
   pi: z.number().nullable(),

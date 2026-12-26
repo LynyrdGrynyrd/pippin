@@ -4,13 +4,13 @@ import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 import { calculateScenarioResult, compareScenarios, countsDollars } from '@/modules/scenarios/model/scenario-engine';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
-import { Badge } from '@/shared/ui/badge';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { KpiCard } from '@/shared/components/KpiCard';
 import { isActiveProject, isProductProject, VALUES_ASSUME_NOW, type PrismProject } from '@/modules/projects/model';
 import { formatCurrencyShort, formatPercent, NO_VALUE } from '@/shared/lib/format-utils';
 import type { ScenarioResult } from '@/modules/scenarios/model/scenario';
 import { SectionHeader } from '@/shared/components/SectionHeader';
+import { costWarning, hasDollars, hasEcv, moneyChange } from './scenario-format';
 
 const StrategicBucketsChart = dynamic(() => import('@/modules/strategy/ui/StrategicBucketsChart').then((mod) => mod.StrategicBucketsChart), {
   loading: () => <div className="h-[200px] animate-pulse rounded-md bg-muted/50" />,
@@ -36,14 +36,6 @@ function Delta({ text, change, judged = true }: { text: string; change: number; 
       {text}
     </span>
   );
-}
-
-function formatChange(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '+';
-  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(0)}K`;
-  return `${sign}$${abs.toFixed(0)}`;
 }
 
 interface ScenarioMetricsProps {
@@ -72,17 +64,18 @@ export function ScenarioMetrics({
 
   const overBudget = budget !== null && result.totalResources > budget;
   let budgetHint: string | undefined;
-  if (budget !== null) {
+  if (budget !== null && hasDollars(result) && !result.projectsMissingCosts) {
     budgetHint = overBudget
       ? `${formatCurrencyShort(result.totalResources - budget)} over the ${formatCurrencyShort(budget)} budget`
       : `${Math.round((result.totalResources / budget) * 100)}% of the ${formatCurrencyShort(budget)} budget`;
   }
-  const included = allProjects.filter((p) => includedProjectIds.includes(p.id) && isActiveProject(p));
+  const selected = new Set(includedProjectIds);
+  const included = allProjects.filter((p) => selected.has(p.id) && isActiveProject(p));
   const inPersonDays = included.filter((p) => !countsDollars(p)).map((p) => p.name);
   // As the scenario has them: a project on hold that it funds runs again, so its cost counts.
   const funded = included.map((p) => (p.status === 'on-hold' ? { ...p, status: 'active' as const } : p));
 
-  const ecvDisplay = formatCurrencyShort(result.totalEcv);
+  const ecvDisplay = hasEcv(result) ? formatCurrencyShort(result.totalEcv) : NO_VALUE;
 
   const piDisplay = result.portfolioPi !== null ? result.portfolioPi.toFixed(2) : NO_VALUE;
 
@@ -94,7 +87,8 @@ export function ScenarioMetrics({
           value={ecvDisplay}
           tone="neutral"
           index={0}
-          hint={delta ? <Delta text={formatChange(delta.deltaEcv)} change={delta.deltaEcv} /> : undefined}
+          hint={delta && baseline && hasEcv(baseline) && hasEcv(result)
+            ? <Delta text={moneyChange(delta.deltaEcv, true)} change={delta.deltaEcv} /> : undefined}
         />
         <KpiCard
           title="Portfolio PI"
@@ -117,19 +111,20 @@ export function ScenarioMetrics({
               <Delta
                 text={`${delta.deltaProjectCount > 0 ? '+' : ''}${delta.deltaProjectCount} ${Math.abs(delta.deltaProjectCount) === 1 ? 'project' : 'projects'}`}
                 change={delta.deltaProjectCount}
+                judged={false}
               />
             ) : undefined
           }
         />
         <KpiCard
           title="Cost Still Ahead"
-          value={formatCurrencyShort(result.totalResources)}
+          value={hasDollars(result) ? formatCurrencyShort(result.totalResources) : NO_VALUE}
           tone={overBudget ? 'warning' : 'neutral'}
           index={3}
           hint={
-            delta ? (
+            delta && baseline && hasDollars(baseline) && hasDollars(result) ? (
               <>
-                <Delta text={formatChange(delta.deltaResources)} change={delta.deltaResources} judged={false} />
+                <Delta text={moneyChange(delta.deltaResources, true)} change={delta.deltaResources} judged={false} />
                 {budgetHint}
               </>
             ) : (
@@ -139,6 +134,7 @@ export function ScenarioMetrics({
         />
       </div>
       <p className="text-xs text-muted-foreground">
+        {result.projectsMissingCosts > 0 && `${costWarning(result)} `}
         {result.projectsWithoutEcv > 0 &&
           `Portfolio PI excludes ${result.projectsWithoutEcv} ${result.projectsWithoutEcv === 1 ? 'project' : 'projects'} without an ECV. `}
         {inPersonDays.length > 0 && `PI and cost exclude projects counted in person-days: ${inPersonDays.join(', ')}. `}
@@ -157,13 +153,7 @@ export function ScenarioMetrics({
                 {formatCurrencyShort(result.aggregateRov)}
               </p>
               {delta?.deltaRov != null && (
-                <Badge
-                  variant="outline"
-                  className={`text-xs mt-1 ${delta.deltaRov >= 0 ? 'text-success border-success/40' : 'text-destructive border-destructive/40'}`}
-                >
-                  {delta.deltaRov >= 0 ? <TrendingUp className="h-3 w-3 mr-1" /> : <TrendingDown className="h-3 w-3 mr-1" />}
-                  {formatChange(delta.deltaRov)}
-                </Badge>
+                <Delta text={moneyChange(delta.deltaRov, true)} change={delta.deltaRov} />
               )}
             </div>
             {result.meanSuccessFactor !== null && (

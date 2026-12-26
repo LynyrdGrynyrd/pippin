@@ -5,7 +5,7 @@ import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { isProductProject, PROJECT_LANE_LABELS, PROJECT_LANES, projectLane, projectStart, type PrismProject, type ProjectLane } from '@/modules/projects/model';
 import { INNOVATION_TYPE_COLOR } from '@/modules/projects/ui/chart-colors';
 import { ChartFrame } from '@/shared/components/ChartFrame';
-import { formatDate } from '@/shared/lib/format-utils';
+import { formatDate, localDay, todayIso } from '@/shared/lib/format-utils';
 import { PAPER_WIDTH, usePrinting } from './use-printing';
 
 const DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -34,23 +34,50 @@ const LABEL_COL_WIDTH = 180;
 /** On a phone the label column narrows so the bars have room. */
 const LABEL_COL_WIDTH_NARROW = 112;
 const PADDING_X = 8;
+const NAME_X = PADDING_X + 12;
+const PRINT_LINE_HEIGHT = 14;
 
+/** Paper has no tooltip. Wrap at word boundaries, splitting an unbroken product code only if needed. */
+function printedName(name: string, pen: CanvasRenderingContext2D | null) {
+  const fits = (text: string) => (pen?.measureText(text).width || text.length * 12) <= LABEL_COL_WIDTH - NAME_X - PADDING_X;
+  const lines: string[] = [];
+  let line = '';
+  for (const word of name.split(/\s+/)) {
+    const joined = line ? `${line} ${word}` : word;
+    if (fits(joined)) {
+      line = joined;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = '';
+    for (const character of word) {
+      if (line && !fits(line + character)) {
+        lines.push(line);
+        line = '';
+      }
+      line += character;
+    }
+  }
+  return [...lines, line];
+}
+
+// The axis uses UTC coordinates for calendar days. A January 1 launch belongs in Q1 everywhere.
 function quarterStart(date: Date): Date {
-  const month = date.getMonth();
-  return new Date(date.getFullYear(), month - (month % 3), 1);
+  const month = date.getUTCMonth();
+  return new Date(Date.UTC(date.getUTCFullYear(), month - (month % 3), 1));
 }
 
 function nextQuarter(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth() + 3, 1);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 3, 1));
 }
 
 function quarterLabel(date: Date): string {
-  return `Q${Math.floor(date.getMonth() / 3) + 1} '${String(date.getFullYear()).slice(-2)}`;
+  return `Q${Math.floor(date.getUTCMonth() / 3) + 1} '${String(date.getUTCFullYear()).slice(-2)}`;
 }
 
 export function ProductRoadmapTimeline({ projects }: Props) {
-  // Read once per mount: the title and today line need a stable "now".
-  const [now] = useState(() => Date.now());
+  // A target is late only after its day on the user's calendar has passed.
+  const [now] = useState(() => Date.parse(todayIso()));
   const printing = usePrinting();
   const narrow = useIsMobile() && !printing;
   const labelCol = narrow ? LABEL_COL_WIDTH_NARROW : LABEL_COL_WIDTH;
@@ -69,7 +96,7 @@ export function ProductRoadmapTimeline({ projects }: Props) {
         return {
           project: p,
           startMs,
-          endMs: new Date(launch).getTime(),
+          endMs: Date.parse(localDay(launch)),
           isLaunched: Boolean(p.actualLaunchDate),
           startLabel: DATE.format(startMs),
           // A launch date is a day on the user's calendar.
@@ -132,7 +159,9 @@ export function ProductRoadmapTimeline({ projects }: Props) {
 
     type RowLayout =
       | { kind: 'group'; label: string; y: number }
-      | { kind: 'project'; project: PositionedProject; y: number };
+      | { kind: 'project'; project: PositionedProject; y: number; lines: string[] | null };
+    const pen = printing ? document.createElement('canvas').getContext('2d') : null;
+    if (pen) pen.font = `12px ${getComputedStyle(document.body).fontFamily}`;
     const rows: RowLayout[] = [];
     let yCursor = HEADER_HEIGHT;
     for (const group of PROJECT_LANES) {
@@ -141,8 +170,11 @@ export function ProductRoadmapTimeline({ projects }: Props) {
       rows.push({ kind: 'group', label: PROJECT_LANE_LABELS[group], y: yCursor });
       yCursor += ROW_HEIGHT;
       for (const project of projectsInGroup) {
-        rows.push({ kind: 'project', project, y: yCursor });
-        yCursor += ROW_HEIGHT + ROW_GAP;
+        const lines = printing ? printedName(project.project.name, pen) : null;
+        // Center the bar on its label. Two lines already fit the regular row.
+        const extra = Math.max(0, (lines?.length ?? 1) * PRINT_LINE_HEIGHT - ROW_HEIGHT);
+        rows.push({ kind: 'project', project, y: yCursor + extra / 2, lines });
+        yCursor += ROW_HEIGHT + ROW_GAP + extra;
       }
       yCursor += ROW_GAP;
     }
@@ -233,8 +265,12 @@ export function ProductRoadmapTimeline({ projects }: Props) {
                 </text>
               ) : (
                 <g key={`name-${row.project.project.id}`}>
-                  <text x={PADDING_X + 12} y={row.y + ROW_HEIGHT / 2 + 4} fill="currentColor" className="fill-foreground">
-                    {row.project.project.name.length > nameLimit ? (
+                  <text x={NAME_X} y={row.y + ROW_HEIGHT / 2 + 4} fill="currentColor" className="fill-foreground">
+                    {row.lines ? row.lines.map((line, index, all) => (
+                      <tspan key={index} x={NAME_X} dy={index === 0 ? -(all.length - 1) * PRINT_LINE_HEIGHT / 2 : PRINT_LINE_HEIGHT}>
+                        {line}
+                      </tspan>
+                    )) : row.project.project.name.length > nameLimit ? (
                       <>
                         <title>{row.project.project.name}</title>
                         {row.project.project.name.slice(0, nameLimit - 2) + '…'}

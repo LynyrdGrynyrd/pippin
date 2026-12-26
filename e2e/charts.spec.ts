@@ -329,7 +329,7 @@ test.describe('Scenario charts', () => {
 
     await page.getByLabel('Budget ($)').fill('5000000');
     await page.getByRole('button', { name: 'Run' }).click();
-    await page.getByRole('button', { name: 'Compare to Baseline' }).click();
+    await page.getByRole('button', { name: 'Compare scenarios' }).click();
     await expect(buckets.getByRole('heading')).not.toHaveText(before!);
     const cost = page.getByText('Cost Still Ahead', { exact: true }).locator('xpath=../..');
     await expect(cost).toContainText(/-\$[\d.]+M\d+% of the \$5\.0M budget$/);
@@ -418,7 +418,12 @@ test.describe('Portfolio page on a phone', () => {
     const first = ranking.getByRole('row', { name: /PCR-Ready Color Concentrate/ });
     await expect(first.getByRole('cell').last()).toHaveText(/^\d+\.\d\d$/);
     await expect(first).toContainText('$450K');
-    await expect(first.getByText('Gate 5 · Active')).toBeVisible();
+    await expect(first.getByText('Last gate 5 · Active')).toBeVisible();
+    const agenda = page.getByRole('region', { name: /Gate agenda/ });
+    await expect(agenda.getByRole('link').first()).toBeVisible();
+    await expect(agenda.getByRole('link').nth(1)).toBeHidden();
+    await agenda.getByRole('button', { name: /Show all/ }).click();
+    await expect(agenda.getByRole('link').nth(1)).toBeVisible();
     const results = page.getByRole('region', { name: 'Key results table' });
     expect(await results.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });

@@ -355,6 +355,7 @@ const fullPostLaunchReview: PostLaunchReview = {
 const fullScenario: Scenario = {
   ...clone(scenarioA),
   id: 'contract-scenario-full',
+  optimizer: { budget: 4_539_999.99, method: 'exact' },
   updatedAt: '2026-04-15T16:45:00.000Z',
 };
 
@@ -725,10 +726,15 @@ describe.each(adapterFactories)('$name contract', ({ create }) => {
       ...clone(scenarioA),
       name: 'Contract Scenario A Updated',
       includedProjectIds: [projectA.id, projectB.id],
+      optimizer: { budget: 4_540_000, method: 'pi' },
     });
     const updated = await dal.scenarios.get(scenarioA.id);
     expect(updated?.name).toBe('Contract Scenario A Updated');
     expect(updated?.includedProjectIds).toEqual([projectA.id, projectB.id]);
+    expect(updated?.optimizer).toEqual({ budget: 4_540_000, method: 'pi' });
+
+    await dal.scenarios.update(scenarioA.id, clone(scenarioA));
+    expect(await dal.scenarios.get(scenarioA.id)).toStrictEqual(scenarioA);
 
     await dal.scenarios.delete(scenarioA.id);
     expect(await dal.scenarios.get(scenarioA.id)).toBeNull();

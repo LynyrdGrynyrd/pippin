@@ -87,7 +87,7 @@ function AddRaterForm({ self, onAdd }: { self?: string | undefined; onAdd: (name
   return (
     <form onSubmit={submit} noValidate className="flex flex-wrap items-end gap-3">
       {self === undefined && (
-        <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+        <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1.5">
           <Label htmlFor={nameId}>Rater name</Label>
           <Input
             id={nameId}
@@ -111,7 +111,7 @@ function AddRaterForm({ self, onAdd }: { self?: string | undefined; onAdd: (name
           aria-labelledby={roleId}
           value={role}
           onValueChange={(value) => setRole(value as ScorecardRater['role'])}
-          className="flex h-10 items-center gap-4"
+          className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2"
         >
           {(['gatekeeper', 'team'] as const).map((value) => (
             <div key={value} className="flex items-center gap-1.5">
@@ -207,7 +207,7 @@ export function ScorecardPanel({
           value={blind ? null : (selected?.scores[item.id] ?? null)}
           onChange={(value) => score(item.id, value)}
         />
-        <p className="grid grid-cols-3 gap-2 text-xs text-muted-foreground">
+        <p className="grid grid-cols-3 gap-2 text-xs text-muted-foreground @max-[12rem]:grid-cols-1">
           <span>0 · {low}</span>
           <span className="text-center">5 · {mid}</span>
           <span className="text-right">10 · {high}</span>
@@ -217,7 +217,7 @@ export function ScorecardPanel({
   };
 
   return (
-    <section aria-labelledby={`${idPrefix}-heading`} className="flex flex-col gap-4">
+    <section aria-labelledby={`${idPrefix}-heading`} className="flex flex-col gap-4 wrap-anywhere">
       <div className="flex flex-wrap items-center gap-3">
         <SectionHeader id={`${idPrefix}-heading`} title={title} className="mb-0 flex-1" />
         <span className="text-sm font-medium">Gate {gate}</span>
@@ -246,6 +246,7 @@ export function ScorecardPanel({
                   type="button"
                   size="sm"
                   variant={rater.id === selected?.id ? 'default' : 'outline'}
+                  className="h-auto min-h-9 max-w-full py-1.5 text-left whitespace-normal"
                   aria-pressed={rater.id === selected?.id}
                   onClick={() => setChosenId(rater.id)}
                 >
@@ -257,7 +258,7 @@ export function ScorecardPanel({
 
           {selected && scorecard ? (
             <Card>
-              <CardContent className="flex flex-col gap-5 pt-6">
+              <CardContent className="@container flex flex-col gap-5 pt-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-semibold">
@@ -298,7 +299,7 @@ export function ScorecardPanel({
                 <fieldset disabled={!canChange(selected)} className="flex min-w-0 flex-col gap-5">
                   {sections.map((section) =>
                     section.name ? (
-                      <fieldset key={section.id} className="flex flex-col gap-4">
+                      <fieldset key={section.id} className="flex min-w-0 flex-col gap-4">
                         <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                           {section.name}
                         </legend>
@@ -318,8 +319,8 @@ export function ScorecardPanel({
           )}
         </div>
 
-        <Card aria-labelledby={`${idPrefix}-results`} role="region" className="h-fit">
-          <CardContent className="flex flex-col gap-4 pt-6">
+        <Card aria-labelledby={`${idPrefix}-results`} role="region" className="@container h-fit">
+          <CardContent className="flex flex-col gap-4 pt-6 @max-[14rem]:px-2">
             <h3 id={`${idPrefix}-results`} className="font-semibold">
               Gatekeepers&apos; result
             </h3>
@@ -341,7 +342,7 @@ export function ScorecardPanel({
             )}
 
             {raters.length > 0 && (
-              <table className="text-sm">
+              <table className="text-sm wrap-normal">
                 <caption className="sr-only">Each rater&apos;s total</caption>
                 <thead>
                   <tr className="text-left text-muted-foreground">
@@ -360,7 +361,7 @@ export function ScorecardPanel({
                       const own = totalOf(rater.scores);
                       return (
                         <tr key={rater.id}>
-                          <th scope="row" className="py-0.5 text-left font-normal">
+                          <th scope="row" className="py-0.5 pr-2 text-left font-normal wrap-anywhere">
                             {rater.name} · {ROLE_LABEL[rater.role]}
                           </th>
                           <td className="py-0.5 text-right tabular-nums">{own === null ? count(rater.scores) : own.toFixed(1)}</td>

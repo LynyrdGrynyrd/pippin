@@ -4,6 +4,7 @@ import { isAuthEnabled } from '@/platform/runtime/auth-flag';
 import { BrandMark } from '@/shared/components/BrandMark';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { TERMS } from '@/shared/lib/terms';
+import { cn } from '@/shared/lib/utils';
 import { buttonVariants } from '@/shared/ui/button';
 
 const JOBS = [
@@ -22,7 +23,7 @@ export function LandingPage() {
   // On a team server the visitor signs in, and the data is the team's.
   const inBrowser = !isAuthEnabled();
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background wrap-anywhere [&_.container]:px-[min(2rem,32px)]">
       <header className="border-b">
         <div className="container flex h-14 items-center gap-2">
           <BrandMark className="h-7 w-7" />
@@ -33,7 +34,7 @@ export function LandingPage() {
       <main id="main-content">
         <section
           aria-labelledby="hero"
-          className="container grid items-center gap-8 py-8 md:py-12 lg:grid-cols-[2fr_3fr] lg:gap-12 lg:py-20"
+          className="container grid grid-cols-1 items-center gap-8 py-8 md:py-12 lg:grid-cols-[2fr_3fr] lg:gap-12 lg:py-20"
         >
           <div className="flex flex-col items-start gap-6">
             <h1 id="hero" className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
@@ -47,10 +48,20 @@ export function LandingPage() {
                 </li>
               ))}
             </ul>
-            <Link href="/dashboard" className={buttonVariants({ size: 'lg' })}>
-              {inBrowser ? 'Open the sample portfolio' : 'Open the dashboard'}
-            </Link>
-            {inBrowser && <p className="text-muted-foreground">Free. No account. Your data stays in this browser.</p>}
+            <div className="flex max-w-full flex-col items-start gap-3">
+              <Link
+                href="/dashboard"
+                className={cn(buttonVariants({ size: 'lg' }), 'h-auto min-h-11 max-w-full px-[min(2rem,32px)] py-2 text-center whitespace-normal')}
+              >
+                Open the dashboard
+              </Link>
+              {inBrowser && (
+                <p className="text-sm text-muted-foreground">
+                  Your first visit opens a sample portfolio.{' '}
+                  <span className="block">Free. No account. Your data stays in this browser.</span>
+                </p>
+              )}
+            </div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- next/image is a client component, and its optimizer is off here */}
           <img

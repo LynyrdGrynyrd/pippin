@@ -20,11 +20,11 @@ describe('DATA_FORMAT', () => {
     const paths = [...new Set(fieldPaths(z.toJSONSchema(ReplaceAllSnapshotSchema, { unrepresentable: 'any' })))].sort();
     expect(paths).toContain('.projects[].prismEvaluations[].raters[].userId');
     const fields = createHash('sha256').update(paths.join('\n')).digest('hex').slice(0, 12);
-    expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.7.0', fields: 'ef127fd2261b' });
+    expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.8.0', fields: '9f021dade012' });
   });
 
   it('is behind a later major or minor version, not a later patch', () => {
-    expect(['1.7.0', '1.7.9', '1.6.0', '0.9.0'].filter(isNewerFormat)).toEqual([]);
-    expect(['1.8.0', '1.10.0', '2.0.0'].filter(isNewerFormat)).toHaveLength(3);
+    expect(['1.8.0', '1.8.9', '1.7.0', '0.9.0'].filter(isNewerFormat)).toEqual([]);
+    expect(['1.9.0', '1.10.0', '2.0.0'].filter(isNewerFormat)).toHaveLength(3);
   });
 });

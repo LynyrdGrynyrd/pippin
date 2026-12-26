@@ -9,6 +9,7 @@ export const scenarioCodec: EntityCodec<Scenario, typeof scenarios> = {
   fields: {
     id: { column: 'id', encoding: 'value' },
     name: { column: 'name', encoding: 'value' },
+    optimizer: { column: 'optimizer', encoding: 'json' },
     createdAt: { column: 'createdAt', encoding: 'epochMs', ifNull: nowIso },
     updatedAt: { column: 'updatedAt', encoding: 'epochMs', ifNull: nowIso },
   },

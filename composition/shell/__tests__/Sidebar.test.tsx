@@ -1,8 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { SidebarProvider, SidebarTrigger } from '@/shared/ui/sidebar';
+import { useStore } from '@/composition/store';
+import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 
 import { AppSidebar } from '../Sidebar';
 
@@ -28,9 +30,12 @@ describe('AppSidebar', () => {
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
   });
 
-  it('offers the guided tour from every page, on the dashboard', () => {
+  it('offers the tour from every page only while there is a project to walk through', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    const before = useStore.getState();
+    useStore.setState({ isHydrated: true, prismProjects: [] });
     onTestFinished(() => {
+      useStore.setState(before);
       vi.unstubAllGlobals();
     });
     render(
@@ -38,7 +43,11 @@ describe('AppSidebar', () => {
         <AppSidebar />
       </SidebarProvider>,
     );
+    expect(screen.queryByRole('link', { name: 'Take a Tour' })).toBeNull();
+    act(() => useStore.setState({ prismProjects: [makeProject({ id: 'open' })] }));
     expect(screen.getByRole('link', { name: 'Take a Tour' })).toHaveAttribute('href', '/dashboard?tour');
+    act(() => useStore.setState({ loadFailures: ['projects'] }));
+    expect(screen.queryByRole('link', { name: 'Take a Tour' })).toBeNull();
   });
 
   it('opens the calculators from every page', () => {

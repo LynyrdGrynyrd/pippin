@@ -23,6 +23,7 @@ beforeEach(() => {
   useStore.setState({
     recordGateDecision,
     gateReviews: [],
+    isGateReviewsHydrated: true,
     prismProjects: [project],
     portfolioSettings: {
       ...portfolioSettings,
@@ -99,10 +100,35 @@ describe('the gate criteria', () => {
   });
 
   it('shows the project page’s own list of signals beside the numbers', async () => {
-    useStore.setState({ prismProjects: [{ ...project, trl: 6, mrl: 4, status: 'red-flag' }], isGateReviewsHydrated: true });
+    useStore.setState({ prismProjects: [{ ...project, trl: 6, mrl: 4, status: 'red-flag' }] });
     show();
     const panel = within(screen.getByRole('region', { name: 'At Gate 4' }));
     expect(panel.getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Red flag', 'MRL lags TRL by 2']);
+  });
+
+  it('fills only unanswered must-meets when a draft already has a Yes and a No', async () => {
+    const { portfolioSettings } = useStore.getState();
+    useStore.setState({
+      portfolioSettings: { ...portfolioSettings, gateTemplates: { '4': { mustMeet: ['Trials passed', 'Pilot in spec', 'File ready'], shouldMeet: [] } } },
+    });
+    const first = show();
+    await answer('Trials passed', 'Yes');
+    await answer('Pilot in spec', 'No');
+    first.unmount();
+
+    show();
+    const bulk = screen.getByRole('button', { name: 'Yes to remaining' });
+    await userEvent.click(bulk);
+    expect(screen.getByRole('radio', { name: 'Go' })).toBeDisabled();
+    expect(bulk).toHaveAttribute('aria-disabled', 'true');
+    await decide('Hold');
+    fill(screen.getByLabelText(/^Rationale/), 'Waiting for another pilot batch.');
+    await record();
+    expect(recorded()[0]?.mustMeet).toEqual([
+      { criterion: 'Trials passed', met: true },
+      { criterion: 'Pilot in spec', met: false },
+      { criterion: 'File ready', met: true },
+    ]);
   });
 
   it('takes Go away on a No, says why, and records a Conditional Go with a condition', async () => {
@@ -306,7 +332,7 @@ it('answers a threshold with the number the project holds, and a measured No rul
   expect(screen.queryByRole('radiogroup', { name: 'MRL ≥ 4' })).toBeNull();
   expect(screen.getByText('MRL ≥ 4').parentElement).toHaveTextContent(/^MRL ≥ 43No$/);
 
-  await userEvent.click(screen.getByRole('button', { name: 'All met' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Yes to remaining' }));
   expect(screen.getByRole('radio', { name: 'Go' })).toBeDisabled();
   await decide('Kill');
   await userEvent.click(screen.getByRole('radio', { name: 'Technical' }));
@@ -353,7 +379,7 @@ it('keeps the text but takes no decision once someone else has decided the gate'
 describe('a review begun before the meeting', () => {
   const begin = async () => {
     const first = show();
-    await userEvent.click(screen.getByRole('button', { name: 'All met' }));
+    await userEvent.click(screen.getByRole('button', { name: /^(All met|Yes to remaining)$/ }));
     await decide('Go');
     await explain();
     await nextGate();

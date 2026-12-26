@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeProject } from '@/composition/testing/fixtures/canvas-fixtures';
@@ -33,7 +34,36 @@ describe('TopRisks', () => {
     expect(items[0]).toHaveTextContent('Project a · Owner Plant lead');
     expect(items[0]).toHaveTextContent('Review due Dec 10, 2026');
     expect(within(items[1]!).getByRole('link', { name: 'Project b' })).toHaveAttribute('href', '/pipeline/b');
-    expect(screen.getByText('1 more open risk')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 more open risk' })).toBeInTheDocument();
+  });
+
+  it('exposes overdue and same-day reviews below the top five without double-counting those already visible', async () => {
+    const user = userEvent.setup();
+    const top = Array.from({ length: 5 }, (_, i) => risk(`top${i}`, 'high', 'high', { reviewDate: '2026-12-01' }));
+    const others = [
+      risk('today', 'medium', 'medium', { reviewDate: '2026-12-16' }),
+      risk('later', 'medium', 'low', { reviewDate: '2026-12-17' }),
+      risk('late', 'low', 'low', { reviewDate: '2026-12-10', owner: 'Team lead' }),
+      risk('closed', 'low', 'low', { status: 'closed', reviewDate: '2026-12-01' }),
+    ];
+    render(<TopRisks projects={[project('a', top), project('b', others)]} />);
+    const toggle = screen.getByRole('button', { name: /3 more open risks/, expanded: false });
+    expect(toggle).toHaveTextContent('1 overdue');
+    expect(toggle).toHaveTextContent('1 due today');
+    expect(screen.queryByText('Risk late')).toBeNull();
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const items = within(screen.getByRole('list', { name: 'More open risks' })).getAllByRole('listitem');
+    expect(items.map((item) => within(item).getByText(/^Risk /).textContent)).toEqual(['Risk today', 'Risk later', 'Risk late']);
+    expect(items[0]).toHaveTextContent('Review due Dec 16, 2026 · Today');
+    expect(items[1]).toHaveTextContent('Review Dec 17, 2026');
+    expect(items[2]).toHaveTextContent('Review due Dec 10, 2026 · Overdue');
+    expect(items[2]).toHaveTextContent('Owner Team lead');
+    expect(within(items[2]!).getByRole('link', { name: 'Project b' })).toHaveAttribute('href', '/pipeline/b');
+    await user.keyboard(' ');
+    expect(screen.queryByText('Risk late')).toBeNull();
+    expect(toggle).toHaveFocus();
   });
 
   it('says so when no risk is open', () => {
@@ -43,7 +73,9 @@ describe('TopRisks', () => {
 
   it('has no axe violations', async () => {
     vi.useRealTimers();
-    const { container } = render(<TopRisks projects={[project('a', [risk('a1', 'high', 'high')])]} />);
+    const risks = Array.from({ length: 6 }, (_, i) => risk(String(i), 'high', 'high'));
+    const { container } = render(<TopRisks projects={[project('a', risks)]} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: '1 more open risk' }));
     expect(await axe(container)).toHaveNoViolations();
   });
 });

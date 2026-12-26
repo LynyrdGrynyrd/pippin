@@ -12,6 +12,12 @@ import { aiAdoptionNote } from '@/modules/projects/ui/product-scope';
 
 type Kpis = ReturnType<typeof generatePortfolioKpis>;
 
+export function ecvCoverage({ activeProjects, valuedProjects }: Kpis) {
+  if (!activeProjects) return 'No open projects';
+  if (activeProjects === 1) return valuedProjects ? 'The open project has an ECV' : 'The open project has no ECV';
+  return `${valuedProjects} of ${activeProjects} open projects have an ECV`;
+}
+
 const pipelineOf = (statuses: readonly string[]) => `/pipeline?${new URLSearchParams(statuses.map((status) => ['status', status]))}`;
 
 /** The dashboard's counts of what waits for someone, each a link to where it is decided. */
@@ -37,7 +43,7 @@ export function AttentionKpiCards({ kpis, gridlock }: { kpis: Kpis; gridlock: Gr
     { title: 'Pending Ideas', value: kpis.pendingIdeas, href: '/ideas' },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 print:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 @min-[17rem]:grid-cols-2 sm:gap-4 @min-[44rem]:grid-cols-4 print:grid-cols-4">
       {tiles.map(({ href, tone = 'neutral', ...tile }, index) => (
         <Link key={tile.title} href={href} prefetch={false} className="block h-full rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
           <KpiCard {...tile} tone={tone} index={index} />
@@ -54,9 +60,9 @@ export function MixKpiCards({ kpis }: { kpis: Kpis }) {
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <KpiCard
         title="Total Pipeline Value"
-        value={formatCurrencyShort(kpis.totalPipelineValue)}
+        value={kpis.valuedProjects > 0 ? formatCurrencyShort(kpis.totalPipelineValue) : NO_VALUE}
         tone="neutral"
-        hint={`${kpis.valuedProjects} of ${kpis.activeProjects} open projects have an ECV${kpis.unranked.projects > 0 ? `, ${kpis.unranked.projects} of them unranked (${formatCurrencyShort(kpis.unranked.value)})` : ''}`}
+        hint={`${ecvCoverage(kpis)}${kpis.unranked.projects > 0 ? ` · ${kpis.unranked.projects} unranked (${formatCurrencyShort(kpis.unranked.value)})` : ''}`}
         index={0}
         citations={CITATIONS.ecv}
         definition="The open projects' expected commercial value (ECV) added up: each project's payoff weighted by its chance of success, less the spending still ahead."

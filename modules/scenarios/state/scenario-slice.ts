@@ -5,7 +5,8 @@
  */
 
 import type { StateCreator } from 'zustand';
-import type { Scenario } from '@/modules/scenarios/model/scenario';
+import type { OptimizerSettings, Scenario } from '@/modules/scenarios/model/scenario';
+import { applyPatch, type Patch } from '@/shared/lib/patch';
 import type { AppStore } from '@/composition/store/index';
 import { isActiveProject } from '@/modules/projects/model';
 import { loadShared, recordWriter, withStored } from '@/composition/store/shared-records';
@@ -22,9 +23,9 @@ export interface ScenarioSlice {
   /** Load scenarios through the DAL. */
   loadScenarios: () => Promise<void>;
   /** Create a new scenario with all active projects included by default. `onSettled` hears whether it was saved. */
-  createScenario: (name: string, includedProjectIds?: string[], onSettled?: (saved: boolean) => void) => Scenario;
+  createScenario: (name: string, includedProjectIds?: string[], onSettled?: (saved: boolean) => void, optimizer?: OptimizerSettings) => Scenario;
   /** Partially update an existing scenario by id. Resolves to whether it was saved. */
-  updateScenario: (id: string, patch: Partial<Omit<Scenario, 'id' | 'createdAt'>>) => Promise<boolean>;
+  updateScenario: (id: string, patch: Patch<Omit<Scenario, 'id' | 'createdAt'>>) => Promise<boolean>;
   /** Delete a scenario by id. Resolves to whether it is gone. */
   deleteScenario: (id: string) => Promise<boolean>;
 }
@@ -50,12 +51,13 @@ export const createScenarioSlice: StateCreator<AppStore, [], [], ScenarioSlice> 
         return { scenarios, isScenariosHydrated: true };
       }),
 
-    createScenario: (name, includedProjectIds, onSettled) => {
+    createScenario: (name, includedProjectIds, onSettled, optimizer) => {
       const now = new Date().toISOString();
       const scenario: Scenario = {
         id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         name,
         includedProjectIds: includedProjectIds ?? get().prismProjects.filter(isActiveProject).map((p) => p.id),
+        ...(optimizer && { optimizer }),
         createdAt: now,
         updatedAt: now,
       };
@@ -67,7 +69,7 @@ export const createScenarioSlice: StateCreator<AppStore, [], [], ScenarioSlice> 
     updateScenario: async (id, patch) => {
       const existing = get().scenarios.find((s) => s.id === id);
       if (!existing) return false;
-      const updated: Scenario = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+      const updated = applyPatch<Scenario>({ ...existing }, { ...patch, updatedAt: new Date().toISOString() });
       set((state) => ({ scenarios: withStored(state.scenarios, id, updated) }));
       return writer.save(updated, (dal) => dal.scenarios.update(id, updated));
     },

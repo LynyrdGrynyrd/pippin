@@ -20,7 +20,8 @@ export type KeptCopy =
  * changed since. Resolves to the copy it kept, if any. The caller reloads the store.
  */
 export async function saveProjects(writes: readonly ProjectWrite[], keptCopy: KeptCopy): Promise<PreviousUpdate | null> {
-  const shown = new Map(useStore.getState().prismProjects.map((project) => [project.id, project]));
+  const { prismProjects, viewer } = useStore.getState();
+  const shown = new Map(prismProjects.map((project) => [project.id, project]));
   if (writes.some(({ id, base }) => (shown.get(id)?.updatedAt ?? null) !== base)) throw new DalHttpError('A project changed since it was listed', 409);
   if (keptCopy === 'leave') {
     await trackSave(getDAL().projects.saveTogether(writes));
@@ -29,6 +30,8 @@ export async function saveProjects(writes: readonly ProjectWrite[], keptCopy: Ke
   const undo = writes.map(({ id, project }) => ({ id, base: project?.updatedAt ?? null, project: shown.get(id) ?? null }));
   const previous = keptCopy === 'drop' ? null : { replacedBy: keptCopy.replacedBy, replacedAt: new Date().toISOString(), writes: undo };
   await trackSave(getDAL().projects.saveTogether(writes, previous));
+  // A member who signed in while the team write was pending keeps their own Undo copy.
+  if (useStore.getState().viewer?.id !== viewer?.id) return null;
   previousDataReplaced(previous ?? undefined);
   return previous;
 }

@@ -1,4 +1,5 @@
 import type { SharedData } from '@/composition/data/shared-data';
+import { getStorageCleared } from '@/composition/data/dal-client';
 import { flushQueuedPrismProjectWrites } from '@/modules/projects/state';
 import { useStore, type AppStore } from './index';
 import { rederivePrism } from './rederive-prism';
@@ -25,6 +26,8 @@ const EVERY_KIND = Object.keys(LOADERS) as SharedData[];
 export async function reloadSharedData(kinds: readonly SharedData[] = EVERY_KIND): Promise<void> {
   await flushQueuedPrismProjectWrites();
   await savesSettled();
+  // Until Save this page’s data again succeeds, this store can be the only copy left.
+  if (getStorageCleared()) return;
   const loaders = new Set(kinds.map((kind) => LOADERS[kind]));
   await Promise.all([...loaders].map((load) => load(useStore.getState())));
   rederivePrism();

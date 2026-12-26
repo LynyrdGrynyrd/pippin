@@ -29,18 +29,19 @@ export function okrLabels(project: Links, objectives: Objective[]): string[] {
 
 /**
  * The active projects serving each objective (`servesObjective`), in the order given, and their ECV
- * (a project with no ECV yet counts as a project and adds $0).
+ * with the number of projects that contribute a value. A measured zero is a valuation.
  */
 export function calculateOkrCoverage(
   projects: PrismProject[],
   objectives: Objective[],
-): { objective: Objective; projectCount: number; ecv: number }[] {
+): { objective: Objective; projectCount: number; valuedCount: number; ecv: number }[] {
   const active = projects.filter(isActiveProject);
   return objectives.map((objective) => {
     const linked = active.filter((p) => servesObjective(p, objective));
     return {
       objective,
       projectCount: linked.length,
+      valuedCount: linked.filter((project) => project.financials.ecv !== null).length,
       ecv: linked.reduce((sum, p) => sum + (p.financials.ecv ?? 0), 0),
     };
   });

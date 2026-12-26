@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo, type MouseEvent } from 'react';
+import { memo, useMemo, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, Bot, Info, TrendingDown } from 'lucide-react';
 import { TERMS } from '@/shared/lib/terms';
 import { cn } from '@/shared/lib/utils';
-import { formatCurrencyShort, labelize, NO_VALUE } from '@/shared/lib/format-utils';
+import { formatCurrencyShort, labelize, NO_VALUE, todayIso } from '@/shared/lib/format-utils';
 import {
   Table,
   TableBody,
@@ -180,16 +180,72 @@ function PiValue({ project }: { project: PrismProject }) {
   );
 }
 
-export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGridViewProps) {
+// Sorts and searches keep project references. Include the local day in memo's comparison so an
+// unchanged condition can turn overdue overnight. ConditionsBadge subscribes to gate review edits.
+const ProjectRow = memo(function ProjectRow({ project }: { project: PrismProject; today: string }) {
   const router = useRouter();
+  const href = `/pipeline/${project.id}`;
 
   // A shortcut for the mouse: the name is the link, which a keyboard and a new tab use.
-  const openRow = (event: MouseEvent, href: string) => {
+  const openRow = (event: MouseEvent) => {
     if (event.target instanceof Element && event.target.closest('a, button')) return;
     if (event.ctrlKey || event.metaKey) window.open(href, '_blank', 'noopener');
     else router.push(href);
   };
 
+  const calc = currentEvaluation(project)?.calculations;
+  const ecv = shownEcv(project);
+  const stage = getStageLabel(project.stage, project.processVariant);
+
+  return (
+    <TableRow className="cursor-pointer even:bg-muted/30" onClick={openRow}>
+      {/* w-full: the name takes what the other columns leave. */}
+      <TableCell className={cn(CELL, 'w-full')}>
+        <div className="flex flex-col items-start gap-1 @min-[62.5rem]:min-w-65">
+          <Link
+            href={href}
+            title={project.name}
+            className="line-clamp-2 rounded-sm font-medium [overflow-wrap:anywhere] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {project.name}
+          </Link>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @min-[62.5rem]:hidden">
+            <span>{stage}</span>
+            <ProjectStatusBadge status={project.status} killReason={project.killReason} />
+          </div>
+          <MrlLagFlag project={project} />
+          <ConditionsBadge project={project} />
+          {project.processVariant === 'rapid' && (
+            <Badge variant="outline" className="flex w-fit items-center gap-1">
+              <Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              RAPID
+            </Badge>
+          )}
+        </div>
+      </TableCell>
+      {/* "Business Case" on one line, and a RAPID stage's long name on three. */}
+      <TableCell className={cn(CELL, FROM_DESKTOP)}>
+        <div className="min-w-[6.25rem]">{stage}</div>
+      </TableCell>
+      <TableCell className={cn(CELL, FROM_DESKTOP)}>{isProductProject(project) ? labelize(project.innovationType) : NO_VALUE}</TableCell>
+      <TableCell className={cn(CELL, FROM_DESKTOP)}>
+        <ProjectStatusBadge status={project.status} killReason={project.killReason} className="whitespace-nowrap" />
+      </TableCell>
+      <TableCell className={cn(CELL, NUMBER, FROM_DESKTOP)}>{(isProductProject(project) ? project.trl : undefined) ?? NO_VALUE}</TableCell>
+      <TableCell className={cn(CELL, NUMBER, FROM_TABLET)}>{prismScoreLabel(calc)}</TableCell>
+      <TableCell className={cn(CELL, NUMBER, FROM_TABLET)}>{!calc || calc.ps === null ? NO_VALUE : formatPs(calc.ps)}</TableCell>
+      <TableCell className={cn(CELL, 'whitespace-nowrap text-right')}>{ecv === null ? NO_VALUE : <EcvValue ecv={ecv} />}</TableCell>
+      <TableCell className={cn(CELL, NUMBER)}>
+        <PiValue project={project} />
+      </TableCell>
+    </TableRow>
+  );
+});
+
+// Reusing one collator avoids setting up the locale on every comparison in a long list.
+const textOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGridViewProps) {
   const sorted = useMemo(() => {
     return projects.toSorted((a, b) => {
       const aVal = getSortValue(a, sort);
@@ -199,15 +255,13 @@ export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGr
       if (aVal === null) return 1;
       if (bVal === null) return -1;
 
-      const cmp = String(aVal).localeCompare(String(bVal), undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      });
+      const cmp = textOrder.compare(String(aVal), String(bVal));
       return direction === 'asc' ? cmp : -cmp;
     });
   }, [projects, sort, direction]);
 
   const ActiveSortIcon = direction === 'asc' ? ArrowUp : ArrowDown;
+  const today = todayIso();
 
   return (
     <TooltipProvider>
@@ -249,56 +303,7 @@ export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGr
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sorted.map((project) => {
-            const calc = currentEvaluation(project)?.calculations;
-            const ecv = shownEcv(project);
-            const href = `/pipeline/${project.id}`;
-            const stage = getStageLabel(project.stage, project.processVariant);
-
-            return (
-              <TableRow key={project.id} className="cursor-pointer even:bg-muted/30" onClick={(event) => openRow(event, href)}>
-                {/* w-full: the name takes what the other columns leave. */}
-                <TableCell className={cn(CELL, 'w-full')}>
-                  <div className="flex flex-col items-start gap-1 @min-[62.5rem]:min-w-65">
-                    <Link
-                      href={href}
-                      title={project.name}
-                      className="line-clamp-2 rounded-sm font-medium [overflow-wrap:anywhere] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {project.name}
-                    </Link>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @min-[62.5rem]:hidden">
-                      <span>{stage}</span>
-                      <ProjectStatusBadge status={project.status} killReason={project.killReason} />
-                    </div>
-                    <MrlLagFlag project={project} />
-                    <ConditionsBadge project={project} />
-                    {project.processVariant === 'rapid' && (
-                      <Badge variant="outline" className="flex w-fit items-center gap-1">
-                        <Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        RAPID
-                      </Badge>
-                    )}
-                  </div>
-                </TableCell>
-                {/* "Business Case" on one line, and a RAPID stage's long name on three. */}
-                <TableCell className={cn(CELL, FROM_DESKTOP)}>
-                  <div className="min-w-[6.25rem]">{stage}</div>
-                </TableCell>
-                <TableCell className={cn(CELL, FROM_DESKTOP)}>{isProductProject(project) ? labelize(project.innovationType) : NO_VALUE}</TableCell>
-                <TableCell className={cn(CELL, FROM_DESKTOP)}>
-                  <ProjectStatusBadge status={project.status} killReason={project.killReason} className="whitespace-nowrap" />
-                </TableCell>
-                <TableCell className={cn(CELL, NUMBER, FROM_DESKTOP)}>{(isProductProject(project) ? project.trl : undefined) ?? NO_VALUE}</TableCell>
-                <TableCell className={cn(CELL, NUMBER, FROM_TABLET)}>{prismScoreLabel(calc)}</TableCell>
-                <TableCell className={cn(CELL, NUMBER, FROM_TABLET)}>{!calc || calc.ps === null ? NO_VALUE : formatPs(calc.ps)}</TableCell>
-                <TableCell className={cn(CELL, 'whitespace-nowrap text-right')}>{ecv === null ? NO_VALUE : <EcvValue ecv={ecv} />}</TableCell>
-                <TableCell className={cn(CELL, NUMBER)}>
-                  <PiValue project={project} />
-                </TableCell>
-              </TableRow>
-            );
-          })}
+          {sorted.map((project) => <ProjectRow key={project.id} project={project} today={today} />)}
         </TableBody>
       </Table>
     </TooltipProvider>

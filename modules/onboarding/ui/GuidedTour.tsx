@@ -22,25 +22,25 @@ export const TOUR_STEPS: readonly TourStep[] = [
     page: '',
     target: 'ecv',
     title: 'What the project is worth',
-    text: 'ECV is the expected commercial value: the average result, counting the chance that the project fails and the money still to be spent.',
+    text: 'Expected commercial value (ECV) adjusts the payoff for risk and future costs.',
   },
   {
     page: '/prism',
     target: 'prism-score',
     title: 'Its PRISM score',
-    text: 'The team answers 20 questions, each from 1 to 10. Together they give a score out of 100 and an estimated chance of success.',
+    text: 'Rate 20 questions from 1 to 10. The score out of 100 appears once you complete all 7 criteria.',
   },
   {
     page: '',
     target: 'gate-reviews',
     title: 'The gate decision',
-    text: 'At the meeting, record go, conditional go, hold, recycle or kill, with the reason. The project moves to its next stage.',
+    text: 'Record the decision and why. Only Go or Conditional Go can move a project to the next stage.',
   },
   {
     page: '/one-pager',
     target: 'print',
-    title: 'The page for the room',
-    text: 'Print this page for the gatekeepers before the meeting.',
+    title: 'The gate one-pager',
+    text: 'Select Finish, then Print to bring the project’s figures and review signals to the meeting.',
   },
 ];
 
@@ -52,10 +52,13 @@ export function startTour(): void {
   window.history.pushState(null, '', START);
 }
 
-/** The sample flagship; without it, the first product project still under way. */
-function tourProjectId(projects: readonly PrismProject[]): string | undefined {
-  const project = projects.find((p) => p.id === FLAGSHIP_ID) ?? projects.find((p) => isProductProject(p) && isActiveProject(p));
-  return project?.id;
+function eligible(project: PrismProject): boolean {
+  return isProductProject(project) && isActiveProject(project);
+}
+
+/** Prefer the sample flagship while it is open, otherwise walk the first open product project. */
+export function tourProjectId(projects: readonly PrismProject[]): string | undefined {
+  return (projects.find((p) => p.id === FLAGSHIP_ID && eligible(p)) ?? projects.find(eligible))?.id;
 }
 
 /** The target once it is on the page and has a size, or null when it doesn't come. */
@@ -78,15 +81,21 @@ export function GuidedTour() {
   const pathname = usePathname();
   const step = useSearchParams().get('tour');
   const isHydrated = useStore((s) => s.isHydrated);
+  const routeId = /^\/pipeline\/([^/]+)/.exec(pathname)?.[1];
+  const projectId = useStore((s) => {
+    if (step === null || !s.isHydrated) return undefined;
+    if (!routeId) return tourProjectId(s.prismProjects);
+    // A saved URL can outlive its project. Never silently switch to someone else's project.
+    return s.prismProjects.find((p) => p.id === routeId && eligible(p))?.id;
+  });
   // Which way to go on when a step has to be skipped.
   const goingBack = useRef(false);
 
   useEffect(() => {
     if (step === null || !isHydrated) return;
     const leave = () => router.replace(pathname, { scroll: false });
-    const projectId = /^\/pipeline\/([^/]+)/.exec(pathname)?.[1] ?? tourProjectId(useStore.getState().prismProjects);
     if (!projectId) {
-      toast('The tour walks through a project. Load the sample data or add a project first.');
+      toast(routeId ? 'The tour is unavailable for this project.' : 'The tour needs an open product project. Add one or load sample data first.');
       leave();
       return;
     }
@@ -127,6 +136,8 @@ export function GuidedTour() {
           else router.push(href(index + 1));
         },
         onBack: () => {
+          // The driver accepts Left even when the first step's Back button is disabled.
+          if (index === 0) return;
           goingBack.current = true;
           router.push(href(index - 1));
         },
@@ -137,7 +148,7 @@ export function GuidedTour() {
       search.abort();
       popover?.destroy();
     };
-  }, [step, pathname, isHydrated, router]);
+  }, [step, pathname, routeId, projectId, isHydrated, router]);
 
   return null;
 }

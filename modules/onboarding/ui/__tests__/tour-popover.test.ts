@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/dom';
+import { axe } from 'vitest-axe';
 import { TOUR_STEPS } from '../GuidedTour';
 import { showTourStep } from '../tour-popover';
 
@@ -15,6 +16,7 @@ describe('showTourStep', () => {
   async function show(index: number) {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const element = document.createElement('div');
+    element.textContent = '75.0 out of 100';
     element.scrollIntoView = vi.fn();
     document.body.append(element);
     const handlers = { onNext: vi.fn(), onBack: vi.fn(), onClose: vi.fn() };
@@ -26,12 +28,23 @@ describe('showTourStep', () => {
   it('is a dialog headed by the step title, saying which step of how many', async () => {
     await show(1);
     const dialog = screen.getByRole('dialog', { name: 'Its PRISM score' });
-    expect(dialog).toHaveAccessibleDescription(TOUR_STEPS[1]!.text);
+    expect(dialog).toHaveAccessibleDescription(`2 of ${TOUR_STEPS.length} ${TOUR_STEPS[1]!.text} 75.0 out of 100`);
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveClass('tour-popover');
     expect(screen.getByRole('heading', { level: 2, name: 'Its PRISM score' })).toBeInTheDocument();
     expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.queryByRole('contentinfo')).toBeNull();
     expect(dialog).toHaveTextContent(`2 of ${TOUR_STEPS.length}`);
     expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+  });
+
+  it('does not turn a passive highlight into a popup trigger and leaves the target as it found it', async () => {
+    const { element } = await show(0);
+    expect(element).not.toHaveAttribute('aria-expanded');
+    expect(element).not.toHaveAttribute('aria-haspopup');
+    expect(await axe(screen.getByRole('dialog'))).toHaveNoViolations();
+    tour?.destroy();
+    expect(element.id).toBe('');
   });
 
   it('hands Next, Back and Close to the tour', async () => {

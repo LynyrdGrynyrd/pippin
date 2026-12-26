@@ -247,8 +247,10 @@ export async function deleteStoredProject(project: PrismProject): Promise<boolea
     storedProjects.delete(project.id);
     return true;
   } catch (error) {
-    putBackInStore?.(project.id, storedProjects.get(project.id) ?? project);
-    reportRefusedSave(error, `“${project.name}”`, 'back');
+    if (error instanceof DalHttpError && error.current) storedProjects.set(project.id, error.current);
+    const restored = storedProjects.get(project.id) ?? project;
+    putBackInStore?.(project.id, restored);
+    reportRefusedSave(error, `“${restored.name}”`, 'back');
     return false;
   }
 }

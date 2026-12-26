@@ -50,6 +50,13 @@ export function GateCriteriaFields({
   onShouldMeet: (answers: CriteriaAnswers['shouldMeet']) => void;
 }) {
   const { mustMeet, shouldMeet } = answers;
+  const answerFor = (criterion: string) => measured[criterion]?.met ?? mustMeet[criterion];
+  const remaining = criteria.mustMeet.filter((criterion) => answerFor(criterion) === undefined).length;
+  const fillRemaining = () => {
+    if (remaining === 0) return;
+    onMustMeet(Object.fromEntries(criteria.mustMeet.map((criterion) => [criterion, answerFor(criterion) ?? true])));
+  };
+
   return (
     <>
       {criteria.mustMeet.length > 0 && (
@@ -62,9 +69,12 @@ export function GateCriteriaFields({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => onMustMeet(Object.fromEntries(criteria.mustMeet.map((criterion) => [criterion, measured[criterion]?.met ?? true])))}
+              // Keep keyboard focus here when the last blank is filled.
+              aria-disabled={remaining === 0 || undefined}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              onClick={fillRemaining}
             >
-              All met
+              {remaining === 0 ? 'All answered' : remaining === criteria.mustMeet.length ? 'All met' : 'Yes to remaining'}
             </Button>
           </div>
           <ul className="flex flex-col divide-y divide-border">

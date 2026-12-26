@@ -1,11 +1,21 @@
 import * as z from '@/shared/lib/zod';
 import type { PrismProject } from '@/modules/projects/model';
 
+export const BudgetSchema = z.number().positive().multipleOf(0.01);
+
+const OptimizerSettingsSchema = z.object({
+  budget: BudgetSchema,
+  method: z.enum(['pi', 'exact']),
+});
+export type OptimizerSettings = z.output<typeof OptimizerSettingsSchema>;
+
 export const ScenarioSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(200),
   /** Project IDs included in this scenario. */
   includedProjectIds: z.array(z.string()),
+  /** The run that selected the projects. A manual selection has no run. */
+  optimizer: OptimizerSettingsSchema.exactOptional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -25,6 +35,8 @@ export interface ScenarioResult {
   projectsWithoutEcv: number;
   /** Included projects that count their resources in person-days, which totalResources and the portfolio PI leave out. */
   projectsInPersonDays: number;
+  /** Dollar projects whose remaining costs include at least one blank estimate. */
+  projectsMissingCosts: number;
   /** Included projects with a stored fuzzy pay-off. */
   projectsWithPayoff: number;
   /** Over those projects: their option values added, their success factors averaged. */

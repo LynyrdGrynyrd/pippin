@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Flag } from 'lucide-react';
 import { useStore } from '@/composition/store';
-import { reviewGate } from '@/modules/gates/model/decision-outcome';
-import { monitorProject, type GateMonitorReading } from '@/modules/gates/model/gate-monitor';
+import type { GateMonitorReading } from '@/modules/gates/model/gate-monitor';
 import type { GateSnapshot } from '@/modules/gates/model/gate-review';
 import { PS_DISCLAIMER, PS_PRISM_LABEL, formatPs } from '@/modules/prism/model';
 import { isProductProject, type PrismProject } from '@/modules/projects/model';
@@ -15,10 +14,9 @@ import { SectionHeader } from '@/shared/components/SectionHeader';
 import { formatCurrencyShort, formatDate, NO_VALUE, todayIso } from '@/shared/lib/format-utils';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
-import { useGateReviews } from './GateConditions';
 import { GateReviewDialog } from './GateReviewDialog';
 import { SignalList } from './SignalList';
-import { useGateMonitor } from './use-gate-monitor';
+import { useGateAgenda, useGateMonitor } from './use-gate-monitor';
 import { allows } from '@/platform/auth/permissions';
 
 /** "Review requested" with its date: a gate review asked for between gates. */
@@ -79,26 +77,15 @@ function RequestGateReview({ project }: { project: PrismProject }) {
 }
 
 /** Dashboard card: the projects whose signals advise a gate review, most signals first, each with its decision to record. */
-export function GateMonitorCard({ projects }: { projects: PrismProject[] }) {
-  const { reviews, hydrated } = useGateReviews();
-  const scorecards = useStore((s) => s.scorecards);
+export function GateMonitorCard({ projects, incomplete = false }: { projects: PrismProject[]; incomplete?: boolean }) {
+  const { flagged, ready, unavailable } = useGateAgenda(projects, incomplete);
   const canDecide = useStore((s) => allows(s.viewerRole, 'edit:projects'));
   // A decision can take a project off the list, with the button that opened its review.
   const card = useRef<HTMLDivElement>(null);
-  const flagged = useMemo(() => {
-    const today = todayIso();
-    return projects
-      .flatMap((project) => {
-        const signals = monitorProject(project, reviews, today, scorecards)?.signals ?? [];
-        const gate = reviewGate(project);
-        return gate !== null && signals.length > 0 ? [{ project, gate, signals }] : [];
-      })
-      .toSorted((a, b) => b.signals.length - a.signals.length);
-  }, [projects, reviews, scorecards]);
   // The list as it was when a review opened: recording can take its project off before the write lands.
   const [held, setHeld] = useState<typeof flagged | null>(null);
   const listed = held ?? flagged;
-  if (!hydrated) return null;
+  if (!ready && !held) return unavailable ? <p role="status">Gate agenda unavailable. Some records could not be read.</p> : null;
 
   const count = listed.length;
   const title =

@@ -64,6 +64,8 @@ describe('the guided tour', () => {
     ]);
     const questions = PRISM_CRITERIA.reduce((sum, c) => sum + c.subFactors.length, 0);
     expect(TOUR_STEPS[1]?.text).toContain(`${questions} questions`);
+    expect(TOUR_STEPS[1]?.text).toContain(`all ${PRISM_CRITERIA.length} criteria`);
+    expect(TOUR_STEPS[2]?.text).toContain('Only Go');
   });
 
   it('starts from the strip as the sidebar link does', () => {
@@ -94,8 +96,35 @@ describe('the guided tour', () => {
     store.state.prismProjects = [];
     at('/dashboard', 'tour');
     render(<GuidedTour />);
-    expect(toast).toHaveBeenCalledWith('The tour walks through a project. Load the sample data or add a project first.');
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('open product project'));
     expect(nav.replace).toHaveBeenCalledWith('/dashboard', { scroll: false });
+  });
+
+  it('picks an open project if the flagship is closed', () => {
+    const [first] = MATERIALS_PROJECTS;
+    store.state.prismProjects = [
+      { ...first!, id: FLAGSHIP_ID, status: 'completed' },
+      { ...first!, id: 'mine', status: 'on-hold' },
+    ];
+    at('/dashboard', 'tour');
+    render(<GuidedTour />);
+    expect(nav.replace).toHaveBeenCalledWith('/pipeline/mine?tour=1');
+  });
+
+  it('leaves a deleted project at once instead of touring its missing pages', () => {
+    at('/pipeline/deleted', 'tour=1');
+    render(<GuidedTour />);
+    expect(toast).toHaveBeenCalledOnce();
+    expect(nav.replace).toHaveBeenCalledWith('/pipeline/deleted', { scroll: false });
+  });
+
+  it('does not push a step zero if the left arrow is pressed on the first step', async () => {
+    at(HOME, 'tour=1');
+    target('ecv');
+    render(<GuidedTour />);
+    await waitFor(() => expect(popover.show).toHaveBeenCalledOnce());
+    shown().onBack();
+    expect(nav.push).not.toHaveBeenCalled();
   });
 
   it('waits for the stored data', () => {

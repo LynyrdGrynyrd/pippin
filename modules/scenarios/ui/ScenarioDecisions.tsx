@@ -12,7 +12,7 @@ import type { ScenarioDecision } from '@/modules/scenarios/model/scenario';
 
 /** Where the project stands now, against what the scenario asks of it. */
 function standing({ project, decision, changes }: ScenarioDecision): string {
-  if (decision === 'fund' && !changes) return 'Runs already';
+  if (decision === 'fund' && project.status === 'active') return 'Runs already';
   if (decision === 'hold' && !changes) return 'On hold already';
   return `${labelize(project.status)} now`;
 }
