@@ -319,8 +319,8 @@ export function ScorecardPanel({
           )}
         </div>
 
-        <Card aria-labelledby={`${idPrefix}-results`} role="region" className="h-fit">
-          <CardContent className="flex flex-col gap-4 pt-6">
+        <Card aria-labelledby={`${idPrefix}-results`} role="region" className="@container h-fit">
+          <CardContent className="flex flex-col gap-4 pt-6 @max-[14rem]:px-2">
             <h3 id={`${idPrefix}-results`} className="font-semibold">
               Gatekeepers&apos; result
             </h3>
@@ -342,7 +342,7 @@ export function ScorecardPanel({
             )}
 
             {raters.length > 0 && (
-              <table className="text-sm">
+              <table className="text-sm wrap-normal">
                 <caption className="sr-only">Each rater&apos;s total</caption>
                 <thead>
                   <tr className="text-left text-muted-foreground">
@@ -361,7 +361,7 @@ export function ScorecardPanel({
                       const own = totalOf(rater.scores);
                       return (
                         <tr key={rater.id}>
-                          <th scope="row" className="py-0.5 text-left font-normal">
+                          <th scope="row" className="py-0.5 pr-2 text-left font-normal wrap-anywhere">
                             {rater.name} · {ROLE_LABEL[rater.role]}
                           </th>
                           <td className="py-0.5 text-right tabular-nums">{own === null ? count(rater.scores) : own.toFixed(1)}</td>

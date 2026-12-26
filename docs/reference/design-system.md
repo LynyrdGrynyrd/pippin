@@ -64,6 +64,8 @@ Primitives come from shadcn/ui in `shared/ui/`; composites in `shared/components
 
 Nothing below 12 px, and letter-spacing stays on Tailwind's scale (`app/__tests__/one-heading-rhythm.test.ts`).
 
+Keep each score on one line at 200% text size. In the rater totals table, `ScorecardPanel` lets long names wrap and reduces the card padding when the column is narrow.
+
 ## Spacing
 
 The 4 px scale, in this rhythm: page sections `gap-6`, items in a section `gap-4`, `Card` content `p-6` (compact `p-4`), an inset panel `rounded-md border p-3`. New layouts use `flex` or `grid` with `gap`; `space-y` stays only in older code (AGENTS.md).
