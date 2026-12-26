@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/shallow';
 import { useStore } from '@/composition/store';
-import { recordsShown } from '@/composition/store/records-shown';
+import { recordsShown, recordVersions } from '@/composition/store/records-shown';
 import { reloadSharedData } from '@/composition/store/reload-shared-data';
-import { DalHttpError, StorageFullError } from '@/composition/store/dal-provider';
+import { DalHttpError, StorageFullError, StorageRollbackError } from '@/composition/store/dal-provider';
 import { replaceProblem } from '@/composition/data/data-problem';
 import { placeOf } from '@/composition/data/import-export';
-import { getPreviousDataInfo, hasRoomForCopy, readPreviousData, type PreviousUpdate } from '@/composition/data/previous-data';
+import { getPreviousDataInfo, hasRoomForCopy, previousDataReplaced, readPreviousData, type PreviousUpdate } from '@/composition/data/previous-data';
 import { replaceAll } from '@/composition/data/replace-all';
 import { saveProjects } from '@/composition/data/save-projects';
 import { savesSettled } from '@/composition/store/shared-records';
@@ -19,6 +19,7 @@ import * as z from '@/shared/lib/zod';
 import { STATUS_TONE } from '@/shared/components/status-tone';
 import { useOpenerFocus } from '@/shared/hooks/use-opener-focus';
 import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +30,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/shared/ui/alert-dialog';
+import { BackupProjects } from './BackupProjects';
 import { CsvUpdateContent, countsText } from './CsvUpdateContent';
 import { ConfirmFooter, Notes, ScrollRegion, type FocusHandlers } from './replace-all-parts';
 import { undoRequest, type CsvUpdate, type ImportProblems, type ReplaceAllRequest } from './replace-all-requests';
@@ -66,7 +68,7 @@ const UNDO_TOAST_MS = 10_000;
 
 /** The version of everything the store holds: a record added, changed or deleted gives another text. */
 function versionsShown(): string {
-  return JSON.stringify(Object.values(recordsShown(useStore.getState())).map((records) => records.map(({ id, updatedAt }) => `${id} ${updatedAt}`)));
+  return recordVersions(recordsShown(useStore.getState()));
 }
 
 /** Puts back what the last replace took away, unless someone has changed the data `since`: Undo would take that away unseen. */
@@ -87,15 +89,25 @@ async function undoLastReplace(since: string): Promise<void> {
  * `keepCopy` is false when the user went ahead without room for one. Resolves false after a
  * failure, which it has already reported.
  */
-export function applyReplaceAll(request: ReplaceAllRequest, keepCopy = true): Promise<boolean> {
+export function applyReplaceAll(request: ReplaceAllRequest, keepCopy = true, expectedVersions = versionsShown()): Promise<boolean> {
   const counts = ENTITIES.map(({ key, one, many }) => ({ n: addedCount(request, key), one, many }))
     .filter(({ n }) => n > 0)
     .map(({ n, one, many }) => `${n} ${n === 1 ? one : many}`);
   return storeAndSay({
-    write: () => replaceAll(request.snapshot, { ...request.options, ...(keepCopy ? { replacedBy: request.source } : {}) }),
+    write: () => replaceAll(request.snapshot, {
+      ...request.options,
+      expectedVersions,
+      ...(keepCopy ? { replacedBy: request.source } : {}),
+      onBrowserDataError: () => {
+        const action = request.options?.forgetBrowserData ? 'clear' : 'restore';
+        toast.warning(`The team’s portfolio changed. This browser could not ${action} all gate drafts, reviewer details and analytics.`);
+      },
+    }),
     done: counts.length > 0 ? `${request.done}: ${counts.join(', ')}` : request.done,
     failed: request.failed,
-    refusal: (error) => refusalOf(error, request.snapshot),
+    refusal: (error) => request.listProjects && error instanceof DalHttpError && error.status === 409
+      ? 'Nothing was replaced. The portfolio changed. Choose the file again to review the latest data.'
+      : refusalOf(error, request.snapshot),
     undo: (versions) => void undoLastReplace(versions),
   });
 }
@@ -110,7 +122,7 @@ function applyCsvUpdate({ file, added, changes }: CsvUpdate, keepCopy: boolean):
   return storeAndSay({
     write: async () => {
       previous = await saveProjects(writes, keepCopy ? { replacedBy: file } : 'leave');
-      return keepCopy;
+      return previous !== null;
     },
     done: `${file}: ${countsText([[changes.length, 'updated'], [added.length, 'added']])}`,
     failed: `${file} was not imported.`,
@@ -173,7 +185,9 @@ async function storeAndSay({ write, done, failed, refusal, undo }: SharedWrite):
     await savesSettled();
     kept = await write();
   } catch (error) {
-    console.error(failed, error);
+    if (!isChanged(error)) console.error(failed, error);
+    // A blocked rollback can leave a new recovery copy in localStorage. Refresh the card too.
+    if (error instanceof StorageRollbackError) previousDataReplaced(undefined);
     // The write read what is stored first: what the page saves next must be made from the same copy, and the
     // reason names what is stored now.
     await reloadSharedData();
@@ -192,6 +206,7 @@ async function storeAndSay({ write, done, failed, refusal, undo }: SharedWrite):
 
 /** Why a replace changed nothing, naming the record when one record is why. */
 function refusalOf(error: unknown, snapshot?: ReplaceAllRequest['snapshot']): string {
+  if (error instanceof StorageRollbackError) return 'This browser could not put everything back. Check the portfolio and Previous Data before trying again.';
   if (error instanceof StorageFullError) return "This browser's storage has no room for it.";
   if (snapshot && error instanceof z.ZodError) {
     const [issue] = error.issues;
@@ -228,7 +243,7 @@ export function ReplaceAllDialog({ request, onClose }: { request: ReplaceAllRequ
         <ReplaceAllDialogContent
           request={request}
           {...focus}
-          onConfirm={(keepCopy) => void applyReplaceAll(request, keepCopy).then(refocus)}
+          onConfirm={(keepCopy, versions) => void applyReplaceAll(request, keepCopy, versions).then(refocus)}
         />
       )}
       {request && 'changes' in request && (
@@ -294,6 +309,49 @@ function ImportProblemsContent({ title, problems, ...focus }: ImportProblems & F
   );
 }
 
+/** Always show projects and every count that changes, even in the compact phone view. */
+function RecordTotals({ request, projects, current }: { request: ReplaceAllRequest; projects: readonly SnapshotProject[]; current: Counts }) {
+  const [expanded, setExpanded] = useState(false);
+  const backup = !!request.exportedAt;
+  const totals = [
+    ...ENTITIES.map(({ key, label }) => ({ label, removed: current[key], brought: addedCount(request, key) })),
+    ...WITHIN_PROJECTS.map(({ label, count }) => ({ label, removed: inAll(projects, count), brought: inAll(request.snapshot.projects, count) })),
+  ];
+  return (
+    <div>
+      <AlertDialogDescription asChild>
+        <table className="w-full text-left wrap-anywhere tabular-nums">
+          <thead>
+            <tr>
+              <th scope="col"><span className="sr-only">Record</span></th>
+              <th scope="col" className="pl-2 text-right font-medium">{backup ? 'Now' : 'Removed'}</th>
+              <th scope="col" className="pl-2 text-right font-medium">{backup ? 'After' : 'Added'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {totals.map(({ label, removed, brought }, index) => (
+              <tr key={label} className={cn(
+                backup && 'border-t',
+                backup && removed !== brought && 'text-foreground',
+                backup && !expanded && index > 0 && removed === brought && 'hidden md:table-row',
+              )}>
+                <th scope="row" className="font-normal">{label}</th>
+                <td className="text-right">{removed}</td>
+                <td className="text-right">{brought}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </AlertDialogDescription>
+      {backup && totals.slice(1).some(({ removed, brought }) => removed === brought) && (
+        <Button variant="link" className="px-0 md:hidden" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show fewer totals' : 'Show all totals'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** Reads the store only while the dialog is open. */
 function ReplaceAllDialogContent({
   request,
@@ -301,15 +359,25 @@ function ReplaceAllDialogContent({
   ...focus
 }: FocusHandlers & {
   request: ReplaceAllRequest;
-  onConfirm: (keepCopy: boolean) => void;
+  onConfirm: (keepCopy: boolean, versions: string) => void;
 }) {
   // Reviews and scenarios load only on the pages that show them, and a team changes the rest meanwhile.
-  useEffect(() => void reloadSharedData(), []);
+  const [reviewed, setReviewed] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void reloadSharedData().then(() => {
+      // A tab can reload the store while this stays open. Never advance the confirmation along with it.
+      if (active) setReviewed(versionsShown());
+    });
+    return () => { active = false; };
+  }, []);
   // What `replaceProblem` reads of it: a kind that did not load shows as the reason.
   useStore((s) => s.loadFailures);
   // Measured once: the answer holds while the dialog is open, and measuring writes to storage.
-  const [hasRoom] = useState(() => hasRoomForCopy(request.snapshot));
-  const problem = replaceProblem();
+  const [hasRoom] = useState(() => hasRoomForCopy(request.snapshot, request.options));
+  const problem = replaceProblem() ?? (reviewed && request.stillCurrent?.() === false
+    ? 'Portfolio settings or objectives changed. Close this dialog and try again to use the latest values.'
+    : null);
   const projects = useStore((s) => s.prismProjects);
   const current = useStore(useShallow((s): Counts => Object.fromEntries(Object.entries(recordsShown(s)).map(([key, records]) => [key, records.length])) as Counts));
 
@@ -317,7 +385,7 @@ function ReplaceAllDialogContent({
     return (
       <AlertDialogContent {...focus}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{request.title}</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">{request.title}</AlertDialogTitle>
           <AlertDialogDescription className="flex items-start gap-2 text-left text-destructive">
             <Danger className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             {problem}
@@ -331,41 +399,16 @@ function ReplaceAllDialogContent({
   }
 
   return (
-    <AlertDialogContent {...focus}>
+    <AlertDialogContent className={cn('grid-cols-1', request.exportedAt && 'max-w-3xl')} {...focus}>
       <AlertDialogHeader>
-        <AlertDialogTitle>{request.title}</AlertDialogTitle>
-        <AlertDialogDescription asChild>
-          <table className="w-full text-left tabular-nums">
-            <thead>
-              <tr>
-                <th scope="col" className="font-medium">
-                  <span className="sr-only">Record</span>
-                </th>
-                <th scope="col" className="text-right font-medium">Removed</th>
-                <th scope="col" className="text-right font-medium">Added</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ...ENTITIES.map(({ key, label }) => ({
-                  label,
-                  removed: current[key],
-                  brought: addedCount(request, key),
-                })),
-                ...WITHIN_PROJECTS.map(({ label, count }) => ({ label, removed: inAll(projects, count), brought: inAll(request.snapshot.projects, count) })),
-              ].map(({ label, removed, brought }) => (
-                <tr key={label}>
-                  <th scope="row" className="font-normal">{label}</th>
-                  <td className="text-right">{removed}</td>
-                  <td className="text-right">{brought}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </AlertDialogDescription>
+        <AlertDialogTitle className="wrap-anywhere">{request.title}</AlertDialogTitle>
       </AlertDialogHeader>
+      <div className={cn('grid grid-cols-1 items-start gap-4', request.exportedAt && 'md:grid-cols-2 md:gap-6')}>
+        {request.exportedAt && <BackupProjects current={projects} backup={request.snapshot} exportedAt={request.exportedAt} />}
+        <RecordTotals request={request} projects={projects} current={current} />
+      </div>
       <Notes notes={request.notes} />
-      {request.listProjects && request.snapshot.projects.length > 0 && (
+      {request.listProjects && !request.exportedAt && request.snapshot.projects.length > 0 && (
         <ScrollRegion label="Projects in the file">
           <ul className="grid gap-0.5">
             {request.snapshot.projects.map((project) => (
@@ -376,8 +419,14 @@ function ReplaceAllDialogContent({
       )}
       <ConfirmFooter
         hasRoom={hasRoom}
+        offerExport={!!request.exportedAt}
         confirm={
-          <AlertDialogAction variant={request.destructive ? 'destructive' : 'default'} onClick={() => onConfirm(hasRoom)}>
+          <AlertDialogAction
+            variant={request.destructive ? 'destructive' : 'default'}
+            className="h-auto min-h-10 whitespace-normal"
+            disabled={!reviewed}
+            onClick={() => reviewed && onConfirm(hasRoom, reviewed)}
+          >
             {request.confirmLabel}
           </AlertDialogAction>
         }

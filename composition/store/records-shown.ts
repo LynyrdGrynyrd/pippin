@@ -12,3 +12,11 @@ export const recordsShown = (s: AppStore): Record<SharedData, readonly { id: str
   objectives: s.objectives,
   scorecards: s.scorecards,
 });
+
+/** A confirmation covers exactly these records. The store and the DAL can order the same list differently. */
+export function recordVersions(records: ReturnType<typeof recordsShown>): string {
+  const kinds = (Object.keys(records) as SharedData[]).sort();
+  return JSON.stringify(kinds.map((kind) => [...records[kind]]
+    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    .map(({ id, updatedAt }) => [id, updatedAt])));
+}

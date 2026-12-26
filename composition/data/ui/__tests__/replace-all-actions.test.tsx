@@ -10,7 +10,7 @@ import 'vitest-axe/extend-expect';
 
 import { replaceAll } from '@/composition/data/replace-all';
 import { exportToJson } from '@/composition/data/import-export';
-import { localStorageDAL, resetStorageFailuresForTests } from '@/composition/data/dal-client';
+import { localStorageDAL, resetStorageFailuresForTests, watchSharedData } from '@/composition/data/dal-client';
 import { deletePreviousData, getPreviousDataInfo } from '@/composition/data/previous-data';
 import { DEMO_SETS } from '@/composition/demo/demo-sets';
 import { useStore } from '@/composition/store';
@@ -311,7 +311,7 @@ describe('replace-all actions', () => {
     expect(within(dialog).getByRole('heading', { name: title })).toBeInTheDocument();
     // The team's undo copy lives in the page, so the dialog offers a file that lasts.
     expect(within(dialog).getByText(/kept by this page only/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Export JSON' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: name === 'Import JSON' ? 'Export current portfolio' : 'Export JSON' })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(replaceAll).not.toHaveBeenCalled();
   });
@@ -421,6 +421,68 @@ describe('replace-all actions', () => {
     await user.click(screen.getByTestId('export-json-btn'));
 
     await waitFor(() => expect(names).toEqual(['pippin-projects-2026-12-14.csv', 'pippin-export-2026-12-14.json']));
+  });
+
+  it('preserves the last in-memory copy when the browser was cleared before opening the dialog', async () => {
+    onTestFinished(watchSharedData(() => {}));
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    const before = useStore.getState().prismProjects;
+    expect(before.length).toBeGreaterThan(0);
+    window.localStorage.clear();
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: null })));
+    await user.click(screen.getByTestId('clear-all-btn'));
+    expect(screen.getByText(/Save this page's data again first/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(useStore.getState().prismProjects).toEqual(before);
+  });
+
+  it('asks for a fresh preview when retained settings changed before Clear All opened', async () => {
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    const newer = { ...materials.portfolio, id: 'own', updatedAt: '2026-12-15T19:00:00Z' };
+    await localStorageDAL.portfolio.upsert(newer);
+    await user.click(screen.getByTestId('clear-all-btn'));
+    expect(await screen.findByText(/portfolio settings or objectives changed/i)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Yes, clear everything' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect((await localStorageDAL.portfolio.get())?.id).toBe('own');
+    await user.click(screen.getByTestId('clear-all-btn'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes, clear everything' })).toBeEnabled());
+  });
+
+  it('waits for every record type before allowing a destructive confirmation', async () => {
+    const gate = Promise.withResolvers<never[]>();
+    const read = vi.spyOn(localStorageDAL.scenarios, 'list').mockReturnValueOnce(gate.promise);
+    onTestFinished(() => read.mockRestore());
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    await user.click(screen.getByTestId('clear-all-btn'));
+    const confirm = screen.getByRole('button', { name: 'Yes, clear everything' });
+    const waiting = confirm.hasAttribute('disabled');
+    await act(async () => gate.resolve([]));
+    expect(waiting).toBe(true);
+    await waitFor(() => expect(confirm).toBeEnabled());
+  });
+
+  it('refuses a replacement if a project changed while confirmation was open, even after a tab refreshes the store', async () => {
+    const error = vi.spyOn(toast, 'error');
+    onTestFinished(() => error.mockRestore());
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    await user.click(screen.getByTestId('clear-all-btn'));
+    const confirm = screen.getByRole('button', { name: 'Yes, clear everything' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    const changed = { ...materials.projects[0]!, name: 'Saved in the other tab', updatedAt: '2026-12-20T00:00:00Z' };
+    await localStorageDAL.projects.update(changed.id, changed);
+    await act(loadStore);
+    const before = storedKeys();
+
+    await user.click(confirm);
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('Someone changed the data')));
+    expect(storedKeys()).toEqual(before);
+    expect(window.localStorage.getItem('prismos-reviewer-name')).toBe('Dana');
+    expect(useStore.getState().prismProjects).toContainEqual(expect.objectContaining({ name: changed.name }));
   });
 
   it('counts stored records that no page has loaded yet', async () => {
@@ -792,6 +854,74 @@ describe('a copy of what was replaced', () => {
     expect(projectIds()).toEqual(before);
   });
 
+  it('warns when the browser also blocks part of the rollback and shows the copy left behind', async () => {
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    await user.click(screen.getByTestId('clear-all-btn'));
+    const error = vi.spyOn(toast, 'error');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const remove = Storage.prototype.removeItem;
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key: string) {
+      if (key === 'prismos-previous-data' || key === 'prismos-reviewer-name') throw new DOMException('Denied', 'SecurityError');
+      remove.call(this, key);
+    });
+    onTestFinished(() => {
+      removeItem.mockRestore();
+      error.mockRestore();
+      log.mockRestore();
+    });
+    await user.click(screen.getByRole('button', { name: 'Yes, clear everything' }));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('Check the portfolio and Previous Data')));
+    expect(screen.getByRole('button', { name: 'Put Back' })).toBeEnabled();
+    expect(projectIds()).toEqual(materials.projects.map(({ id }) => id));
+  });
+
+  it('keeps the recovery controls and explains when the browser blocks deleting the copy', async () => {
+    const user = userEvent.setup();
+    await replaceAll({ ...EVERY_OTHER_ENTITY, projects: materials.projects, ideas: [], portfolio: materials.portfolio }, { replacedBy: 'backup.json' });
+    render(<DataManagementTab />);
+    const error = vi.spyOn(toast, 'error');
+    const remove = Storage.prototype.removeItem;
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key: string) {
+      if (key === 'prismos-previous-data') throw new DOMException('Denied', 'SecurityError');
+      remove.call(this, key);
+    });
+    onTestFinished(() => {
+      removeItem.mockRestore();
+      error.mockRestore();
+    });
+    await user.click(screen.getByRole('button', { name: 'Delete Copy' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete Copy' }));
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/could not delete the copy/));
+    expect(screen.getByRole('button', { name: 'Put Back' })).toBeEnabled();
+    expect(getPreviousDataInfo()?.replacedBy).toBe('backup.json');
+  });
+
+  it('reports a failed reviewer cleanup separately from a successful team Clear All', async () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
+    const remove = Storage.prototype.removeItem;
+    const warning = vi.spyOn(toast, 'warning');
+    const error = vi.spyOn(toast, 'error');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key: string) {
+      if (key === 'prismos-reviewer-name') throw new DOMException('Denied', 'SecurityError');
+      remove.call(this, key);
+    });
+    onTestFinished(() => {
+      removeItem.mockRestore();
+      warning.mockRestore();
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    });
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    await user.click(screen.getByTestId('clear-all-btn'));
+    await user.click(screen.getByRole('button', { name: 'Yes, clear everything' }));
+    await waitFor(() => expect(projectIds()).toEqual([]));
+    expect(warning).toHaveBeenCalledWith(expect.stringMatching(/could not clear.*reviewer/));
+    expect(error).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Put Back' })).toBeInTheDocument();
+  });
+
   it('in DB mode, a copy the tab has no room for says that a reload deletes it', async () => {
     vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
     const original = Storage.prototype.setItem;
@@ -958,6 +1088,33 @@ describe('what an import dialog lists', () => {
     expect(await axe(dialog)).toHaveNoViolations();
   });
 
+  it('distinguishes equal-sized backups by project ID, even if names coincide or have changed', async () => {
+    const file = JSON.parse(await JSON_FILE.text());
+    file.exportedAt = '2026-06-08T12:30:00Z';
+    file.projects[0].updatedAt = STAMP;
+    file.projects[0].name = 'Earlier name';
+    file.projects[1].id = 'different-project';
+    file.projects[2].name = 'Revised name';
+    const user = userEvent.setup({ applyAccept: false });
+    render(<DataManagementTab />);
+    const before = storedKeys();
+    await user.upload(screen.getByTestId('import-file-input'), new File([JSON.stringify(file)], 'backup.json'));
+
+    const dialog = await screen.findByRole('alertdialog');
+    const preview = within(dialog);
+    expect(preview.getByText(/Exported Jun 8, 2026/)).toBeVisible();
+    expect(preview.getByRole('list', { name: 'Missing from backup' })).toHaveTextContent(materials.projects[1]!.name);
+    expect(preview.getByRole('list', { name: 'New to this portfolio' })).toHaveTextContent(materials.projects[1]!.name);
+    const older = preview.getByRole('list', { name: 'Older in backup' });
+    expect(older).toHaveTextContent(materials.projects[0]!.name);
+    expect(older).toHaveTextContent('Earlier name');
+    expect(older).not.toHaveTextContent('Revised name');
+    expect(preview.getByRole('button', { name: 'Export current portfolio' })).toBeEnabled();
+    expect(await axe(dialog)).toHaveNoViolations();
+    await user.click(preview.getByRole('button', { name: 'Cancel' }));
+    expect(storedKeys()).toEqual(before);
+  });
+
   it('a JSON file that cannot be imported says which record stops it', async () => {
     const error = vi.spyOn(toast, 'error');
     onTestFinished(() => error.mockRestore());
@@ -1004,6 +1161,22 @@ describe('a replace that fails', () => {
 
     expect(error).toHaveBeenCalledExactlyOnceWith(message);
     expect(storedKeys()).toEqual(before);
+  });
+
+  it('explains how to compare the file again after a conflicting edit', async () => {
+    const error = vi.spyOn(toast, 'error');
+    setDAL({ ...localStorageDAL, replaceAll: vi.fn().mockRejectedValue(new DalHttpError('Changed', 409)) });
+    await applyReplaceAll({ ...request({}), listProjects: true });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Nothing was replaced. The portfolio changed. Choose the file again'));
+  });
+
+  it('protects a newer review even when there is no room for Undo', async () => {
+    const changed = { ...EVERY_OTHER_ENTITY.gateReviews[0]!, rationale: 'New decision', updatedAt: '2026-12-19T00:00:00Z' };
+    await localStorageDAL.gateReviews.update(changed.id, changed);
+    const before = storedKeys();
+    expect(await applyReplaceAll(request({}), false)).toBe(false);
+    expect(storedKeys()).toEqual(before);
+    expect(useStore.getState().gateReviews).toContainEqual(expect.objectContaining({ rationale: changed.rationale }));
   });
 
   it('says that the browser has no room, that a colleague was faster, and when the server refuses it', async () => {

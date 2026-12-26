@@ -246,7 +246,7 @@ describe('SettingsTabs', () => {
     await waitFor(() =>
       expect(mockReplaceAll).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ projects: [], ideas: [], gateReviews: [], postLaunchReviews: [], scenarios: [] }),
-        { forgetBrowserData: true, replacedBy: 'Clear All Data' },
+        { forgetBrowserData: true, replacedBy: 'Clear All Data', expectedVersions: expect.any(String), onBrowserDataError: expect.any(Function) },
       ),
     );
     await waitFor(() => expect(mockLoadPrismData).toHaveBeenCalled());

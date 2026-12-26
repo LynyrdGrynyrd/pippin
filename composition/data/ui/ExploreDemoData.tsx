@@ -18,6 +18,7 @@ export function ExploreDemoData() {
 
   async function handleClick(): Promise<void> {
     // Reviews and scenarios load only on the pages that show them. What cannot be read counts as data to lose: ask.
+    const [demo] = (await import('@/composition/demo/demo-sets')).DEMO_SETS;
     await reloadSharedData();
     const s = useStore.getState();
     const isEmpty =
@@ -30,7 +31,6 @@ export function ExploreDemoData() {
         s.objectives.length +
         s.scorecards.length ===
       0;
-    const [demo] = (await import('@/composition/demo/demo-sets')).DEMO_SETS;
     const next = demoRequest(demo);
     if (!isEmpty) {
       setRequest(next);

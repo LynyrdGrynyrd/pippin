@@ -5,6 +5,7 @@
   "projects": [
     {
       "id": "proj-example-001",
+      "portfolioId": "portfolio-default",
       "name": "Example Project",
       "description": "Replace this with your project description.",
       "stage": "discovery",
@@ -17,29 +18,26 @@
       "sponsor": "VP Engineering",
       "lead": "Jane Doe",
       "teamMembers": [
-        { "id": "tm-1", "name": "Jane Doe", "role": "Project Lead" }
+        { "id": "tm-1", "name": "Jane Doe", "role": "Project Lead", "allocationPercent": 100 }
       ],
+      "stakeholders": [],
+      "tags": [],
       "vocEvidenceNotes": "",
       "financials": {
-        "expectedRevenue": 5000000,
-        "developmentCost": 800000,
+        "cashFlows": [{ "year": 0, "amount": 5000000 }],
+        "devCost": 800000,
         "validationCost": 200000,
         "commercializationCost": 300000,
         "feasibilityCost": 100000,
         "discountRate": 0.05,
-        "probabilityTechnicalSuccess": 0.7,
+        "probabilityDevelopmentSuccess": 0.875,
         "probabilityCommercialSuccess": 0.6,
-        "probabilityMarketValidation": 0.8,
-        "probabilityFeasibility": 0.9,
-        "resourcesRemaining": 500000,
-        "resourcesRemainingUnit": "USD",
-        "ecv": null,
-        "productivityIndex": null,
-        "pv": null,
-        "ecvSnapshot": null,
-        "cashFlows": [],
-        "committedBudget": 400000,
-        "committedFTEs": 2
+        "probabilityValidationSuccess": 0.8,
+        "probabilityFeasibilitySuccess": 0.9,
+        "resourcesRemaining": 1400000,
+        "resourcesRemainingUnit": "dollars",
+        "pv": 5000000,
+        "ecv": null
       },
       "prismEvaluations": [],
       "gateDecisions": [],

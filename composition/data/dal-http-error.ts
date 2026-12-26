@@ -46,3 +46,11 @@ export class StorageFullError extends Error {
     this.keepsCopy = keepsCopy;
   }
 }
+
+/** A write failed and the browser also refused to restore one or more values. */
+export class StorageRollbackError extends AggregateError {
+  constructor(cause: unknown, failures: readonly unknown[]) {
+    super(failures, 'This browser could not restore all the original data after a failed write.', { cause });
+    this.name = 'StorageRollbackError';
+  }
+}

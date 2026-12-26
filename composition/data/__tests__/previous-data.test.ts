@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEMO_SETS } from '@/composition/demo/demo-sets';
 import { useStore } from '@/composition/store';
 import { setDAL } from '@/composition/store/dal-provider';
-import { clearSharedData, PREVIOUS_DATA_KEY, REVIEWER_NAME_KEY, SHARED_DATA_KEYS } from '@/platform/storage/client-storage';
+import { clearSharedData, GATE_DRAFTS_KEY, PREVIOUS_DATA_KEY, REVIEWER_NAME_KEY, SHARED_DATA_KEYS } from '@/platform/storage/client-storage';
 import { localStorageDAL, resetStorageFailuresForTests } from '../dal-client';
 import { deletePreviousData, getPreviousDataInfo, hasRoomForCopy, readPreviousData, subscribePreviousData } from '../previous-data';
 import { replaceAll } from '../replace-all';
 import { demoSnapshot, emptySnapshot } from '../replace-all-snapshot';
+import { saveProjects } from '../save-projects';
 
 const auth = vi.hoisted(() => ({ enabled: false }));
 vi.mock('@/platform/runtime/auth-flag', () => ({ isAuthEnabled: () => auth.enabled }));
@@ -79,6 +80,72 @@ describe('the copy a replace keeps', () => {
     setItem.mockRestore();
     expect(stored()).toEqual(data);
     expect(window.localStorage.getItem(PREVIOUS_DATA_KEY)).toBe(copy);
+  });
+
+  it.each(['SecurityError', 'QuotaExceededError'])('keeps the portfolio, browser data and Undo copy when every setItem fails with %s', async (name) => {
+    await replaceAll(demoSnapshot(materials));
+    await replaceAll(demoSnapshot(cooper!), { replacedBy: 'a.json' });
+    window.localStorage.setItem(REVIEWER_NAME_KEY, 'Dana');
+    const [data, copy] = [stored(), window.localStorage.getItem(PREVIOUS_DATA_KEY)];
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Writes blocked', name);
+    });
+    onTestFinished(() => setItem.mockRestore());
+
+    await expect(replaceAll(nothing, { replacedBy: 'b.json', forgetBrowserData: true })).rejects.toThrow();
+
+    expect(stored()).toEqual(data);
+    expect(window.localStorage.getItem(PREVIOUS_DATA_KEY)).toBe(copy);
+    expect(window.localStorage.getItem(REVIEWER_NAME_KEY)).toBe('Dana');
+  });
+
+  it('restores every writable list even when the browser blocks removing the new Undo copy', async () => {
+    await replaceAll(demoSnapshot(materials));
+    window.localStorage.setItem(REVIEWER_NAME_KEY, 'Dana');
+    const before = stored();
+    const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((key) => {
+      throw new DOMException(key, 'SecurityError');
+    });
+    onTestFinished(() => remove.mockRestore());
+
+    const clear = replaceAll(nothing, { replacedBy: 'Clear All Data', forgetBrowserData: true });
+    await expect.soft(clear).rejects.toMatchObject({
+      name: 'StorageRollbackError',
+      cause: { message: REVIEWER_NAME_KEY },
+      errors: [{ message: PREVIOUS_DATA_KEY }],
+    });
+    expect(stored()).toEqual(before);
+    expect(window.localStorage.getItem(REVIEWER_NAME_KEY)).toBe('Dana');
+  });
+
+  it('keeps Undo available when a gate draft cannot be put back, then restores everything on retry', async () => {
+    await replaceAll(demoSnapshot(materials));
+    const draft = JSON.stringify({ note: 'Discuss next week' });
+    window.localStorage.setItem(REVIEWER_NAME_KEY, 'Dana');
+    window.localStorage.setItem(GATE_DRAFTS_KEY, draft);
+    await replaceAll(nothing, { replacedBy: 'Clear All Data', forgetBrowserData: true });
+    const data = stored();
+    const copy = readPreviousData();
+    if (!copy || 'writes' in copy) throw new Error('the copy is of a replace');
+    const undo = () => replaceAll(copy.snapshot, { replacedBy: 'Undo', browserData: copy.browserData });
+    const original = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === GATE_DRAFTS_KEY) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      original.call(this, key, value);
+    });
+    onTestFinished(() => setItem.mockRestore());
+
+    await expect(undo()).rejects.toThrow('storage is full');
+
+    expect(stored()).toEqual(data);
+    expect(window.localStorage.getItem(REVIEWER_NAME_KEY)).toBeNull();
+    expect(window.localStorage.getItem(GATE_DRAFTS_KEY)).toBeNull();
+    expect(readPreviousData()).toEqual(copy);
+    setItem.mockRestore();
+    await undo();
+    expect(window.localStorage.getItem(REVIEWER_NAME_KEY)).toBe('Dana');
+    expect(window.localStorage.getItem(GATE_DRAFTS_KEY)).toBe(draft);
+    expect(await localStorageDAL.projects.list()).toHaveLength(materials.projects.length);
   });
 
   it('stops the replace when what is stored cannot be read', async () => {
@@ -178,6 +245,73 @@ describe('the copy in DB mode', () => {
     expect(window.sessionStorage).toHaveLength(0);
   });
 
+  it('reports a browser failure once without failing a committed team replace or losing Undo', async () => {
+    const onBrowserDataError = vi.fn();
+    const original = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === REVIEWER_NAME_KEY) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      original.call(this, key, value);
+    });
+    onTestFinished(() => setItem.mockRestore());
+    const browserData = { [REVIEWER_NAME_KEY]: 'Dana', [GATE_DRAFTS_KEY]: '{}' };
+
+    expect(await replaceAll(nothing, { replacedBy: 'Undo', browserData, onBrowserDataError })).toBe(true);
+
+    expect(onBrowserDataError).toHaveBeenCalledOnce();
+    expect(window.localStorage.getItem(GATE_DRAFTS_KEY)).toBe('{}');
+    expect(readPreviousData()).toMatchObject({ replacedBy: 'Undo', member: 'dana' });
+  });
+
+  it('keeps only the latest copy for its member while the tab refuses storage', async () => {
+    const storage = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage blocked', 'SecurityError');
+    });
+    onTestFinished(() => storage.mockRestore());
+
+    expect(readPreviousData()).toBeNull();
+    expect(await replaceAll(nothing, { replacedBy: 'a.json' })).toBe(true);
+    expect(getPreviousDataInfo()).toMatchObject({ replacedBy: 'a.json', untilReload: true });
+    signedIn('eve');
+    expect(readPreviousData()).toBeNull();
+  });
+
+  it('never gives the copy to a different member who signed in while waiting for the team write', async () => {
+    setDAL({ ...localStorageDAL, replaceAll: async () => signedIn('eve') });
+
+    await replaceAll(nothing, { replacedBy: 'a.json' });
+
+    expect(readPreviousData()).toBeNull();
+  });
+
+  it.each(['update', 'undo'])('keeps the next member’s copy intact when a CSV %s finishes after a switch', async (action) => {
+    signedIn('eve');
+    await replaceAll(nothing, { replacedBy: 'eve.json' });
+    signedIn('dana');
+    const project = materials.projects[0]!;
+    const before = useStore.getState().prismProjects;
+    useStore.setState({ prismProjects: [project] });
+    onTestFinished(() => useStore.setState({ prismProjects: before }));
+    setDAL({ ...localStorageDAL, projects: { ...localStorageDAL.projects, saveTogether: async () => signedIn('eve') } });
+
+    const writes = [{ id: project.id, base: project.updatedAt, project: { ...project, name: 'Changed' } }];
+    const copy = await saveProjects(writes, action === 'update' ? { replacedBy: 'dana.csv' } : 'drop');
+
+    expect(getPreviousDataInfo()?.replacedBy).toBe('eve.json');
+    expect(copy).toBeNull();
+  });
+
+  it('does not bring an older copy back after an unkept replace while tab storage is blocked', async () => {
+    await replaceAll(nothing, { replacedBy: 'old.json' });
+    const storage = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage blocked', 'SecurityError');
+    });
+    onTestFinished(() => storage.mockRestore());
+
+    expect(await replaceAll(nothing)).toBe(false);
+    storage.mockRestore();
+    expect(readPreviousData()).toBeNull();
+  });
+
   it('without room in the tab, the page holds it until a reload and says so', async () => {
     await replaceAll(nothing, { replacedBy: 'small.json' });
     const original = Storage.prototype.setItem;
@@ -223,6 +357,29 @@ describe('hasRoomForCopy', () => {
     expect(await replaceAll(big(1_500_000), { replacedBy: 'a.json' })).toBe(true);
   });
 
+  it('counts gate drafts kept in the copy, and the space freed when the originals are removed', async () => {
+    madeBy('Google Inc.');
+    await replaceAll(big(1_000_000));
+    const draft = JSON.stringify({ notes: 'n'.repeat(2_200_000) });
+    window.localStorage.setItem(GATE_DRAFTS_KEY, draft);
+
+    expect(hasRoomForCopy(nothing)).toBe(false);
+    expect(hasRoomForCopy(nothing, { forgetBrowserData: true })).toBe(true);
+    await expect(replaceAll(nothing, { replacedBy: 'a.json' })).rejects.toThrow('storage is full');
+    expect(await replaceAll(nothing, { replacedBy: 'Clear All Data', forgetBrowserData: true })).toBe(true);
+    expect(window.localStorage.getItem(GATE_DRAFTS_KEY)).toBeNull();
+    expect(readPreviousData()).toMatchObject({ browserData: { [GATE_DRAFTS_KEY]: draft } });
+  });
+
+  it('counts a draft that Undo puts back beside the new copy', async () => {
+    madeBy('Google Inc.');
+    await replaceAll(big(1_000_000));
+    const browserData = { [GATE_DRAFTS_KEY]: JSON.stringify({ notes: 'n'.repeat(3_000_000) }) };
+
+    expect(hasRoomForCopy(big(1_500_000), { browserData })).toBe(false);
+    await expect(replaceAll(big(1_500_000), { replacedBy: 'Undo', browserData })).rejects.toThrow('storage is full');
+  });
+
   /** Storage that holds what Safari's does: 5 MB, at 2 bytes a character in a text with one past U+00FF, else 1. */
   function asSafari(): void {
     const bytes = (text: string) => text.length * (/[\u0100-\uffff]/.test(text) ? 2 : 1);
@@ -253,6 +410,16 @@ describe('hasRoomForCopy', () => {
     await replaceAll(plain(big(1_500_000)));
     expect(hasRoomForCopy(plain(big(1_500_000)))).toBe(true);
     expect(await replaceAll(plain(big(1_500_000)), { replacedBy: 'a.json' })).toBe(true);
+  });
+
+  it('in Safari a wide reviewer name widens the copy but leaves the incoming plain data narrow', async () => {
+    asSafari();
+    await replaceAll(plain(big(1_000_000)));
+    window.localStorage.setItem(REVIEWER_NAME_KEY, 'O’Neill');
+    const incoming = plain(big(2_000_000));
+
+    expect(hasRoomForCopy(incoming)).toBe(true);
+    expect(await replaceAll(incoming, { replacedBy: 'a.json' })).toBe(true);
   });
 
   it('in Safari counts plain projects twice in the copy, one text with what is not plain', async () => {

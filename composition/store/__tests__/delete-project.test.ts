@@ -142,4 +142,25 @@ describe('the store\'s deleteProject', () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('“Test Project” could not be deleted, so it is back.');
   });
+
+  it('shows the newer project after a stale delete, and returns to it if the next delete fails', async () => {
+    const { prismProjects, scenarios, prismIdeas } = useStore.getState();
+    window.localStorage.setItem('prismos-prism-projects', JSON.stringify(prismProjects));
+    await useStore.getState().loadPrismData();
+    const theirs = { ...prismProjects[0]!, name: 'Theirs', updatedAt: '2026-12-24T12:00:00.000Z' };
+    window.localStorage.setItem('prismos-prism-projects', JSON.stringify([theirs, prismProjects[1]]));
+
+    await useStore.getState().deleteProject('gone');
+
+    const project = () => useStore.getState().prismProjects.find(({ id }) => id === 'gone');
+    expect(project()).toMatchObject({ name: 'Theirs', updatedAt: theirs.updatedAt });
+    expect(useStore.getState().scenarios).toEqual(scenarios);
+    expect(useStore.getState().prismIdeas).toEqual(prismIdeas);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Someone else changed “Theirs”, so your change was not saved. Their version is shown.');
+
+    setDAL({ ...localStorageDAL, projects: { ...localStorageDAL.projects, delete: vi.fn().mockRejectedValue(new Error('offline')) } });
+    await useStore.getState().deleteProject('gone');
+    expect(project()).toMatchObject({ name: 'Theirs', updatedAt: theirs.updatedAt });
+  });
 });

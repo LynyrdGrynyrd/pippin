@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import * as z from '@/shared/lib/zod';
 import { importFromJson } from '@/composition/data/import-export';
+import { decodeImportFile } from '@/composition/data/read-import-file';
 import { settled, type PortfolioData } from './portfolio-answers';
 
 /** Export JSON's file name, with the " (1)" a browser adds to a second one. The app was called PrismOS until 0.9.0. */
@@ -26,9 +26,9 @@ async function newestExport(place: string): Promise<string> {
 /** Reads the export afresh, checked as the app checks an import. Throws what a person can act on. */
 export async function readExport(place: string): Promise<PortfolioReading> {
   const file = await newestExport(place);
-  const text = await readFile(file, 'utf8');
-  const result = importFromJson(text);
+  const read = decodeImportFile(await readFile(file), path.basename(file), 'json');
+  if ('error' in read) throw new Error(read.error);
+  const result = importFromJson(read.text);
   if ('error' in result) throw new Error(`${path.basename(file)} cannot be read: ${result.error}`);
-  const { exportedAt } = z.object({ exportedAt: z.string() }).parse(JSON.parse(text));
-  return { data: settled(result.data), asOf: exportedAt };
+  return { data: settled(result.data), asOf: result.exportedAt };
 }

@@ -104,6 +104,41 @@ describe('localStorage DAL: a save of a record that is gone or has moved on', ()
     expect(stored('projects')).toMatchObject([{ name: 'Mine, on theirs' }]);
   });
 
+  it('refuses to delete a project changed in another tab before removing anything linked to it', async () => {
+    otherTabWrites('projects', [RECORDS.projects]);
+    await localStorageDAL.projects.list();
+    otherTabWrites('projects', [{ ...RECORDS.projects, name: 'Theirs', updatedAt: T1 }]);
+    otherTabWrites('gateReviews', [review('r1')]);
+    otherTabWrites('postLaunchReviews', [RECORDS.postLaunchReviews]);
+    otherTabWrites('scorecards', [{ ...RECORDS.scorecards, projectId: 'p1' }]);
+    otherTabWrites('scenarios', [{ ...RECORDS.scenarios, includedProjectIds: ['p1'] }]);
+    const before = everything();
+
+    await expect(localStorageDAL.projects.delete('p1')).rejects.toMatchObject({
+      status: 409,
+      current: { name: 'Theirs', updatedAt: T1 },
+    });
+    expect(everything()).toEqual(before);
+
+    await localStorageDAL.projects.delete('p1');
+    expect(stored('projects')).toEqual([]);
+    expect(stored('gateReviews')).toEqual([]);
+    expect(stored('postLaunchReviews')).toEqual([]);
+    expect(stored('scorecards')).toEqual([]);
+    expect(stored('scenarios')).toMatchObject([{ includedProjectIds: [] }]);
+  });
+
+  it('treats a project already deleted in another tab as gone without rewriting any keys', async () => {
+    otherTabWrites('projects', [RECORDS.projects]);
+    await localStorageDAL.projects.list();
+    otherTabWrites('projects', []);
+    const before = everything();
+
+    await localStorageDAL.projects.delete('p1');
+
+    expect(everything()).toEqual(before);
+  });
+
   it('saves twice in a row from the same page', async () => {
     otherTabWrites('ideas', [RECORDS.ideas]);
     await localStorageDAL.ideas.list();

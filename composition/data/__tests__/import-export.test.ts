@@ -8,6 +8,7 @@
  * - Empty arrays export and reimport cleanly
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { DATA_FORMAT } from '../data-format';
 import { exportToJson, importFromJson, type ImportedData } from '../import-export';
@@ -162,6 +163,15 @@ const scenario: Scenario = {
 };
 
 describe('envelope', () => {
+  it('accepts the original 1.0.0 JSON import template', () => {
+    const template = readFileSync('public/pippin-import-template.json', 'utf8');
+    expect(imported(template)).toMatchObject({
+      ...NOTHING_ELSE,
+      projects: [{ name: 'Example Project', financials: { devCost: 800000, cashFlows: [{ year: 0, amount: 5000000 }] } }],
+      ideas: [{ title: 'Example Idea' }],
+    });
+  });
+
   it('exports every part and imports it back unchanged', () => {
     const data = {
       projects: [makeProject({ okrIds: ['okr-circular'], keyResultIds: ['okr-circular-kr-1'] })],
@@ -177,7 +187,7 @@ describe('envelope', () => {
     const json = exportToJson(data);
 
     expect(JSON.parse(json)).toMatchObject({ _type: 'prismos-export', _version: DATA_FORMAT });
-    expect(imported(json)).toEqual(data);
+    expect(importFromJson(json)).toEqual({ data, exportedAt: JSON.parse(json).exportedAt, notes: [] });
   });
 
   it('still reads the analytics a file exported by an older version kept beside the portfolio', () => {
@@ -257,9 +267,7 @@ describe('importFromJson: Ps model', () => {
       projects: [],
       ideas: [],
       portfolio: { ...portfolio, settings: { ...portfolio.settings, psModel: { type: 'lookup' } } },
-      gateReviews: [],
-      postLaunchReviews: [],
-      scenarios: [],
+      ...NOTHING_ELSE,
     });
 
     const psModel = imported(json)?.portfolio?.settings.psModel;
@@ -564,6 +572,35 @@ describe('importFromJson: why a file is refused', () => {
     expect(refusal(JSON.stringify({ foo: 'bar' }))).toBe('it is not a Pippin export.');
   });
 
+  it.each(['', '2026-02-30T10:00:00Z'])('refuses an invalid backup timestamp %j', (value) => {
+    expect(refusal(file((envelope) => { envelope.exportedAt = value; }))).toBe('exportedAt is not valid.');
+  });
+
+  it.each([
+    ['gateReviews', '1.1.0'],
+    ['postLaunchReviews', '1.1.0'],
+    ['scenarios', '1.1.0'],
+    ['objectives', '1.2.0'],
+    ['scorecards', '1.4.0'],
+  ])('refuses a missing %s list from format %s onwards', (field, version) => {
+    for (const format of [version, DATA_FORMAT]) {
+      const json = file((envelope) => {
+        envelope._version = format;
+        delete envelope[field];
+      });
+      expect(refusal(json)).toBe(`it is missing ${field}.`);
+    }
+  });
+
+  it('keeps objectives and fills in scorecards for a file from before scorecards', () => {
+    const json = file((envelope) => {
+      envelope._version = '1.3.9';
+      envelope.objectives = [objective];
+      delete envelope.scorecards;
+    });
+    expect(imported(json)).toMatchObject({ objectives: [objective], scorecards: [] });
+  });
+
   it('refuses a file from a newer version, whose new parts this one would drop', () => {
     for (const version of ['99.0.0', '1.10.0', '1.9.0']) {
       expect(refusal(file((envelope) => { envelope._version = version; }))).toBe(
@@ -645,7 +682,7 @@ describe('a backup of a large portfolio', () => {
     const json = exportToJson(data);
 
     expect(json.length).toBeGreaterThan(3_000_000);
-    const read = await readImportFile(new File([json], 'pippin-export.json'));
+    const read = await readImportFile(new File([json], 'pippin-export.json'), 'json');
 
     if ('error' in read) throw new Error(read.error);
     expect(imported(read.text)).toEqual(data);

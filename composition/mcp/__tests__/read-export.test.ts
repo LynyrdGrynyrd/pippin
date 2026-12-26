@@ -40,4 +40,19 @@ describe('reading an export for the MCP server', () => {
     const file = await save('other.json', '{"a":1}', 0);
     await expect(readExport(file)).rejects.toThrow('other.json cannot be read: it is not a Pippin export.');
   });
+
+  it('reads a UTF-8 byte-order mark and reports the timestamp in the backup', async () => {
+    const json = exportToJson(largePortfolio(1));
+    const file = await save('portfolio.json', '\uFEFF' + json, 0);
+    expect((await readExport(file)).asOf).toBe(JSON.parse(json).exportedAt);
+  });
+
+  it('refuses a damaged UTF-8 byte instead of changing a project name', async () => {
+    const data = largePortfolio(1);
+    const bytes = Buffer.from(exportToJson(data));
+    bytes[bytes.indexOf(data.projects[0]!.name)] = 0xff;
+    const file = path.join(folder, 'portfolio.json');
+    await writeFile(file, bytes);
+    await expect(readExport(file)).rejects.toThrow('Could not read portfolio.json. JSON backups must use UTF-8.');
+  });
 });
