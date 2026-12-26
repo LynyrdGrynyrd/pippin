@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as matrix from '@/modules/portfolio/model/newness-matrix';
 import { NewnessRiskMatrix } from '../NewnessRiskMatrix';
 import { makeProject } from '@/composition/testing/fixtures/canvas-fixtures';
 import type { PrismProject, TechnologyNewness, MarketNewness } from '@/modules/projects/model';
@@ -36,7 +37,7 @@ describe('NewnessRiskMatrix', () => {
 
   /** Each bubble's project, in the order of the cells, with its mark. */
   const bubbles = () =>
-    screen.getAllByRole('link').map((link) => {
+    within(screen.getByRole('group')).getAllByRole('link').map((link) => {
       const mark = link.querySelector<HTMLElement>('[style*="background"]')!;
       return { name: link.textContent, href: link.getAttribute('href'), fill: mark.style.background, size: parseFloat(mark.style.width) };
     });
@@ -166,6 +167,43 @@ describe('NewnessRiskMatrix', () => {
       />,
     );
     expect(bubbles().map(({ name }) => name)).toEqual(['live-b', 'live-a']);
+  });
+
+  it('reads the scale once for the whole matrix, not once per bubble', () => {
+    const crowd = Array.from({ length: 30 }, (_, i) => withNewness(String(i), 'base', 'new'));
+    let reads = 0;
+    const points = matrix.buildNewnessMatrixPoints(crowd).map((point) => ({
+      ...point,
+      get resourcesRemaining() {
+        reads++;
+        return point.resourcesRemaining;
+      },
+    }));
+    const build = vi.spyOn(matrix, 'buildNewnessMatrixPoints').mockReturnValue(points);
+    try {
+      render(<NewnessRiskMatrix projects={crowd} />);
+      expect(bubbles()).toHaveLength(crowd.length);
+      // The scale, table and bubbles can each visit every point once.
+      expect(reads).toBeLessThanOrEqual(3 * crowd.length);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it('uses equal sizes across units, then restores the scale when all rated projects use person-days', () => {
+    const large = withNewness('large', 'base', 'new');
+    const small = withNewness('small', 'base', 'new');
+    large.financials = { ...large.financials, resourcesRemaining: 400, resourcesRemainingUnit: 'person-days' };
+    small.financials = { ...small.financials, resourcesRemaining: 100, resourcesRemainingUnit: 'dollars' };
+    const { rerender } = render(<NewnessRiskMatrix projects={[large, small]} />);
+    const [a, b] = bubbles();
+    expect(a!.size).toEqual(b!.size);
+    expect(screen.getByText(/Equal bubble sizes.*dollars.*person-days/)).toBeVisible();
+    const other = withNewness('unrated', undefined, undefined);
+    const days = { ...small, financials: { ...small.financials, resourcesRemainingUnit: 'person-days' as const } };
+    rerender(<NewnessRiskMatrix projects={[large, days, other]} />);
+    expect(screen.queryByText(/Equal bubble sizes/)).toBeNull();
+    expect(bubbles().map(({ size }) => size)).toEqual([28, 14]);
   });
 
   it('sizes bubble area, not radius, by resources remaining', () => {

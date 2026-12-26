@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 import { MATERIALS_PROJECTS } from '@/composition/demo/demo-materials';
+import { PS_DISCLAIMER } from '@/modules/prism/model';
 import { describe, expect, it, vi } from 'vitest';
 
 // The chart draws at its container's width; jsdom has none, so it draws at its 640px fallback:
@@ -65,7 +66,58 @@ function bubbles() {
   });
 }
 
+// Capture the text a phone-sized PNG would draw. jsdom has neither image decoding nor a canvas.
+function exportPng() {
+  const width = 254;
+  const height = 400;
+  const svg = screen.getByRole('group');
+  Object.defineProperty(svg, 'viewBox', { value: { baseVal: { width, height } } });
+  const measure = (text: string) => text.replaceAll('W', 'WW').length * 7;
+  const lines: { text: string; right: number; y: number }[] = [];
+  const context = {
+    fillRect: vi.fn(), drawImage: vi.fn(),
+    measureText: (text: string) => ({ width: measure(text) }),
+    fillText: (text: string, x: number, y: number) => lines.push({ text, right: x + measure(text), y }),
+  };
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png,');
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement) {
+    this.width = width;
+    this.height = height;
+    this.dispatchEvent(new Event('load'));
+  });
+  try {
+    screen.getByRole('button', { name: 'Export PNG' }).click();
+    return { lines, width, height: (canvas.mock.contexts[0] as HTMLCanvasElement).height };
+  } finally {
+    vi.restoreAllMocks();
+  }
+}
+
 describe('PortfolioBubbleChart', () => {
+  it('fits the entire numbered key, status and mixed-unit note into a narrow PNG', () => {
+    const name = 'Chemically Recycled PE Film Grade ' + 'W'.repeat(65);
+    const flagged = { ...projects[1], name, status: 'red-flag', financials: { ...projects[1]!.financials, resourcesRemainingUnit: 'person-days' } };
+    render(<PortfolioBubbleChart projects={[projects[0], flagged] as never} />);
+    const { lines, width, height } = exportPng();
+    for (const line of lines) {
+      expect(line.right).toBeLessThan(width);
+      expect(line.y).toBeLessThan(height);
+    }
+    const text = lines.map((l) => l.text).join(' ');
+    expect(text.replace(/\s+/g, '')).toContain(('1' + name + ' · Red Flag').replace(/\s+/g, ''));
+    expect(text).toContain('Equal bubble sizes because projects use both dollars and person-days');
+  });
+
+  it('includes the scale and the Ps caveat even if the map has no numbered key', () => {
+    render(<PortfolioBubbleChart projects={projects as never} />);
+    expect(screen.queryByRole('list', { name: 'Names by number' })).toBeNull();
+    const text = exportPng().lines.map((l) => l.text).join(' ');
+    expect(text).toContain('Bubble area: resources remaining');
+    expect(text).toContain(PS_DISCLAIMER);
+  });
+
   it('gives one project alone its numbers, not a quadrant: there is nothing to compare it with', () => {
     render(<PortfolioBubbleChart projects={[projects[0]] as never} />);
     expect(screen.getByRole('heading', { name: 'Alpha: $8K if It Succeeds, a 70% Chance' })).toBeInTheDocument();
@@ -201,6 +253,33 @@ describe('PortfolioBubbleChart', () => {
     expect(screen.queryByText('White Elephants')).not.toBeInTheDocument();
   });
 
+  it('moves the median left and skips an obscured quadrant name on a 320px phone', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(254);
+    render(<PortfolioBubbleChart projects={MATERIALS_PROJECTS} />);
+    width.mockRestore();
+    expect(textAt('Median $8.7M').x).toBe(72);
+    expect(screen.queryByText('Pearls')).toBeNull();
+    expect(screen.getByRole('link', { name: /Chemically Recycled PE Film Grade, Pearl,/ })).toBeInTheDocument();
+  });
+
+  it('keeps the median in the notes and PNG when both ends of the line are occupied', () => {
+    const at = (ps: number) => ({
+      ...projects[0], id: 'edge' + ps, prismEvaluations: evaluation(75, ps), financials: financials(4000, 200, 300),
+    });
+    render(<PortfolioBubbleChart projects={[projects[0], projects[1], at(2), at(98)] as never} />);
+    expect(screen.queryByText('Median $4K')).toBeNull();
+    expect(screen.getByText(/High reward starts at the portfolio’s median, \$4K/)).toBeInTheDocument();
+    expect(exportPng().lines.map((l) => l.text)).toContain('Median $4K');
+  });
+
+  it('puts a wide product code in the key even when average letters would fit on the chart', () => {
+    const name = 'W'.repeat(55);
+    render(<PortfolioBubbleChart projects={[{ ...projects[0], name }] as never} />);
+    const key = screen.getByRole('list', { name: 'Names by number' });
+    expect(within(key).getByRole('link', { name })).toHaveAttribute('href', '/pipeline/1');
+    expect(screen.getByRole('group')).not.toHaveTextContent(name);
+  });
+
   it('moves a quadrant name to its other corner when a bubble sits on it', () => {
     // Alpha at 56% and the top of the axis covers the corner beside the 50% line.
     const covering = { ...projects[0], prismEvaluations: evaluation(75, 56) };
@@ -274,6 +353,20 @@ describe('PortfolioBubbleChart', () => {
     expect(beta).toBeCloseTo(384);
   });
 
+  it('shows equal bubbles for mixed units and keeps both projects and their own units in the table', async () => {
+    const user = userEvent.setup();
+    const days = { ...projects[1], financials: { ...projects[1]!.financials, resourcesRemainingUnit: 'person-days' } };
+    render(<PortfolioBubbleChart projects={[projects[0], days] as never} />);
+    const [a, b] = bubbles();
+    expect(a!.r).toEqual(b!.r);
+    expect(screen.getByText(/Equal bubble sizes.*dollars.*person-days/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Table' }));
+    expect(screen.getByRole('row', { name: /Alpha/ })).toHaveTextContent('$500');
+    const beta = screen.getByRole('row', { name: /Beta/ });
+    expect(beta).toHaveTextContent('300 person-days');
+    expect(beta).toHaveTextContent('1.00 per person-day');
+  });
+
   it('ticks the value on round amounts that take in $0, and below it when a project loses even if it succeeds', () => {
     const ticks = () =>
       [...document.querySelectorAll('text[text-anchor="end"]')].map((t) => t.textContent ?? '').filter((text) => /^-?\$/.test(text));
@@ -298,6 +391,23 @@ describe('PortfolioBubbleChart', () => {
 
     alpha!.link.focus();
     expect(await screen.findByText('PRISM score: 75.0')).toBeInTheDocument();
+  });
+
+  it('updates the details without rereading the rest of the portfolio on hover or focus', async () => {
+    const user = userEvent.setup();
+    const beta = projects[1]!;
+    const read = vi.fn(() => beta.financials);
+    const tracked = { ...beta, get financials() { return read(); } };
+    render(<PortfolioBubbleChart projects={[projects[0], tracked] as never} />);
+    const [alpha] = bubbles();
+    expect(read).toHaveBeenCalled();
+    read.mockClear();
+    await user.hover(alpha!.link);
+    expect(screen.getByText('PRISM score: 75.0')).toBeVisible();
+    act(() => alpha!.link.focus());
+    await user.unhover(alpha!.link);
+    expect(screen.getByText('PRISM score: 75.0')).toBeVisible();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('keeps the focused bubble ringed when the pointer leaves another', async () => {
