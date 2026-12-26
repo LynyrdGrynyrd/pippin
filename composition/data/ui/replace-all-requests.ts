@@ -87,12 +87,12 @@ export function startFreshRequest(): ReplaceAllRequest {
     confirmLabel: 'Start fresh',
     source: 'Start Fresh',
     snapshot: emptySnapshot(settings),
-    notes,
+    notes: ['This removes all projects, including any you added, imported or edited.', ...notes],
     options: { forgetBrowserData: true },
     // It removes every record, as Clear All does.
     destructive: true,
     done: 'Started fresh',
-    failed: 'Failed to clear the demo data.',
+    failed: 'Failed to clear the portfolio.',
   };
 }
 

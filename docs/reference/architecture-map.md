@@ -117,6 +117,8 @@ The root store adds what crosses slices: `deleteProject`, `loadFailures`, `isHyd
 
 **Compare scenarios.** `ScenarioComparison` compares the draft with all open projects (including those on hold), a saved selection, or the previous successful run in this draft. `selectionChanges` matches open projects by id. Both sides use today's figures. A selection measured entirely in person-days has no dollar cost to compare, and a selection with no valued projects has no ECV to compare. A blank estimate triggers a warning. An explicit zero counts as an estimate. An empty selection totals zero. Save a copy creates a separate record from the draft through `createScenario`, leaving the original unchanged.
 
+**Recognize sample projects.** `DemoDataBanner` counts the current sample's project ids, even after edits. When other projects are present too, the banner reports the count and warns anyone who can Start Fresh that the action removes every project. The confirmation also covers edits.
+
 ## Adding stored data
 
 **A field** on a stored record ships in one change with its column: the schema key, a nullable column in `db/schema.ts`, its own migration (`npx drizzle-kit generate --name add_<table>_<field>`) and a codec entry in `composition/data/db-codec/`. `composition/data/db-codec/__tests__/codec-parity.test.ts` fails until the codec has it: every key has a column unless it is stored outside the row (child rows, listed in the test). `composition/data/__tests__/data-format.test.ts` fails until `DATA_FORMAT` is raised, so an older build never drops the field.

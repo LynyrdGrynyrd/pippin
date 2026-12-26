@@ -28,6 +28,34 @@ test.describe('First-visit strip', () => {
     expect(box?.height ?? Infinity).toBeLessThanOrEqual(48);
   });
 
+  test('adding a project beside the sample makes the scope of Start Fresh explicit', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Open the sample portfolio' }).click();
+    await expect(page.getByRole('button', { name: 'Start Fresh' })).toBeVisible();
+    await page.goto('/pipeline');
+    await page.getByRole('button', { name: 'Add Project' }).click();
+    const project = page.getByRole('dialog');
+    await project.getByPlaceholder('Project name').fill('My pilot plant');
+    await project.getByPlaceholder('Lead name').fill('A. Lead');
+    await project.getByPlaceholder('Sponsor name').fill('B. Sponsor');
+    await project.getByPlaceholder('Project summary and objectives').fill('Validate the pilot process.');
+    await project.getByRole('button', { name: 'Add Project' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'My pilot plant' })).toBeVisible();
+
+    await page.goto('/dashboard');
+    const strip = page.getByRole('status').filter({ hasText: 'Specialty Materials' });
+    await expect(strip).toContainText('11 of 12 projects came from the Specialty Materials sample.');
+    await expect(strip).toContainText('Start Fresh removes all projects and edits from this browser.');
+    await strip.getByRole('button', { name: 'Start Fresh' }).click();
+    const reset = page.getByRole('alertdialog');
+    await expect(reset.getByText('This removes all projects, including any you added, imported or edited.')).toBeInViewport();
+    await expect(reset.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(strip).toContainText('11 of 12 projects');
+  });
+
   for (const theme of ['light', 'dark']) {
     test(`the strip passes contrast in the ${theme} theme`, async ({ page }) => {
       await page.addInitScript((value) => localStorage.setItem('theme', value), theme);

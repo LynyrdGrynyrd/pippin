@@ -65,6 +65,31 @@ describe('DemoDataBanner, the first-visit strip', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('distinguishes projects added alongside the sample before offering Start Fresh', () => {
+    state.prismProjects = [{ id: 'proj-hffr-pa6' }, { id: 'imported' }, { id: 'my-project' }];
+    render(<DemoDataBanner />);
+    const strip = screen.getByRole('status');
+    expect(strip).toHaveTextContent('1 of 3 projects came from the Specialty Materials sample.');
+    expect(strip).toHaveTextContent('Start Fresh removes all projects and edits from this browser.');
+    expect(strip).not.toHaveTextContent('A made-up company');
+    expect(within(strip).getByRole('button', { name: 'Start Fresh' })).toBeInTheDocument();
+  });
+
+  it('names the sample in a mixed team portfolio without offering a viewer a reset', () => {
+    vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    state.viewerRole = 'viewer';
+    state.prismPortfolio = { id: 'demo-portfolio-cooper-2025' };
+    state.prismProjects = [{ id: 'proj-robo-picker' }, { id: 'my-project' }];
+    render(<DemoDataBanner />);
+    const strip = screen.getByRole('status');
+    expect(strip).toHaveTextContent('1 of 2 projects came from the Cooper Case Studies sample.');
+    expect(strip).toHaveTextContent('Your team shares this data on the server.');
+    expect(strip).not.toHaveTextContent(/Start Fresh|this browser/);
+  });
+
   it('over an empty portfolio, it offers sample data, an import and a first project instead', () => {
     state.prismPortfolio = { id: 'my-portfolio' };
     state.prismProjects = [];
@@ -160,6 +185,7 @@ describe('DemoDataBanner, the first-visit strip', () => {
 
   it.each([
     ['sample data', 'demo-portfolio-materials', [{ id: 'proj-hffr-pa6' }]],
+    ['sample and other projects', 'demo-portfolio-materials', [{ id: 'proj-hffr-pa6' }, { id: 'my-project' }]],
     ['an empty portfolio', 'my-portfolio', []],
   ])('passes axe over %s', async (_label, portfolioId, projects) => {
     state.prismPortfolio = { id: portfolioId };

@@ -2,7 +2,7 @@
 
 import { Fragment, lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Compass, Download, Plus, Upload, X } from 'lucide-react';
+import { Compass, Download, Plus, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
@@ -30,9 +30,11 @@ const ACTION = 'h-7 gap-1 px-2 text-xs [&_svg]:size-3';
  * first project, even once dismissed. Over the visitor's own data, or sample data once dismissed, it shows nothing.
  */
 export function DemoDataBanner() {
-  const demo = useStore((s) => shownDemoSet(s.prismPortfolio?.id, s.prismProjects));
+  const portfolioId = useStore((s) => s.prismPortfolio?.id);
+  const projects = useStore((s) => s.prismProjects);
+  const projectCount = projects.length;
+  const demo = shownDemoSet(portfolioId, projects);
   const storageFailures = useSyncExternalStore(subscribeStorageFailures, getStorageFailures, getStorageFailures);
-  const projectCount = useStore((s) => s.prismProjects.length);
   const welcomeDismissed = useStore((s) => s.welcomeDismissed);
   const dismissWelcome = useStore((s) => s.dismissWelcome);
   // Replacing the data is a director's; adding a project takes edit:projects.
@@ -93,9 +95,22 @@ export function DemoDataBanner() {
     </Fragment>
   );
 
+  // A sample project's id tells us where it came from, even after someone edits it.
+  const sampleCount = demo ? projects.filter(({ id }) => demo.projectIds.includes(id)).length : 0;
+  const mixed = demo && sampleCount < projectCount;
+  const label = mixed
+    ? `${sampleCount} of ${projectCount} projects came from the ${demo.label} sample.`
+    : demo ? `Sample data: ${demo.label}.` : 'No projects yet.';
   let notice = 'Your data stays in this browser. Export JSON to keep a copy.';
-  if (isAuthEnabled()) notice = 'Your team shares this data on the server. Export JSON to keep a copy.';
-  else if (demo) notice = 'A made-up company. Your changes stay in this browser.';
+  if (isAuthEnabled()) {
+    notice = mixed && canReplace
+      ? 'Your team shares this data on the server. Start Fresh removes all projects and edits.'
+      : 'Your team shares this data on the server. Export JSON to keep a copy.';
+  } else if (mixed && canReplace) {
+    notice = 'Start Fresh removes all projects and edits from this browser.';
+  } else if (demo && !mixed) {
+    notice = 'A made-up company. Your changes stay in this browser.';
+  }
 
   const addProject = (
     <Button variant="outline" size="sm" className={ACTION} onClick={() => setAddOpen(true)}>
@@ -108,7 +123,7 @@ export function DemoDataBanner() {
     <div role="status" className="flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm print:hidden">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
         <p>
-          <span className="font-medium">{demo ? `Sample data: ${demo.label}.` : 'No projects yet.'}</span>{' '}
+          <span className="font-medium">{label}</span>{' '}
           <span className="text-xs text-muted-foreground">
             {notice}
           </span>
@@ -126,7 +141,7 @@ export function DemoDataBanner() {
               {canReplace && (
                 <>
                   <Button variant="outline" size="sm" className={ACTION} onClick={() => setRequest(startFreshRequest())}>
-                    <Plus aria-hidden="true" />
+                    <Trash2 aria-hidden="true" />
                     Start Fresh
                   </Button>
                   {importActions}
