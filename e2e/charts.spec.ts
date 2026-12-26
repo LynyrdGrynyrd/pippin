@@ -329,7 +329,7 @@ test.describe('Scenario charts', () => {
 
     await page.getByLabel('Budget ($)').fill('5000000');
     await page.getByRole('button', { name: 'Run' }).click();
-    await page.getByRole('button', { name: 'Compare to Baseline' }).click();
+    await page.getByRole('button', { name: 'Compare scenarios' }).click();
     await expect(buckets.getByRole('heading')).not.toHaveText(before!);
     const cost = page.getByText('Cost Still Ahead', { exact: true }).locator('xpath=../..');
     await expect(cost).toContainText(/-\$[\d.]+M\d+% of the \$5\.0M budget$/);

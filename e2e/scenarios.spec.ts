@@ -133,6 +133,51 @@ test.describe('Scenarios page', () => {
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   });
 
+  test('compares a swap at the budget boundary and saves both options independently', { tag: '@engines' }, async ({ page }) => {
+    const budget = page.getByLabel('Budget ($)');
+    const run = page.getByRole('button', { name: 'Run' });
+    await budget.fill('4539999.99');
+    await page.getByRole('combobox', { name: 'Method' }).click();
+    await page.getByRole('option', { name: 'Highest total ECV (exact)' }).click();
+    await expect(budget).toHaveValue('4,539,999.99');
+    await run.click();
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await page.locator('#scenario-name').fill('Original');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Scenario "Original" saved.')).toBeVisible();
+    await budget.fill('4540000');
+    await run.click();
+    await expect(page.getByText(/\$4,540,000 of the \$4,540,000 budget/)).toBeVisible();
+    await page.getByRole('button', { name: 'Compare scenarios' }).click();
+    const comparison = page.getByRole('region', { name: 'Selection changes' });
+    const source = comparison.getByRole('combobox', { name: 'Compare with' });
+    await expect(source).toHaveText('Previous run');
+    await expect(comparison).toContainText('+$450,000');
+    await expect(comparison).toContainText('+$1,365,886.79');
+    await expect(comparison.getByRole('list', { name: 'Added' })).toContainText(/Chemically Recycled PE Film Grade.*Red Flag/);
+    await expect(comparison.getByRole('list', { name: 'Removed' })).toContainText('Antimicrobial Masterbatch');
+    await source.click();
+    await page.getByRole('option', { name: 'Original' }).click();
+    await page.getByRole('button', { name: 'Save a copy' }).click();
+    await page.getByRole('textbox', { name: 'Copy name' }).fill('Alternative');
+    await page.getByRole('button', { name: 'Save copy' }).click();
+    await expect(page.getByText('Scenario "Alternative" saved.')).toBeVisible();
+    await expect(source).toHaveText('Original');
+    await page.reload();
+    for (const [name, amount] of [['Original', '4,539,999.99'], ['Alternative', '4,540,000']] as const) {
+      await page.getByRole('combobox', { name: 'Load saved scenario' }).click();
+      await page.getByRole('option', { name }).click();
+      await expect(budget).toHaveValue(amount);
+    }
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.getByRole('button', { name: 'Compare scenarios' }).click();
+    await expect(source).toBeInViewport();
+    await source.click();
+    await page.getByRole('option', { name: 'Original' }).click();
+    await expect(comparison).toContainText('+$450,000');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
   test('saving a scenario shows it in the Load scenario dropdown', async ({ page }) => {
     await page.locator('#scenario-name').fill('Test Scenario E2E');
     await page.getByRole('button', { name: /^save$/i }).click();

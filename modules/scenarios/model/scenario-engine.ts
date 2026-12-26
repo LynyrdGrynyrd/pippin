@@ -34,7 +34,8 @@ export function calculateScenarioResult(
   const withEcv = included.filter((p) => p.financials.ecv !== null);
   // Both sides over the same projects: an ECV whose cost is in person-days has no dollars to divide by.
   // A cost nobody entered counts as $0 in both, so the PI would look better than it is.
-  const comparable = inDollars.filter((p) => p.financials.ecv !== null && missingCosts(p) === null);
+  const costed = inDollars.filter((p) => missingCosts(p) === null);
+  const comparable = costed.filter((p) => p.financials.ecv !== null);
   const comparableEcv = comparable.reduce((sum, p) => sum + (p.financials.ecv ?? 0), 0);
   const comparableResources = totalDollars(comparable);
   const portfolioPi = comparableResources === 0 ? null : comparableEcv / comparableResources;
@@ -56,6 +57,7 @@ export function calculateScenarioResult(
     projectCount: included.length,
     projectsWithoutEcv: included.length - withEcv.length,
     projectsInPersonDays: included.length - inDollars.length,
+    projectsMissingCosts: inDollars.length - costed.length,
     projectsWithPayoff: fpom.length,
     aggregateRov,
     meanSuccessFactor,
@@ -133,6 +135,21 @@ export function optimizePortfolio(
     }
   }
   return included;
+}
+
+/** A project no longer open counts on neither side, even when its id is still in a saved selection. */
+export function selectionChanges(projects: readonly PrismProject[], before: readonly string[], after: readonly string[]) {
+  const reference = new Set(before);
+  const draft = new Set(after);
+  const added: PrismProject[] = [];
+  const removed: PrismProject[] = [];
+  for (const project of projects) {
+    if (!isActiveProject(project)) continue;
+    const was = reference.has(project.id);
+    const now = draft.has(project.id);
+    if (was !== now) (now ? added : removed).push(project);
+  }
+  return { added, removed };
 }
 
 /**

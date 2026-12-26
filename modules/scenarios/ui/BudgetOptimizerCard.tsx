@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CitationLink } from '@/shared/components/CitationLink';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { FieldError } from '@/shared/components/FieldError';
-import { BudgetSchema, type OptimizerSettings } from '@/modules/scenarios/model/scenario';
+import { BudgetSchema, type OptimizerSettings, type ScenarioResult } from '@/modules/scenarios/model/scenario';
 import {
   calculateScenarioResult,
   cents,
@@ -19,23 +19,14 @@ import {
   optimizePortfolio,
 } from '@/modules/scenarios/model/scenario-engine';
 import type { PrismProject } from '@/modules/projects/model';
+import { dollars, hasDollars, METHOD_LABELS } from './scenario-format';
 
 type Method = OptimizerSettings['method'];
-
-// A dollar can change which project fits. Abbreviated millions hide that boundary.
-const dollars = new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2,
-}).format;
 
 function balance(cost: number, budget: number) {
   const left = (cents(budget) - cents(cost)) / 100;
   return left < 0 ? `${dollars(-left)} over budget` : `${dollars(left)} left`;
 }
-
-const METHOD_LABELS: Record<Method, string> = {
-  pi: 'Rank by PI (Cooper)',
-  exact: 'Highest total ECV (exact)',
-};
 
 const METHOD_CITATION = [
   {
@@ -112,7 +103,8 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
   useLayoutEffect(() => onRunningChange?.(running), [onRunningChange, running]);
   const versions = versionsOf(projects);
   const result = funding?.funded === includedIds && funding.madeFrom === versions ? funding : null;
-  const cost = result || optimizer ? calculateScenarioResult(projects, includedIds).totalResources : 0;
+  const selection = result || optimizer ? calculateScenarioResult(projects, includedIds) : null;
+  const cost = selection?.totalResources ?? 0;
   // Loading the exact solver can take longer than a user takes to edit the draft or switch scenarios.
   const revision = useRef(0);
   useLayoutEffect(() => () => {
@@ -255,7 +247,7 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
           {result && !running && (
             <div className="mt-4 flex flex-col gap-2 rounded-md border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">{attempt && 'Previous run · '}{fundedText(projects.length, cost, result)}</p>
+                <p className="font-medium">{attempt && 'Last successful run · '}{fundedText(projects.length, cost, result)}</p>
                 <Button variant="outline" size="sm" onClick={() => handleUndo(result)}>
                   <Undo2 aria-hidden className="mr-1 h-3.5 w-3.5" />
                   Undo
@@ -265,8 +257,8 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
               {!attempt && <LeftOut projects={projects} funded={result.funded} />}
             </div>
           )}
-          {!result && optimizer && !running && (
-            <RunContext settings={optimizer} cost={cost} />
+          {!result && optimizer && selection && !running && (
+            <RunContext settings={optimizer} selection={selection} />
           )}
         </div>
       </CardContent>
@@ -275,10 +267,15 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
 }
 
 /** A saved selection is valued against today's projects. Only a fresh run can claim an optimum. */
-function RunContext({ settings: { budget, method }, cost }: { settings: OptimizerSettings; cost: number }) {
+function RunContext({ settings: { budget, method }, selection }: { settings: OptimizerSettings; selection: ScenarioResult }) {
+  const cost = selection.totalResources;
+  let current = `Current cost ${dollars(cost)} · ${balance(cost, budget)}.`;
+  if (selection.projectsMissingCosts) current = 'Current costs are incomplete.';
+  else if (!hasDollars(selection)) current = 'Current cost is in person-days.';
   return (
     <p className="mt-3 text-sm">
-      Last run · {METHOD_LABELS[method]} · {dollars(budget)} budget. Current cost {dollars(cost)} · {balance(cost, budget)}.
+      Last run · {METHOD_LABELS[method]} · {dollars(budget)} budget.{' '}
+      {current}
     </p>
   );
 }

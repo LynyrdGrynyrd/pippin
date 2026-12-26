@@ -35,6 +35,8 @@ export interface ScenarioResult {
   projectsWithoutEcv: number;
   /** Included projects that count their resources in person-days, which totalResources and the portfolio PI leave out. */
   projectsInPersonDays: number;
+  /** Dollar projects whose remaining costs include at least one blank estimate. */
+  projectsMissingCosts: number;
   /** Included projects with a stored fuzzy pay-off. */
   projectsWithPayoff: number;
   /** Over those projects: their option values added, their success factors averaged. */

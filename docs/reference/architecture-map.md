@@ -113,6 +113,10 @@ The root store adds what crosses slices: `deleteProject`, `loadFailures`, `isHyd
 
 **Save a scenario.** The two optimizers compare costs against the budget in whole cents. Save and Update store the selection and the successful run's budget and method together. Trying a different budget leaves that record alone. Picking projects manually clears the run, and Undo restores the previous selection and its settings. Loading a scenario restores the controls without running the solver. Costs and values always come from current projects. A fresh run is required to compare methods again.
 
+**Retry an update.** `ScenarioPageContent` tracks the version shown and the last confirmed version separately for each draft. If the writer rolls back, the draft keeps the user's edits. Retry checks the last confirmed version so a colleague's change is still detected.
+
+**Compare scenarios.** `ScenarioComparison` compares the draft with all open projects (including those on hold), a saved selection, or the previous successful run in this draft. `selectionChanges` matches open projects by id. Both sides use today's figures. A selection measured entirely in person-days has no dollar cost to compare, and a selection with no valued projects has no ECV to compare. A blank estimate triggers a warning. An explicit zero counts as an estimate. An empty selection totals zero. Save a copy creates a separate record from the draft through `createScenario`, leaving the original unchanged.
+
 ## Adding stored data
 
 **A field** on a stored record ships in one change with its column: the schema key, a nullable column in `db/schema.ts`, its own migration (`npx drizzle-kit generate --name add_<table>_<field>`) and a codec entry in `composition/data/db-codec/`. `composition/data/db-codec/__tests__/codec-parity.test.ts` fails until the codec has it: every key has a column unless it is stored outside the row (child rows, listed in the test). `composition/data/__tests__/data-format.test.ts` fails until `DATA_FORMAT` is raised, so an older build never drops the field.

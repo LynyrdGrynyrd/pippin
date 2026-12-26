@@ -46,6 +46,26 @@ describe('ScenarioMetrics', () => {
     return { ...project, ...extra, financials: { ...project.financials, resourcesRemaining } };
   };
 
+  it('keeps a one-cent cost change visible and gives zero no positive sign', () => {
+    const projects = [costing('a', 5_000_000.01), costing('b', 5_000_000)];
+    const baseline = calculateScenarioResult(projects, ['b']);
+    const { rerender } = render(<ScenarioMetrics includedProjectIds={['a']} allProjects={projects} baseline={baseline} />);
+    expect(costCard()).toHaveTextContent('+$0.01');
+    rerender(<ScenarioMetrics includedProjectIds={['b']} allProjects={projects} baseline={baseline} />);
+    expect(costCard()).not.toHaveTextContent('+$0');
+  });
+
+  it('does not show an unvalued selection as a loss or a project measured only in days as free', () => {
+    const early = costing('early', 250);
+    early.financials.ecv = null;
+    early.financials.resourcesRemainingUnit = 'person-days';
+    const baseline = calculateScenarioResult(MIX, ['a']);
+    render(<ScenarioMetrics includedProjectIds={['early']} allProjects={[early]} baseline={baseline} budget={100} />);
+    expect(screen.getByText('Total ECV').closest('div')!.parentElement!).toHaveTextContent('—');
+    expect(costCard()).toHaveTextContent('—');
+    expect(costCard()).not.toHaveTextContent(/\$|%/);
+  });
+
   it('reads the cost against the budget that was entered, whatever the rest of the portfolio costs', () => {
     const projects = [costing('a', 4_700_000), costing('left-out', 9_000_000), costing('dead', 50_000_000, { status: 'killed' })];
     const { rerender } = render(<ScenarioMetrics includedProjectIds={['a', 'dead']} allProjects={projects} budget={5_000_000} />);

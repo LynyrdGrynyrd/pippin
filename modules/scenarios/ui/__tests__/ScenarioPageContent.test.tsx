@@ -2,6 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useStore } from '@/composition/store';
+import { localStorageDAL } from '@/composition/data/dal-client';
+import { resetDALForTests, setDAL } from '@/composition/store/dal-provider';
+import { savesSettled } from '@/composition/store/shared-records';
+import { STORAGE_KEYS } from '@/platform/storage/client-storage';
+import { axe } from 'vitest-axe';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import type { Scenario } from '@/modules/scenarios/model/scenario';
 import { ScenarioPageContent } from '../ScenarioPageContent';
@@ -39,6 +44,130 @@ describe('ScenarioPageContent', () => {
     });
   });
 
+  it('distinguishes saved names that overlap with each other or the built-in choices', async () => {
+    const user = userEvent.setup();
+    const scenarios = ['All open projects', 'New scenario', 'Previous run', 'Plan', 'Plan', 'Plan (1)']
+      .map((name, i) => ({ ...SAVED, name, id: String(i) }));
+    useStore.setState({ scenarios });
+    render(<ScenarioPageContent />);
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    const names = async (name: string) => {
+      await user.click(screen.getByRole('combobox', { name }));
+      const items = screen.getAllByRole('option').map((item) => item.textContent);
+      await user.keyboard('{Escape}');
+      expect(new Set(items).size).toBe(scenarios.length + 1);
+      return items.slice(1);
+    };
+    const saved = await names('Load saved scenario');
+    expect(saved).toEqual(await names('Compare with'));
+    expect(saved).not.toContain('Previous run');
+  });
+
+  it('distinguishes missing cost estimates from an explicit zero and keeps closed projects out', async () => {
+    const user = userEvent.setup();
+    const blank = { ...makeProject().financials, devCost: 0, validationCost: 0, commercializationCost: 0, resourcesRemaining: 0 };
+    const alpha = makeProject({ id: 'a', name: 'Alpha', financials: blank });
+    const closed = makeProject({ id: 'b', name: 'Closed', status: 'completed' });
+    useStore.setState({ prismProjects: [alpha, closed] });
+    render(<ScenarioPageContent />);
+    await loadSaved(user);
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    const region = screen.getByRole('region', { name: 'Selection changes' });
+    const removed = within(region).getByRole('list', { name: 'Removed' });
+    expect(removed).toHaveTextContent('Costs not entered');
+    expect(removed).not.toHaveTextContent(/Closed|\$0 cost/);
+    expect(region).toHaveTextContent('No run recorded');
+    expect(within(region).getByText('Cost ahead').parentElement).toHaveTextContent('—');
+    const zero = makeProject({ ...alpha, financials: { ...blank, zeroCosts: ['devCost', 'validationCost', 'commercializationCost'] } });
+    act(() => useStore.setState({ prismProjects: [zero, closed] }));
+    expect(removed).toHaveTextContent('$0 cost');
+    expect(within(region).getByText('Cost ahead').parentElement).not.toHaveTextContent('—');
+  });
+
+  it('compares against another saved selection at current values without changing the draft or store', async () => {
+    const user = userEvent.setup();
+    const beta = { ...SAVED, id: 'only-b', name: 'Just Beta', includedProjectIds: ['b'], optimizer: { budget: 1_800_000, method: 'exact' as const } };
+    const { financials } = makeProject();
+    const alpha = makeProject({ id: 'a', name: 'Alpha', status: 'red-flag',
+      financials: { ...financials, resourcesRemaining: 1_800_000.01, ecv: 1_312_500 } });
+    const projects = [alpha, makeProject({ id: 'b', name: 'Beta' })];
+    useStore.setState({ scenarios: [SAVED, beta], prismProjects: projects });
+    render(<ScenarioPageContent />);
+    await user.click(screen.getByRole('checkbox', { name: /^Beta/ }));
+    await user.type(screen.getByLabelText('Budget ($)'), '2000000');
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    const region = screen.getByRole('region', { name: 'Selection changes' });
+    const choice = within(region).getByRole('combobox', { name: 'Compare with' });
+    expect(choice).toHaveTextContent('All open projects');
+    await user.click(choice);
+    await user.click(screen.getByRole('option', { name: 'Just Beta' }));
+    expect(region).toHaveTextContent('+$0.01');
+    expect(region).toHaveTextContent('+$200,000');
+    expect(region).toHaveTextContent('$1,800,000');
+    expect(region).toHaveTextContent('Highest total ECV (exact)');
+    expect(region).toHaveTextContent('No run recorded');
+    expect(within(region).getByRole('list', { name: 'Added' })).toHaveTextContent(/Alpha.*Red Flag/);
+    expect(within(region).getByRole('list', { name: 'Removed' })).toHaveTextContent('Beta');
+    expect(screen.getByLabelText('Budget ($)')).toHaveValue('2,000,000');
+    expect(screen.getByLabelText('Scenario name')).toHaveValue('My Scenario');
+    expect(screen.getByRole('checkbox', { name: /^Beta/ })).not.toBeChecked();
+    expect(useStore.getState().scenarios).toEqual([SAVED, beta]);
+    expect(await axe(region)).toHaveNoViolations();
+    act(() => useStore.setState({ prismProjects: [{ ...alpha, financials: { ...alpha.financials, ecv: 1_012_500 } }, projects[1]!] }));
+    expect(region).toHaveTextContent('-$100,000');
+    act(() => useStore.setState({ scenarios: [SAVED] }));
+    expect(region).toHaveTextContent('That saved scenario is no longer available.');
+    expect(region).not.toHaveTextContent('-$100,000');
+    await user.click(choice);
+    await user.click(screen.getByRole('option', { name: 'All open projects' }));
+    expect(region).toHaveTextContent('-$1,112,500');
+  });
+
+  it('compares a loaded draft to itself, then saves a separate alternative and keeps the reference intact', async () => {
+    const user = userEvent.setup();
+    render(<ScenarioPageContent />);
+    await loadSaved(user);
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    const region = screen.getByRole('region', { name: 'Selection changes' });
+    expect(region).toHaveTextContent('Same projects in both selections.');
+    await user.click(screen.getByRole('checkbox', { name: /^Alpha/ }));
+    expect(within(region).getByRole('list', { name: 'Removed' })).toHaveTextContent('Alpha');
+    await user.click(screen.getByRole('button', { name: 'Save a copy' }));
+    const field = screen.getByRole('textbox', { name: 'Copy name' });
+    await user.clear(field);
+    await user.type(field, 'Beta only');
+    await user.click(screen.getByRole('button', { name: 'Save copy' }));
+    expect(stored()).toEqual(SAVED);
+    expect(useStore.getState().scenarios.at(-1)).toMatchObject({ name: 'Beta only', includedProjectIds: ['b'] });
+    expect(screen.getByLabelText('Scenario name')).toHaveValue('Beta only');
+    expect(within(region).getByRole('combobox', { name: 'Compare with' })).toHaveTextContent('Saved');
+  });
+
+  it('uses the previous successful budget, even after an attempt that could not fund anything', async () => {
+    const user = userEvent.setup();
+    render(<ScenarioPageContent />);
+    const run = async (amount: string) => {
+      const budget = screen.getByLabelText('Budget ($)');
+      await user.clear(budget);
+      await user.type(budget, amount);
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+    };
+    await run('1800000');
+    await run('3600000');
+    await run('2');
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    const region = screen.getByRole('region', { name: 'Selection changes' });
+    expect(region).toHaveTextContent('Previous run');
+    expect(region).toHaveTextContent('+$1,800,000');
+    expect(region).toHaveTextContent('+$1,112,500');
+    expect(region).toHaveTextContent('$3,600,000');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(region).toHaveTextContent('Same projects in both selections.');
+    await loadSaved(user);
+    expect(screen.queryByRole('region', { name: 'Selection changes' })).toBeNull();
+  });
+
   it('keeps edits to a loaded scenario on screen until Update stores them', async () => {
     const user = userEvent.setup();
     render(<ScenarioPageContent />);
@@ -53,6 +182,54 @@ describe('ScenarioPageContent', () => {
     await user.click(screen.getByRole('checkbox', { name: /^Alpha/ }));
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(stored()?.includedProjectIds).toEqual(['a']);
+  });
+
+  async function editStoredScenario() {
+    const user = userEvent.setup();
+    window.localStorage.setItem(STORAGE_KEYS.scenarios, JSON.stringify([SAVED]));
+    setDAL(localStorageDAL);
+    onTestFinished(() => {
+      resetDALForTests();
+      window.localStorage.removeItem(STORAGE_KEYS.scenarios);
+      vi.restoreAllMocks();
+    });
+    await useStore.getState().loadScenarios();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const update = vi.spyOn(localStorageDAL.scenarios, 'update');
+    render(<ScenarioPageContent />);
+    await loadSaved(user);
+    await user.click(screen.getByRole('checkbox', { name: /^Beta/ }));
+    return { user, update, button: screen.getByRole('button', { name: 'Update' }) };
+  }
+
+  it('retries the draft after a refused Update, including edits queued while it was saving', async () => {
+    const { user, update, button } = await editStoredScenario();
+    const first = Promise.withResolvers<void>();
+    update.mockReturnValueOnce(first.promise);
+    await user.click(button);
+    await user.type(screen.getByLabelText('Scenario name'), ' alternative');
+    await user.click(button);
+    await act(async () => {
+      first.reject(new Error('Could not write'));
+      await savesSettled();
+    });
+    expect(stored()).toEqual(SAVED);
+    expect(update).toHaveBeenCalledOnce();
+    expect(screen.getByRole('checkbox', { name: /^Beta/ })).not.toBeChecked();
+    await user.click(button);
+    expect(await localStorageDAL.scenarios.get(SAVED.id)).toMatchObject({ name: 'Saved alternative', includedProjectIds: ['a'] });
+  });
+
+  it('never retries over another tab’s version after a conflict', async () => {
+    const { user, update, button } = await editStoredScenario();
+    const theirs = { ...SAVED, name: 'Theirs', updatedAt: '2026-12-02T00:00:00.000Z' };
+    window.localStorage.setItem(STORAGE_KEYS.scenarios, JSON.stringify([theirs]));
+    await user.click(button);
+    await user.click(button);
+    expect(update).toHaveBeenCalledOnce();
+    expect(await localStorageDAL.scenarios.get(SAVED.id)).toEqual(theirs);
+    expect(screen.getByLabelText('Scenario name')).toHaveValue('Theirs');
+    expect(screen.getByRole('checkbox', { name: /^Beta/ })).toBeChecked();
   });
 
   // The database refuses a link to a project that is gone, and nobody could untick one no longer listed.
@@ -200,6 +377,9 @@ describe('ScenarioPageContent', () => {
     onTestFinished(() => useStore.setState({ viewerRole: null }));
     render(<ScenarioPageContent />);
     await loadSaved(user);
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    expect(screen.getByRole('combobox', { name: 'Compare with' })).toHaveTextContent('Saved');
+    expect(screen.queryByRole('button', { name: 'Save a copy' })).toBeNull();
 
     await user.click(screen.getByRole('checkbox', { name: /^Beta/ }));
     expect(screen.getByRole('checkbox', { name: /^Beta/ })).not.toBeChecked();

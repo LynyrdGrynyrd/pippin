@@ -53,6 +53,16 @@ describe('BudgetOptimizerCard', () => {
     Element.prototype.scrollIntoView = () => undefined;
   });
 
+  it('withholds a dollar balance when a saved selection now costs only person-days', () => {
+    const work = project('Lab', { resourcesRemaining: 16, resourcesRemainingUnit: 'person-days' });
+    render(<BudgetOptimizerCard projects={[work]} includedIds={[work.id]} budget="100"
+      optimizer={{ method: 'pi', budget: 100 }} onBudgetChange={vi.fn()} onSelect={vi.fn()} />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('$100 budget');
+    expect(status).toHaveTextContent('Current cost is in person-days');
+    expect(status).not.toHaveTextContent('$100 left');
+  });
+
   it('drops its answer once a project it was worked out from changes', async () => {
     const projects = [project('Rich', { ecv: 9, resourcesRemaining: 7 }), project('Small', { ecv: 6, resourcesRemaining: 5 })];
     const { user, rerender } = setup(projects);
