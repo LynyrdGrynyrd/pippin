@@ -90,7 +90,7 @@ export function ProjectCharterCard({ projectId, defaultOpen }: Props) {
             <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <SectionHeader title="Project Charter (PDMA Investment Case)" className="mb-0 flex-1" />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <Button
               variant="outline"
               size="sm"

@@ -170,13 +170,17 @@ export function GateSheet({ project }: { project: PrismProject }) {
 
       {qualifications.length > 0 && (
         <SheetSection id="one-pager-qualification" title="Customer Qualification">
-          <QualificationTable qualifications={qualifications} />
+          <div role="region" aria-label="Customer qualification table" tabIndex={0} className="overflow-x-auto rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:overflow-visible">
+            <QualificationTable qualifications={qualifications} />
+          </div>
         </SheetSection>
       )}
 
       {topRisks.length > 0 && (
         <SheetSection id="one-pager-risks" title="Top Risks">
-          <RiskTable risks={topRisks} />
+          <div role="region" aria-label="Risk table" tabIndex={0} className="overflow-x-auto rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:overflow-visible">
+            <RiskTable risks={topRisks} />
+          </div>
         </SheetSection>
       )}
 

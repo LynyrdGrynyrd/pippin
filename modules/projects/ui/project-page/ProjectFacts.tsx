@@ -66,9 +66,9 @@ export function ProjectFacts({ project }: { project: PrismProject }) {
 
   return (
     <Card>
-      <CardContent className="p-4">
+      <CardContent className="p-4 @container">
         <SectionHeader title="Details" />
-        <dl className="grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
+        <dl className="grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-1.5 text-sm not-print:@max-[16rem]:grid-cols-1">
           {facts.map(([term, value]) => (
             <div key={term} className="contents">
               <dt className="text-muted-foreground">{term}</dt>

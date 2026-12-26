@@ -1,9 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import 'vitest-axe/extend-expect';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MATERIALS_GATE_REVIEWS, MATERIALS_PROJECTS } from '@/composition/demo/demo-materials';
+import { useStore } from '@/composition/store';
 import { calculateAllFinancials } from '@/modules/financials/model';
 import { calculateAllPrism, DEFAULT_PS_MODEL, PS_DISCLAIMER, rankCriteriaByImpact } from '@/modules/prism/model';
 import { formatCurrency, formatCurrencyShort } from '@/shared/lib/format-utils';
@@ -17,6 +18,10 @@ function value(term: string) {
 }
 
 describe('CaseStudy', () => {
+  beforeEach(() => {
+    useStore.setState({ isHydrated: true, prismProjects: [flagship], loadFailures: [], viewerRole: null });
+  });
+
   it('works the flagship at Gate 4, the gate its formula and labels are written for', () => {
     expect(flagship.gateNumber).toBe(4);
   });
@@ -65,6 +70,27 @@ describe('CaseStudy', () => {
     ]);
     expect(screen.getByRole('link', { name: 'Open the project' })).toHaveAttribute('href', '/pipeline/proj-hffr-pa6');
     expect(screen.getByRole('link', { name: 'Open the dashboard' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('keeps the example and dashboard available when the team has no copy of the sample project', () => {
+    useStore.setState({ prismProjects: [], viewerRole: 'viewer' });
+    render(<CaseStudy project={flagship} reviews={reviews} />);
+    expect(screen.queryByRole('link', { name: 'Open the project' })).toBeNull();
+    expect(value('ECV (Gate 4)')).toBe(formatCurrencyShort(calculateAllFinancials(flagship.financials, 4).ecv!));
+    expect(screen.getByRole('link', { name: 'Open the dashboard' })).toHaveAttribute('href', '/dashboard');
+    act(() => useStore.setState({ prismProjects: [flagship] }));
+    expect(screen.getByRole('link', { name: 'Open the project' })).toBeVisible();
+  });
+
+  it('does not offer a project that is still loading or whose refresh failed', () => {
+    useStore.setState({ isHydrated: false });
+    render(<CaseStudy project={flagship} reviews={reviews} />);
+    const link = () => screen.queryByRole('link', { name: 'Open the project' });
+    expect(link()).toBeNull();
+    act(() => useStore.setState({ isHydrated: true }));
+    expect(link()).toBeVisible();
+    act(() => useStore.setState({ loadFailures: ['projects'] }));
+    expect(link()).toBeNull();
   });
 
   it('has no axe violations', async () => {

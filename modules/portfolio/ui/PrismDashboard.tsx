@@ -35,7 +35,7 @@ export function PrismDashboard({ banner, agendaIncomplete = false }: { banner?: 
       <SectionErrorBoundary fallbackLabel="First-Visit Strip">{banner}</SectionErrorBoundary>
 
       <SectionErrorBoundary fallbackLabel="KPI Cards">
-        <div id="tour-kpi-cards" className="scroll-mt-16">
+        <div id="tour-kpi-cards" className="@container scroll-mt-16">
           <AttentionKpiCards kpis={kpis} gridlock={gridlock} />
         </div>
       </SectionErrorBoundary>

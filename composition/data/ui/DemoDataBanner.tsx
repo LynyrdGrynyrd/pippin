@@ -2,7 +2,7 @@
 
 import { Fragment, lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Compass, Download, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowRight, Compass, Download, Plus, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
@@ -10,7 +10,7 @@ import { getStorageFailures, subscribeStorageFailures } from '@/composition/data
 import { ReplaceAllDialog } from '@/composition/data/ui/ReplaceAllDialog';
 import { importRequest, startFreshRequest, type ImportProblems, type ReplaceAllRequest } from '@/composition/data/ui/replace-all-requests';
 import { ExploreDemoData } from '@/composition/data/ui/ExploreDemoData';
-import { startTour } from '@/modules/onboarding/ui/GuidedTour';
+import { startTour, tourProjectId } from '@/modules/onboarding/ui/GuidedTour';
 import { focusPageHeading } from '@/shared/lib/focus';
 import { shownDemoSet } from '@/composition/demo/demo-set-index';
 import { Button } from '@/shared/ui/button';
@@ -22,11 +22,11 @@ const AddPrismProjectModal = lazy(() =>
 );
 
 /** The strip's actions: one row of small buttons. */
-const ACTION = 'h-7 gap-1 px-2 text-xs [&_svg]:size-3';
+const ACTION = 'h-auto min-h-9 max-w-full gap-1 px-2 py-1 text-xs whitespace-normal md:min-h-7 [&_svg]:size-3';
 
 /**
  * The dashboard's first-visit strip. Over sample data it names the set and offers the
- * tour, the case study and the data actions; over an empty portfolio, sample data, an import or a
+ * portfolio review, tour, case study and data actions; over an empty portfolio, sample data, an import or a
  * first project, even once dismissed. Over the visitor's own data, or sample data once dismissed, it shows nothing.
  */
 export function DemoDataBanner() {
@@ -78,7 +78,7 @@ export function DemoDataBanner() {
       <a
         href="/pippin-import-template.csv"
         download="pippin-import-template.csv"
-        className="inline-flex h-7 items-center gap-1 px-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex h-9 items-center gap-1 px-2 text-xs text-muted-foreground transition-colors hover:text-foreground md:h-7"
       >
         <Download className="size-3" aria-hidden="true" />
         Template <span className="sr-only">for CSV import</span>
@@ -109,49 +109,55 @@ export function DemoDataBanner() {
   } else if (mixed && canReplace) {
     notice = 'Start Fresh removes all projects and edits from this browser.';
   } else if (demo && !mixed) {
-    notice = 'A made-up company. Your changes stay in this browser.';
+    notice = 'Changes stay in this browser.';
   }
 
   const addProject = (
-    <Button variant="outline" size="sm" className={ACTION} onClick={() => setAddOpen(true)}>
+    <Button size="sm" className={ACTION} onClick={() => setAddOpen(true)}>
       <Plus aria-hidden="true" />
       Add Project
     </Button>
   );
+  const caseStudy = (
+    <Button variant="outline" size="sm" className={ACTION} asChild>
+      <Link href="/case-study">Case Study</Link>
+    </Button>
+  );
 
   return (
-    <div role="status" className="flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm print:hidden">
+    <div role="status" className="relative flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm print:hidden">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-        <p>
+        <p className={demo ? 'pr-9 md:pr-0' : undefined}>
           <span className="font-medium">{label}</span>{' '}
           <span className="text-xs text-muted-foreground">
             {notice}
           </span>
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" className={ACTION} onClick={startTour}>
-            <Compass className="text-warning" aria-hidden="true" />
-            Take a Tour
-          </Button>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {demo ? (
             <>
-              <Button variant="outline" size="sm" className={ACTION} asChild>
-                <Link href="/case-study">Case Study</Link>
+              <Button size="sm" className={ACTION} asChild>
+                <Link href="/portfolio/review" prefetch={false}>Review portfolio <ArrowRight aria-hidden="true" /></Link>
               </Button>
+              {tourProjectId(projects) && (
+                <Button variant="outline" size="sm" className={ACTION} onClick={startTour}>
+                  <Compass className="text-warning" aria-hidden="true" />
+                  Take a Tour
+                </Button>
+              )}
+              {caseStudy}
               {canReplace && (
                 <>
+                  {importActions}
                   <Button variant="outline" size="sm" className={ACTION} onClick={() => setRequest(startFreshRequest())}>
                     <Trash2 aria-hidden="true" />
                     Start Fresh
                   </Button>
-                  {importActions}
                 </>
               )}
             </>
           ) : (
             <>
-              {canReplace && <ExploreDemoData />}
-              {canReplace && importActions}
               {canAdd &&
                 (addOpen === undefined ? (
                   addProject
@@ -160,16 +166,19 @@ export function DemoDataBanner() {
                     <AddPrismProjectModal open={addOpen} onOpenChange={setAddOpen} trigger={addProject} />
                   </Suspense>
                 ))}
+              {canReplace && importActions}
+              {canReplace && <ExploreDemoData />}
+              {caseStudy}
             </>
           )}
         </div>
       </div>
-      {!welcomeDismissed && (
+      {demo && !welcomeDismissed && (
         <Button
           variant="ghost"
           size="icon"
           // The 44px hit area the dialog Close button has.
-          className="relative h-7 w-7 shrink-0 after:absolute after:-inset-2 after:content-['']"
+          className="absolute top-2 right-3 h-7 w-7 shrink-0 after:absolute after:-inset-2 after:content-[''] md:relative md:top-auto md:right-auto"
           aria-label="Dismiss"
           onClick={handleDismiss}
         >

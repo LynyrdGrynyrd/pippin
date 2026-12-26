@@ -25,11 +25,12 @@ describe('LandingPage', () => {
     expect(within(hero()).getByText('Free. No account. Your data stays in this browser.')).toBeInTheDocument();
   });
 
-  it('has one button, and it opens the sample portfolio', () => {
+  it('has one dashboard link for both new and returning visitors, with samples only promised on first visit', () => {
     const { container } = render(<LandingPage />);
-    // Links dressed as buttons carry the button's fixed height; nothing else on the page may.
+    // The one button can grow when its label wraps at larger text sizes.
     const buttons = [...container.querySelectorAll('a, button')].filter((el) => /\bh-(9|10|11)\b/.test(el.className));
-    expect(buttons.map((el) => [el.textContent, el.getAttribute('href')])).toEqual([['Open the sample portfolio', '/dashboard']]);
+    expect(buttons.map((el) => [el.textContent, el.getAttribute('href')])).toEqual([['Open the dashboard', '/dashboard']]);
+    expect(hero()).toHaveTextContent('Your first visit opens a sample portfolio.');
   });
 
   it('shows one real picture of the product, with its size so nothing moves as it loads', () => {

@@ -58,6 +58,9 @@ import { RequiredMark } from '@/shared/components/FieldError';
 /** Select items need a non-empty value; this one stands for a field nobody has filled in. */
 const NOT_SET = 'not-set';
 
+/** Keep long choices readable after the picker closes, even in a narrow column. */
+const CHOICE_TRIGGER = 'h-auto min-h-10 [&>span]:line-clamp-none [&>span]:wrap-anywhere [&>svg]:shrink-0';
+
 const AddPrismProjectSchema = z
   .object({
     name: z.string().trim().min(1, 'Name is required'),
@@ -136,7 +139,7 @@ export function AddPrismProjectModal({
           {/* noValidate: the schema reports every missing field at once; the browser showed one at a time. */}
           <form
             noValidate
-            className="space-y-4"
+            className="@container flex flex-col gap-3 md:gap-4"
             onSubmit={form.handleSubmit(async (values) => {
               // Chosen before the track became AI adoption, a rating is hidden: it is not the tool's.
               const product = isProductProject(values);
@@ -167,12 +170,12 @@ export function AddPrismProjectModal({
               router.push(`/pipeline/${project.id}`);
             })}
           >
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 @min-[18rem]:grid-cols-2 @min-[36rem]:grid-cols-4 md:gap-4">
               <FormField
                 control={form.control}
                 name="name"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="@min-[18rem]:col-span-2">
                     <FormLabel>
                       Project Name <RequiredMark />
                     </FormLabel>
@@ -198,6 +201,21 @@ export function AddPrismProjectModal({
                   </FormItem>
                 )}
               />
+              <FormField
+                control={form.control}
+                name="sponsor"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      Sponsor <RequiredMark />
+                    </FormLabel>
+                    <FormControl>
+                      <Input placeholder="Sponsor name" required {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             </div>
 
             <FormField
@@ -210,7 +228,7 @@ export function AddPrismProjectModal({
                   </FormLabel>
                   <FormControl>
                     <Textarea
-                      className="min-h-[96px]"
+                      className="md:min-h-[96px]"
                       placeholder="Project summary and objectives"
                       required
                       {...field}
@@ -221,7 +239,7 @@ export function AddPrismProjectModal({
               )}
             />
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 items-start gap-3 @min-[18rem]:grid-cols-2 @min-[36rem]:grid-cols-4 md:gap-4">
               <FormField
                 control={form.control}
                 name="trackType"
@@ -238,7 +256,7 @@ export function AddPrismProjectModal({
                       }}
                     >
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className={CHOICE_TRIGGER}>
                           <SelectValue placeholder="Select track" />
                         </SelectTrigger>
                       </FormControl>
@@ -262,7 +280,7 @@ export function AddPrismProjectModal({
                     <FormLabel>Process Variant</FormLabel>
                     <Select value={field.value} onValueChange={setVariant} disabled={aiAdoption}>
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className={CHOICE_TRIGGER}>
                           <SelectValue placeholder="Select variant" />
                         </SelectTrigger>
                       </FormControl>
@@ -286,7 +304,7 @@ export function AddPrismProjectModal({
                     <FormLabel>Stage</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className={CHOICE_TRIGGER}>
                           <SelectValue placeholder="Select stage" />
                         </SelectTrigger>
                       </FormControl>
@@ -302,9 +320,6 @@ export function AddPrismProjectModal({
                   </FormItem>
                 )}
               />
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
               {/* An AI tool has no innovation type, newness or TRL. */}
               {!aiAdoption && (
                 <>
@@ -316,7 +331,7 @@ export function AddPrismProjectModal({
                         <FormLabel>Innovation Type</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange}>
                           <FormControl>
-                            <SelectTrigger>
+                            <SelectTrigger className={CHOICE_TRIGGER}>
                               <SelectValue placeholder="Select type" />
                             </SelectTrigger>
                           </FormControl>
@@ -336,14 +351,14 @@ export function AddPrismProjectModal({
                     control={form.control}
                     name="technologyNewness"
                     render={({ field }) => (
-                      <FormItem>
+                      <FormItem className="@min-[36rem]:col-span-2">
                         <FormLabel>Technology Newness</FormLabel>
                         <Select
                           value={field.value === undefined ? NOT_SET : String(field.value)}
                           onValueChange={(value) => field.onChange(value === NOT_SET ? undefined : value)}
                         >
                           <FormControl>
-                            <SelectTrigger>
+                            <SelectTrigger className={CHOICE_TRIGGER}>
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>
@@ -364,14 +379,14 @@ export function AddPrismProjectModal({
                     control={form.control}
                     name="marketNewness"
                     render={({ field }) => (
-                      <FormItem>
+                      <FormItem className="@min-[36rem]:col-span-2">
                         <FormLabel>Market Newness</FormLabel>
                         <Select
                           value={field.value === undefined ? NOT_SET : String(field.value)}
                           onValueChange={(value) => field.onChange(value === NOT_SET ? undefined : value)}
                         >
                           <FormControl>
-                            <SelectTrigger>
+                            <SelectTrigger className={CHOICE_TRIGGER}>
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>
@@ -392,14 +407,14 @@ export function AddPrismProjectModal({
                     control={form.control}
                     name="trl"
                     render={({ field }) => (
-                      <FormItem>
+                      <FormItem className="col-span-full">
                         <FormLabel>TRL (Technology Readiness Level, 1-9)</FormLabel>
                         <Select
                           value={field.value === undefined ? NOT_SET : String(field.value)}
                           onValueChange={(value) => field.onChange(value === NOT_SET ? undefined : Number(value))}
                         >
                           <FormControl>
-                            <SelectTrigger>
+                            <SelectTrigger className={CHOICE_TRIGGER}>
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>
@@ -418,24 +433,9 @@ export function AddPrismProjectModal({
                   />
                 </>
               )}
-              <FormField
-                control={form.control}
-                name="sponsor"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      Sponsor <RequiredMark />
-                    </FormLabel>
-                    <FormControl>
-                      <Input placeholder="Sponsor name" required {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="flex-row justify-end">
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>

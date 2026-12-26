@@ -43,7 +43,7 @@ export function AttentionKpiCards({ kpis, gridlock }: { kpis: Kpis; gridlock: Gr
     { title: 'Pending Ideas', value: kpis.pendingIdeas, href: '/ideas' },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 print:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 @min-[17rem]:grid-cols-2 sm:gap-4 @min-[44rem]:grid-cols-4 print:grid-cols-4">
       {tiles.map(({ href, tone = 'neutral', ...tile }, index) => (
         <Link key={tile.title} href={href} prefetch={false} className="block h-full rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
           <KpiCard {...tile} tone={tone} index={index} />

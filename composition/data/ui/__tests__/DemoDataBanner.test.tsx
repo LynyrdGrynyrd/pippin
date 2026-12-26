@@ -6,7 +6,7 @@ import 'vitest-axe/extend-expect';
 
 const state = vi.hoisted(() => ({
   prismPortfolio: { id: 'demo-portfolio-materials' } as { id: string } | null,
-  prismProjects: [{ id: 'proj-hffr-pa6' }] as { id: string }[],
+  prismProjects: [{ id: 'proj-hffr-pa6' }] as { id: string; status?: string }[],
   portfolioSettings: {},
   welcomeDismissed: false,
   dismissWelcome: vi.fn(),
@@ -47,7 +47,10 @@ describe('DemoDataBanner, the first-visit strip', () => {
     const strip = screen.getByRole('status');
     expect(screen.getAllByRole('status')).toHaveLength(1);
     // Numbers from a company the visitor has never heard of: the strip says whose they are.
-    expect(within(strip).getByText('A made-up company. Your changes stay in this browser.')).toBeInTheDocument();
+    expect(within(strip).getByText('Changes stay in this browser.')).toBeInTheDocument();
+    const review = within(strip).getByRole('link', { name: 'Review portfolio' });
+    expect(review).toHaveAttribute('href', '/portfolio/review');
+    expect(strip.querySelector('a,button')).toBe(review);
     for (const name of ['Take a Tour', 'Start Fresh', 'Import', 'Dismiss']) {
       expect(within(strip).getByRole('button', { name })).toBeInTheDocument();
     }
@@ -97,11 +100,34 @@ describe('DemoDataBanner, the first-visit strip', () => {
     const strip = screen.getByRole('status');
     expect(within(strip).getByText('No projects yet.')).toBeInTheDocument();
     expect(within(strip).getByText(NOTICE)).toBeInTheDocument();
-    for (const name of ['Load Sample Data', 'Import', 'Add Project', 'Take a Tour', 'Dismiss']) {
+    for (const name of ['Load Sample Data', 'Import', 'Add Project']) {
       expect(within(strip).getByRole('button', { name })).toBeInTheDocument();
     }
     expect(within(strip).getByRole('link', { name: 'Template for CSV import' })).toBeInTheDocument();
     expect(within(strip).queryByRole('button', { name: 'Start Fresh' })).not.toBeInTheDocument();
+    expect(strip.querySelector('a,button')).toBe(within(strip).getByRole('button', { name: 'Add Project' }));
+    expect(within(strip).queryByRole('button', { name: 'Take a Tour' })).toBeNull();
+    expect(within(strip).queryByRole('button', { name: 'Dismiss' })).toBeNull();
+    expect(within(strip).getByRole('link', { name: 'Case Study' })).toHaveAttribute('href', '/case-study');
+  });
+
+  it.each(['viewer', 'evaluator'] as const)('offers an empty team %s the case study without unavailable actions', (role) => {
+    vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
+    state.viewerRole = role;
+    state.prismProjects = [];
+    render(<DemoDataBanner />);
+    const strip = within(screen.getByRole('status'));
+    expect(strip.getByText(/Your team shares this data on the server/)).toBeVisible();
+    expect(strip.queryByText(/this browser/)).toBeNull();
+    expect(strip.getByRole('link', { name: 'Case Study' })).toBeInTheDocument();
+    expect(strip.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('omits the tour when the remaining sample projects are all closed', () => {
+    state.prismProjects = [{ id: 'proj-hffr-pa6', status: 'completed' }];
+    render(<DemoDataBanner />);
+    expect(screen.queryByRole('button', { name: 'Take a Tour' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Review portfolio' })).toBeVisible();
   });
 
   it('over sample data, a viewer gets the tour and the case study but none of the data actions', () => {
@@ -114,18 +140,6 @@ describe('DemoDataBanner, the first-visit strip', () => {
       expect(within(strip).queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(within(strip).queryByRole('link', { name: 'Template for CSV import' })).not.toBeInTheDocument();
-  });
-
-  it('over an empty portfolio, an evaluator gets neither sample data nor Add Project', () => {
-    state.viewerRole = 'evaluator';
-    state.prismPortfolio = { id: 'my-portfolio' };
-    state.prismProjects = [];
-    render(<DemoDataBanner />);
-    const strip = screen.getByRole('status');
-    expect(within(strip).getByRole('button', { name: 'Take a Tour' })).toBeInTheDocument();
-    for (const name of ['Load Sample Data', 'Import', 'Add Project']) {
-      expect(within(strip).queryByRole('button', { name })).not.toBeInTheDocument();
-    }
   });
 
   it('shows nothing over the visitor’s own data', () => {

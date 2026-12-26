@@ -15,6 +15,7 @@ import { currentEvaluation, isPrismComplete, type PrismProject } from '@/modules
 import { formatCurrency, formatCurrencyShort, formatDate, formatResources, formatSigned, labelize, NO_VALUE } from '@/shared/lib/format-utils';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { PageHeader } from '@/shared/components/PageHeader';
+import { CaseStudyProjectLink } from './CaseStudyProjectLink';
 
 /** The worked example is the flagship at Gate 4, so its ECV is Gate 4's formula. */
 const GATE = 4;
@@ -201,9 +202,7 @@ export function CaseStudy({ project, reviews }: { project: PrismProject; reviews
       </section>
 
       <nav aria-label="Case study" className="flex flex-wrap gap-4 print:hidden">
-        <Link href={`/pipeline/${project.id}`} className="font-medium underline underline-offset-4">
-          Open the project
-        </Link>
+        <CaseStudyProjectLink projectId={project.id} />
         <Link href="/dashboard" className="font-medium underline underline-offset-4">
           Open the dashboard
         </Link>

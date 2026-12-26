@@ -41,7 +41,7 @@ export function ExploreDemoData() {
 
   return (
     <>
-      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs [&_svg]:size-3" onClick={() => void handleClick()}>
+      <Button variant="outline" size="sm" className="h-auto min-h-9 max-w-full gap-1 px-2 py-1 text-xs whitespace-normal md:min-h-7 [&_svg]:size-3" onClick={() => void handleClick()}>
         <Database aria-hidden="true" />
         Load Sample Data
       </Button>

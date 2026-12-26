@@ -70,7 +70,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
 
   return (
     <article data-wide className="mx-auto flex w-full max-w-[110rem] flex-col gap-6 text-sm xl:text-base 2xl:gap-8 2xl:text-lg print:gap-3">
-      <div className="flex items-center justify-between gap-2 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link href="/portfolio">
             <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />

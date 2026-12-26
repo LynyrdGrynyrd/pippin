@@ -175,10 +175,73 @@ for (const width of [320, 768, 1280]) {
   });
 }
 
+for (const route of ['/', '/dashboard', '/portfolio/review']) {
+  test(`${route} keeps the first visit on screen at twice the default text size`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto(route);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await page.evaluate(() => document.fonts.ready);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    if (route === '/') {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const dashboard = page.getByRole('link', { name: 'Open the dashboard' });
+      await dashboard.scrollIntoViewIfNeeded();
+      await expect(dashboard).toBeInViewport({ ratio: 1 });
+      expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+test('the project figures fit their columns at twice the default text size on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(FLAGSHIP);
+  const figures = page.locator('dl:has([data-tour="ecv"]) dd.tabular-nums');
+  await expect(figures).toHaveCount(6);
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  const clipped = await figures.evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent));
+  expect(clipped).toEqual([]);
+});
+
+test('the New Project names fit on a narrow phone and the form scrolls to Add Project', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/pipeline');
+  await page.getByRole('button', { name: 'Add Project' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New Project' });
+  const sponsor = dialog.getByRole('textbox', { name: 'Sponsor' });
+  await expect(sponsor).toBeVisible();
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  await page.evaluate(() => document.fonts.ready);
+  await sponsor.fill('Sponsor name');
+  expect(await sponsor.evaluate((field) => field.scrollWidth - field.clientWidth)).toBeLessThanOrEqual(0);
+  const submit = dialog.getByRole('button', { name: 'Add Project' });
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport({ ratio: 1 });
+});
+
+test('the New Project form shows long choices in full after selection', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/pipeline');
+  await page.getByRole('button', { name: 'Add Project' }).first().click();
+  const form = page.getByRole('dialog', { name: 'New Project' });
+  for (const [name, choice] of [
+    ['Track Type', 'Technology Development'],
+    ['Technology Newness', 'Familiar: known, not in our products'],
+  ] as const) {
+    const trigger = form.getByRole('combobox', { name });
+    await trigger.click();
+    await page.getByRole('option', { name: choice }).click();
+    await expect(trigger).toHaveText(choice);
+    const label = trigger.locator('span').first();
+    await expect.poll(() => label.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
+});
+
 test('the landing page shows its one button without scrolling at 375px', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Open the sample portfolio' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('link', { name: 'Open the dashboard' })).toBeInViewport({ ratio: 1 });
 });
 
 test('the PRISM formula scrolls in its own named region at 390px', async ({ page }) => {

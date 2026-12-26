@@ -66,7 +66,7 @@ export function ProjectHeader({
       {/* min-h is a small button (36px), its pb-1.5 and the 1px border: the tabs sit at one height with or without actions */}
       <div className="flex min-h-[43px] flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b print:hidden">
         <nav aria-label="Project">
-          <ul className="flex gap-5">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {PAGES.map((page) => (
               <li key={page.key}>
                 <Link

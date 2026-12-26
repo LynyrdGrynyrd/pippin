@@ -22,6 +22,8 @@ import {
 } from '@/shared/ui/sidebar';
 import { BrandMark } from '@/shared/components/BrandMark';
 import { APP_VERSION } from '@/shared/lib/app-version';
+import { useStore } from '@/composition/store';
+import { tourProjectId } from '@/modules/onboarding/ui/GuidedTour';
 import { activeHref, NAV_GROUPS } from './nav';
 
 // Its auth client sets up plugins when imported, so it loads only when auth is on and it renders.
@@ -32,6 +34,7 @@ export function AppSidebar() {
   const current = activeHref(pathname);
   const groupId = useId();
   const { isMobile, setOpenMobile } = useSidebar();
+  const canTour = useStore((s) => s.isHydrated && !s.loadFailures.includes('projects') && tourProjectId(s.prismProjects) !== undefined);
   // On a phone the sidebar is a sheet over the page: choosing a page closes it.
   const closeSheet = () => setOpenMobile(false);
 
@@ -82,17 +85,18 @@ export function AppSidebar() {
         </nav>
       </SidebarContent>
       <SidebarFooter>
-        {/* The tour, from every page: it starts on the dashboard. */}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild {...(isMobile ? {} : { tooltip: 'Take a Tour' })} aria-label="Take a Tour">
-              <Link href="/dashboard?tour" onClick={closeSheet}>
-                <Compass />
-                <span>Take a Tour</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        {canTour && (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild {...(isMobile ? {} : { tooltip: 'Take a Tour' })} aria-label="Take a Tour">
+                <Link href="/dashboard?tour" onClick={closeSheet}>
+                  <Compass />
+                  <span>Take a Tour</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        )}
         {isAuthEnabled() && (
           <div className="px-2 pb-1">
             <UserMenu />
