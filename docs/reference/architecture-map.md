@@ -119,6 +119,8 @@ The root store adds what crosses slices: `deleteProject`, `loadFailures`, `isHyd
 
 **Recognize sample projects.** `DemoDataBanner` counts the current sample's project ids, even after edits. When other projects are present too, the banner reports the count and warns anyone who can Start Fresh that the action removes every project. The confirmation also covers edits.
 
+**Sort the Pipeline.** `ProjectGridView` reuses rows across search and sort changes. Each row receives the project and local date, so a project edit or a new day can change its badges.
+
 ## Adding stored data
 
 **A field** on a stored record ships in one change with its column: the schema key, a nullable column in `db/schema.ts`, its own migration (`npx drizzle-kit generate --name add_<table>_<field>`) and a codec entry in `composition/data/db-codec/`. `composition/data/db-codec/__tests__/codec-parity.test.ts` fails until the codec has it: every key has a column unless it is stored outside the row (child rows, listed in the test). `composition/data/__tests__/data-format.test.ts` fails until `DATA_FORMAT` is raised, so an older build never drops the field.

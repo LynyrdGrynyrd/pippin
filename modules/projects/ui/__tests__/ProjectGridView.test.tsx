@@ -8,6 +8,7 @@ import 'vitest-axe/extend-expect';
 import type { KillReason, PrismProject } from '@/modules/projects/model/prism-project';
 import type { GateReviewRecord } from '@/modules/gates/model';
 import { calculateAllFinancials } from '@/modules/financials/model';
+import * as format from '@/shared/lib/format-utils';
 import { TERMS } from '@/shared/lib/terms';
 
 // Mock next/navigation
@@ -317,6 +318,26 @@ describe('ProjectGridView', () => {
     expect(within(rowsAfter[2]!).getByText('Alpha Project')).toBeInTheDocument();
   });
 
+  it('reorders numbered names without reformatting unchanged rows, then shows an edited value', async () => {
+    const user = userEvent.setup();
+    const currency = vi.spyOn(format, 'formatCurrencyShort');
+    onTestFinished(() => currency.mockRestore());
+    const ten = { ...mockProjects[0]!, name: 'Compound 10' };
+    const two = { ...mockProjects[1]!, name: 'compound 2' };
+    const { rerender } = render(<Grid projects={[ten, two]} />);
+    expect(names()).toEqual(['compound 2', 'Compound 10']);
+    currency.mockClear();
+
+    await user.click(screen.getByText('Name'));
+    expect(names()).toEqual(['Compound 10', 'compound 2']);
+    expect(currency).not.toHaveBeenCalled();
+
+    const edited = { ...two, financials: { ...two.financials, ecv: 2_500_000 } };
+    rerender(<Grid projects={[ten, edited]} />);
+    expect(within(rowOf('compound 2')).getByText('$2.5M')).toBeInTheDocument();
+    expect(currency).toHaveBeenCalledExactlyOnceWith(2_500_000);
+  });
+
   it('shows the scored count for a partly scored project and sorts it last both ways', async () => {
     const user = userEvent.setup();
     const alpha = mockProjects[0]!;
@@ -410,8 +431,16 @@ describe('ProjectGridView', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("flags a row with an overdue gate condition, with an icon", () => {
-    render(<Grid projects={[...mockProjects, { ...mockProjects[0]!, id: 'conditional', name: 'Conditional Project' }]} />);
+  it('flags an overdue gate condition when the grid next renders after midnight', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.setSystemTime(new Date('2020-06-30T23:59:00'));
+    const projects = [...mockProjects, { ...mockProjects[0]!, id: 'conditional', name: 'Conditional Project' }];
+    const { rerender } = render(<Grid projects={projects} />);
+    expect(within(rowOf('Conditional Project')).getByText('1 condition open')).toBeInTheDocument();
+
+    vi.setSystemTime(new Date('2020-07-01T00:01:00'));
+    rerender(<Grid projects={projects} />);
     const flag = within(rowOf('Conditional Project')).getByText('1 condition overdue');
     expect(flag.querySelector('svg')).not.toBeNull();
     expect(screen.getAllByText(/condition/)).toHaveLength(1);
