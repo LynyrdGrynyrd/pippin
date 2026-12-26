@@ -9,9 +9,12 @@ import { StrategicBucketsChart } from '@/modules/strategy/ui/StrategicBucketsCha
 import { EndMarketEcvChart } from './EndMarketEcvChart';
 import { OkrCoverage } from '@/modules/strategy/ui/OkrCoverage';
 import { krAmount, krProgressText, krRange } from '@/modules/strategy/ui/objective-text';
-import { rankByProductivityIndex } from '@/modules/portfolio/model/portfolio-analytics';
-import { isActiveProject, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
-import { formatCurrencyShort, formatDate, labelize, NO_VALUE } from '@/shared/lib/format-utils';
+import { generatePortfolioKpis, rankByProductivityIndex } from '@/modules/portfolio/model/portfolio-analytics';
+import { missingCosts, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
+import { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
+import { ReviewAgenda } from './ReviewAgenda';
+import { ecvCoverage } from './PortfolioKpiCards';
+import { formatCurrencyShort, formatDate, labelize, NO_VALUE, todayIso } from '@/shared/lib/format-utils';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { PageHeader } from '@/shared/components/PageHeader';
 
@@ -36,7 +39,7 @@ const minus = (text: string) => text.replace(/^-/, '\u2212');
  *
  * @see Cooper, R.G. (2023). "Maximizing Productivity in Product Innovation." PDMA.
  */
-export function PortfolioReview() {
+export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviewsUnreadable?: boolean }) {
   const { projects, portfolioName, objectives } = useStore(
     useShallow((s) => ({
       projects: s.prismProjects,
@@ -45,7 +48,8 @@ export function PortfolioReview() {
     })),
   );
 
-  const active = projects.filter(isActiveProject);
+  const { flagged, ready } = useGateAgenda(projects, gateReviewsUnreadable);
+  const kpis = generatePortfolioKpis(projects, []);
   // Each objective's key results, in the objectives' order, under the coverage card.
   const keyResults = objectives.flatMap((objective) => objective.keyResults.map((kr) => ({ objective, kr })));
   const byId = new Map(projects.map((p) => [p.id, p]));
@@ -53,16 +57,15 @@ export function PortfolioReview() {
     const project = byId.get(r.projectId);
     return project ? [{ ...r, project }] : [];
   });
-  const unrankedEcv = ranked.reduce((sum, { project, noRank }) => sum + (noRank === null ? 0 : (project.financials.ecv ?? 0)), 0);
+  const incomplete = ranked.filter(({ project }) => project.financials.ecv !== null && missingCosts(project) !== null).length;
   const numbers = [
-    { term: 'Open projects', value: String(active.length) },
+    { term: 'Open projects', value: String(kpis.activeProjects) },
     {
       term: 'Pipeline ECV',
-      value: minus(formatCurrencyShort(active.reduce((sum, p) => sum + (p.financials.ecv ?? 0), 0))),
+      value: kpis.valuedProjects ? minus(formatCurrencyShort(kpis.totalPipelineValue)) : NO_VALUE,
     },
-    ...(unrankedEcv !== 0 ? [{ term: 'Of it unranked', value: minus(formatCurrencyShort(unrankedEcv)) }] : []),
-    { term: 'Red flags', value: String(active.filter((p) => p.status === 'red-flag').length) },
-    { term: 'On hold', value: String(active.filter((p) => p.status === 'on-hold').length) },
+    { term: 'Red flags', value: String(kpis.redFlags) },
+    { term: 'On hold', value: String(kpis.onHold) },
   ];
 
   return (
@@ -74,7 +77,7 @@ export function PortfolioReview() {
             Portfolio
           </Link>
         </Button>
-        <Button size="sm" onClick={() => window.print()}>
+        <Button size="sm" disabled={!ready} onClick={() => window.print()}>
           <Printer className="mr-1 h-4 w-4" aria-hidden="true" />
           Print
         </Button>
@@ -82,7 +85,7 @@ export function PortfolioReview() {
 
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {[portfolioName, formatDate(new Date().toISOString())].filter(Boolean).join(' · ')}
+          {[portfolioName, formatDate(todayIso())].filter(Boolean).join(' · ')}
         </p>
         <PageHeader title="Portfolio Review" />
       </header>
@@ -96,8 +99,19 @@ export function PortfolioReview() {
         ))}
       </dl>
 
-      <section aria-labelledby="review-ranking" className="break-inside-avoid">
-        <SectionHeader id="review-ranking" title="Ranked by Productivity Index" />
+      {kpis.activeProjects > 0 && (
+        <p className="-mt-4 text-sm text-muted-foreground print:-mt-2 print:text-xs">
+          <span>{ecvCoverage(kpis)}</span>
+          {kpis.unranked.projects > 0 && <span> · {kpis.unranked.projects} unranked ({minus(formatCurrencyShort(kpis.unranked.value))})</span>}
+          {incomplete > 0 && <span className="font-medium text-foreground"> · {incomplete} valued {incomplete === 1 ? 'project has' : 'projects have'} incomplete costs</span>}
+        </p>
+      )}
+      {ready ? <ReviewAgenda entries={flagged} /> : (
+        <p role="status" className="text-sm text-muted-foreground">Gate agenda unavailable until gate reviews load.</p>
+      )}
+
+      <section aria-labelledby="review-ranking">
+        <SectionHeader id="review-ranking" title="Ranked by Productivity Index" className="break-after-avoid" />
         {ranked.length > 0 ? (
           <>
             {/* On a phone the table scrolls in its own region; focusable so the keyboard can scroll it. */}
@@ -107,7 +121,7 @@ export function PortfolioReview() {
                   <tr>
                     <th scope="col" className="py-1 pr-2 text-right font-medium">#</th>
                     <th scope="col" className="py-1 font-medium">Project</th>
-                    <th scope="col" className={`${COL} ${FROM_SM} font-medium`}>Gate</th>
+                    <th scope="col" className={`${COL} ${FROM_SM} font-medium`}>Last gate</th>
                     <th scope="col" className={`${COL} ${FROM_SM} font-medium`}>Status</th>
                     <th scope="col" className={`${COL} text-right font-medium`}>ECV</th>
                     <th scope="col" className={`${COL} text-right font-medium`}>Remaining</th>
@@ -116,19 +130,19 @@ export function PortfolioReview() {
                 </thead>
                 <tbody>
                   {ranked.map(({ rank, pi, paidFor, noRank, project }) => (
-                    <tr key={project.id} className="border-t">
+                    <tr key={project.id} className="break-inside-avoid border-t">
                       <td className="py-1.5 pr-2 text-right tabular-nums">{rank ?? NO_VALUE}</td>
                       <td className="py-1.5">
                         <Link
                           href={`/pipeline/${project.id}`}
                           prefetch={false}
-                          className="rounded-sm underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:no-underline"
+                          className="rounded-sm wrap-anywhere underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:no-underline"
                         >
                           {project.name}
                         </Link>
                         <p className="text-xs text-muted-foreground">
                           <span className="sm:hidden">
-                            Gate {project.gateNumber} · {labelize(project.status)}
+                            Last gate {project.gateNumber} · {labelize(project.status)}
                             {noRank && ' · '}
                           </span>
                           {noRank?.reason}
@@ -179,8 +193,8 @@ export function PortfolioReview() {
         </section>
 
         {keyResults.length > 0 && (
-          <section aria-labelledby="review-key-results" className={SECTION}>
-            <SectionHeader id="review-key-results" title="Key Results" />
+          <section aria-labelledby="review-key-results" className="min-w-0 max-w-[7.5in]">
+            <SectionHeader id="review-key-results" title="Key Results" className="break-after-avoid" />
             <div role="region" aria-label="Key results table" tabIndex={0} className="overflow-x-auto rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:overflow-visible">
               <table className="w-full text-left print:[&_td]:py-0.5 print:[&_th]:py-0.5">
                 <thead className="text-xs text-muted-foreground">
@@ -194,7 +208,7 @@ export function PortfolioReview() {
                 </thead>
                 <tbody>
                   {keyResults.map(({ objective, kr }) => (
-                    <tr key={`${objective.id}:${kr.id}`} className="border-t">
+                    <tr key={`${objective.id}:${kr.id}`} className="break-inside-avoid border-t wrap-anywhere">
                       <td className={`${FROM_SM} py-1 pr-2`}>{objective.title}</td>
                       <td className="py-1 pr-2">
                         {kr.title}

@@ -74,6 +74,11 @@ const PROJECTS = [
   project('t1', 'transformational', 1_000_000),
 ];
 
+function blankCosts(id: string): PrismProject {
+  const p = project(id, 'adjacent', 0);
+  return { ...p, financials: { ...p.financials, devCost: 0, validationCost: 0, commercializationCost: 0 } };
+}
+
 describe('StrategicBucketsChart', () => {
   it('points to the Strategy page when there are no buckets', () => {
     render(<StrategicBucketsChart projects={[]} buckets={[]} />);
@@ -162,6 +167,51 @@ describe('StrategicBucketsChart', () => {
 
     expect(screen.queryByText(/^Excludes/)).toBeNull();
     expect(screen.queryByText(/pipeline ECV/)).toBeNull();
+  });
+
+  it('distinguishes an unknown investment from an explicit zero in the chart and its table', async () => {
+    const user = userEvent.setup();
+    const blank = blankCosts('a');
+    const zero = blankCosts('z');
+    zero.financials.zeroCosts = ['devCost', 'validationCost', 'commercializationCost'];
+    const { container, rerender } = render(<StrategicBucketsChart projects={[blank]} buckets={BUCKETS} compact />);
+    expect(screen.getByRole('heading', { name: '1 Project Has Incomplete Cost Estimates' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'bars' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Table' }));
+    const remaining = () => screen.getByRole('row', { name: /Adjacent/ }).lastElementChild;
+    expect(remaining()).toHaveTextContent('—');
+    expect(await axe(container)).toHaveNoViolations();
+
+    rerender(<StrategicBucketsChart projects={[zero]} buckets={BUCKETS} compact />);
+    expect(screen.getByRole('heading', { name: 'No Active Project Has Resources Remaining' })).toBeInTheDocument();
+    expect(remaining()).toHaveTextContent('$0');
+  });
+
+  it('qualifies shares for incomplete dollar estimates and leaves excluded projects out of the warning', async () => {
+    const user = userEvent.setup();
+    const partial = project('p', 'incremental', 300, { status: 'red-flag' });
+    partial.financials.validationCost = 0;
+    const days = blankCosts('days');
+    days.financials.resourcesRemaining = 20;
+    days.financials.resourcesRemainingUnit = 'person-days';
+    const projects: PrismProject[] = [
+      partial, blankCosts('a'), days,
+      { ...blankCosts('hold'), status: 'on-hold' },
+      { ...blankCosts('killed'), status: 'killed' },
+      { ...blankCosts('done'), status: 'completed' },
+      { ...blankCosts('tool'), trackType: 'ai-adoption', processVariant: 'rapid' },
+      { ...blankCosts('other'), innovationType: 'radical' },
+    ];
+    const { rerender } = render(<StrategicBucketsChart projects={projects} buckets={BUCKETS} />);
+    expect(screen.getByRole('heading', { name: '2 Projects Have Incomplete Cost Estimates' })).toBeInTheDocument();
+    expect(screen.getByText('Share of entered costs remaining, dollars')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Table' }));
+    expect(screen.getByRole('row', { name: /Incremental/ }).lastElementChild).toHaveTextContent('$300');
+    expect(screen.getByRole('row', { name: /Adjacent/ }).lastElementChild).toHaveTextContent('—');
+
+    rerender(<StrategicBucketsChart projects={[days, blankCosts('a')]} buckets={BUCKETS} />);
+    expect(screen.getByText('Share of resources remaining, person-days')).toBeInTheDocument();
+    expect(screen.queryByText(/Incomplete Cost Estimates/)).toBeNull();
   });
 
   it('draws nothing when no open project has resources remaining', async () => {

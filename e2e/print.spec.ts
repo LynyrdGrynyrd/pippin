@@ -137,6 +137,7 @@ test.describe('Print views', () => {
 
     await page.emulateMedia({ media: 'print' });
     await expect(chips).toBeHidden();
+    await expect(page.getByText(/Specialty Materials Portfolio \(Demo\) ·/)).toBeVisible();
     // The legend swatches are backgrounds, which browsers drop in print unless asked.
     expect(await swatch.evaluate((el) => getComputedStyle(el).printColorAdjust)).toBe('exact');
     // A chart card never splits across pages.
@@ -148,6 +149,22 @@ test.describe('Print views', () => {
 
   const pages = async (page: Page, format: 'Letter' | 'A4' = 'Letter') =>
     ((await page.pdf({ format })).toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
+
+  test('a long project code cannot force the portfolio to shrink on paper', async ({ page }) => {
+    await page.goto('/portfolio');
+    await expect(page.getByRole('heading', { name: 'Track Record' })).toBeVisible();
+    await page.evaluate(() => {
+      const key = 'prismos-prism-projects';
+      const projects = JSON.parse(localStorage.getItem(key)!);
+      projects[0].name = 'W'.repeat(120);
+      localStorage.setItem(key, JSON.stringify(projects));
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.emulateMedia({ media: 'print' });
+    await page.setViewportSize({ width: 698, height: 960 });
+    await expect(page.getByRole('region', { name: 'Product roadmap' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(698);
+  });
 
   // Chrome counts the pages before a chart hears of its new width. A chart that grew on hearing it
   // pushed the last cards onto a page that never printed; laid out for print beforehand, it was counted.
@@ -195,6 +212,68 @@ test.describe('Print views', () => {
     });
   }
 
+  test('an unreadable gate review in another tab withholds the agenda until it is readable again', async ({ page, context }) => {
+    await page.goto('/portfolio/review');
+    const agenda = page.getByRole('region', { name: /Gate agenda/ });
+    const print = page.getByRole('button', { name: 'Print' });
+    await expect(agenda).toBeVisible();
+    const other = await context.newPage();
+    await other.goto('/dashboard');
+    const key = 'prismos-gate-reviews';
+    const saved = await other.evaluate((key) => localStorage.getItem(key), key);
+    expect(saved).toBeTruthy();
+    await other.evaluate((key) => localStorage.setItem(key, '['), key);
+    await expect(page.getByRole('alert').filter({ hasText: 'Saved gate reviews could not be read' })).toBeVisible();
+    await expect(print).toBeDisabled();
+    await page.emulateMedia({ media: 'print' });
+    await expect(agenda).toBeHidden();
+    await expect(page.getByText(/Gate agenda unavailable/)).toBeVisible();
+    await other.reload();
+    await expect(other.getByText(/Gate agenda unavailable/)).toBeVisible();
+    await expect(other.getByRole('list', { name: 'Projects to review' })).toBeHidden();
+    expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('[');
+    await page.emulateMedia({ media: 'screen' });
+    await other.evaluate(({ key, saved }) => localStorage.setItem(key, saved!), { key, saved });
+    await expect(agenda).toBeVisible();
+    await expect(print).toBeEnabled();
+    await other.close();
+  });
+
+  test('a partially readable project list is never presented as a complete portfolio review', async ({ page }) => {
+    await page.goto('/portfolio/review');
+    await expect(page.getByRole('button', { name: 'Print' })).toBeEnabled();
+    await page.evaluate(() => {
+      const key = 'prismos-prism-projects';
+      const projects = JSON.parse(localStorage.getItem(key)!);
+      localStorage.setItem(key, JSON.stringify([...projects, { id: 'unreadable' }]));
+    });
+    await page.reload();
+    await expect(page.getByText(/Portfolio review unavailable/)).toBeVisible();
+    await expect(page.getByText('Pipeline ECV')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
+  });
+
+  test('the meeting agenda matches the dashboard and opens the gate sheet', { tag: '@engines' }, async ({ page }) => {
+    await page.goto('/dashboard');
+    const queue = page.getByRole('list', { name: 'Projects to review' });
+    await expect(queue).toBeVisible();
+    const projects = await queue.getByRole('link').allTextContents();
+    await page.goto('/portfolio/review');
+    const agenda = page.getByRole('region', { name: `Gate agenda (${projects.length})` });
+    await expect(agenda).toBeVisible();
+    if (projects.length > 4) await agenda.getByRole('button', { name: /Show all/ }).click();
+    await expect(agenda.getByRole('link')).toHaveCount(projects.length);
+    for (const [index, name] of projects.entries()) {
+      await expect(agenda.getByRole('link').nth(index)).toContainText(name);
+    }
+    await expect(page.getByText('6 of 9 open projects have an ECV')).toBeVisible();
+    const film = agenda.getByRole('link', { name: /Chemically Recycled PE Film Grade/ });
+    await film.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/pipeline\/[^/]+\/one-pager$/);
+    await expect(page.getByRole('heading', { name: 'Decision', exact: true })).toBeVisible();
+  });
+
   test('the portfolio opens a review pack ranked by PI that prints its figures', async ({ page }) => {
     await page.goto('/portfolio');
     await page.getByRole('main').getByRole('link', { name: 'Portfolio Review' }).click();
@@ -208,6 +287,10 @@ test.describe('Print views', () => {
 
     await page.emulateMedia({ media: 'print' });
     await expect(tableToggle).toBeHidden();
+    const firstRow = page.getByRole('region', { name: 'Ranking table' }).locator('tbody tr').first();
+    expect(await firstRow.evaluate((el) => getComputedStyle(el).breakInside)).toBe('avoid');
+    const ranking = page.getByRole('region', { name: 'Ranked by Productivity Index' });
+    expect(await ranking.evaluate((el) => getComputedStyle(el).breakInside)).toBe('auto');
     await expectDarkInk(page);
     // The OKR bars are backgrounds, which browsers drop in print unless asked.
     const bar = page.getByRole('list', { name: /Project Behind/ }).locator('span[aria-hidden="true"]').first();

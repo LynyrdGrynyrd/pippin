@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import Link from 'next/link';
 import { useStore } from '@/composition/store';
-import { calculateBucketAllocation } from '@/modules/strategy/model/bucket-allocation';
+import { calculateBucketAllocation, type BucketShare } from '@/modules/strategy/model/bucket-allocation';
 import { ChartFrame } from '@/shared/components/ChartFrame';
 import { formatResources, NO_VALUE } from '@/shared/lib/format-utils';
 import { wholePercents } from '@/shared/lib/whole-percents';
@@ -25,7 +25,7 @@ interface ChartRow {
   target: number;
   /** Rounded share of resources remaining. */
   actual: number;
-  resources: number;
+  resources: string;
 }
 
 interface BarRow extends ChartRow {
@@ -159,6 +159,13 @@ export function StrategicBucketsChart({ projects, buckets, compact = false }: St
 
   const allocation = calculateBucketAllocation(resolvedProjects, resolvedBuckets);
   const { unit, excluded } = allocation;
+  const incomplete = allocation.buckets.reduce((sum, bucket) => sum + bucket.projectsMissingCosts, 0);
+  const warning = incomplete > 0
+    ? `${count(incomplete, 'Project Has', 'Projects Have')} Incomplete Cost Estimates`
+    : null;
+  const remaining = (bucket: BucketShare) => bucket.resources === 0 && bucket.projectsMissingCosts > 0
+    ? NO_VALUE
+    : formatResources(bucket.resources, unit);
   const notes = [
     excluded.onHold > 0 && `Excludes ${count(excluded.onHold, 'on-hold project', 'on-hold projects')}.`,
     excluded.otherUnit > 0 &&
@@ -171,7 +178,7 @@ export function StrategicBucketsChart({ projects, buckets, compact = false }: St
   if (allocation.buckets.some((b) => b.actualPercent === null)) {
     return (
       <ChartFrame
-        title="No Active Project Has Resources Remaining"
+        title={warning ?? 'No Active Project Has Resources Remaining'}
         notes={notes}
         table={{
           columns: [
@@ -180,7 +187,7 @@ export function StrategicBucketsChart({ projects, buckets, compact = false }: St
             { label: 'Actual', numeric: true },
             { label: 'Resources remaining', numeric: true },
           ],
-          rows: allocation.buckets.map((b) => [b.bucketName, `${b.targetPercent}%`, NO_VALUE, NO_VALUE]),
+          rows: allocation.buckets.map((b) => [b.bucketName, `${b.targetPercent}%`, NO_VALUE, b.projectCount ? remaining(b) : NO_VALUE]),
         }}
       >
         {null}
@@ -193,26 +200,27 @@ export function StrategicBucketsChart({ projects, buckets, compact = false }: St
     name: bucket.bucketName,
     target: bucket.targetPercent,
     actual: shares[i]!,
-    resources: bucket.resources,
+    resources: remaining(bucket),
   }));
 
   // The title names the bucket furthest from its target, and only that bar leaves gray.
   const gaps = data.map((d) => d.actual - d.target);
   const worst = gaps.reduce((w, g, i) => (Math.abs(g) > Math.abs(gaps[w] ?? 0) ? i : w), 0);
   const worstGap = gaps[worst] ?? 0;
-  const offTarget = Math.abs(worstGap) > ON_TARGET;
+  // Blank estimates can move every share, including those of fully costed buckets.
+  const offTarget = !warning && Math.abs(worstGap) > ON_TARGET;
   const rows: BarRow[] = data.map((d, i) => ({
     ...d,
     fill: offTarget && i === worst ? 'var(--viz-emphasis)' : 'var(--viz-context)',
   }));
-  const title = offTarget
+  const title = warning ?? (offTarget
     ? `${data[worst]?.name} Is ${Math.round(Math.abs(worstGap))} Points ${worstGap > 0 ? 'Over' : 'Under'} Target`
-    : `Every Bucket Is Within ${ON_TARGET} Points of Target`;
+    : `Every Bucket Is Within ${ON_TARGET} Points of Target`);
 
   return (
     <ChartFrame
       title={title}
-      subtitle={`Share of resources remaining, ${unit}`}
+      subtitle={warning ? 'Share of entered costs remaining, dollars' : `Share of resources remaining, ${unit}`}
       notes={notes}
       table={{
         columns: [
@@ -224,7 +232,7 @@ export function StrategicBucketsChart({ projects, buckets, compact = false }: St
         ],
         rows: data.map((d, i) => {
           const gap = Math.round(gaps[i] ?? 0);
-          return [d.name, `${d.target}%`, `${d.actual}%`, gap > 0 ? `+${gap}` : `${gap}`, formatResources(d.resources, unit)];
+          return [d.name, `${d.target}%`, `${d.actual}%`, gap > 0 ? `+${gap}` : `${gap}`, d.resources];
         }),
       }}
     >
@@ -256,7 +264,7 @@ export function StrategicBucketsChart({ projects, buckets, compact = false }: St
                   <p className="font-semibold">{row.name}</p>
                   <p>Target: {row.target}%</p>
                   <p>Actual: {row.actual}%</p>
-                  <p>Resources remaining: {formatResources(row.resources, unit)}</p>
+                  <p>Resources remaining: {row.resources}</p>
                 </div>
               );
             }}

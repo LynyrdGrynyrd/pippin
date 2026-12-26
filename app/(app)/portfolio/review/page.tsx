@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { HydrationGate } from '@/composition/providers/HydrationGate';
-import { PortfolioReview } from '@/modules/portfolio/ui/PortfolioReview';
+import { StoredPortfolioReview } from '@/composition/data/ui/StoredPortfolioReview';
 
 export const metadata: Metadata = {
   title: 'Portfolio Review | Pippin',
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function PortfolioReviewPage() {
   return (
     <HydrationGate>
-      <PortfolioReview />
+      <StoredPortfolioReview />
     </HydrationGate>
   );
 }

@@ -1,5 +1,5 @@
 import type { PrismProject } from '@/modules/projects/model';
-import { isActiveProject, isProductProject } from '@/modules/projects/model';
+import { isActiveProject, isProductProject, missingCosts } from '@/modules/projects/model';
 import type { StrategicBucket } from './strategic-buckets';
 
 export type ResourceUnit = PrismProject['financials']['resourcesRemainingUnit'];
@@ -11,6 +11,8 @@ export interface BucketShare {
   /** Share of the basis, 0-100; null when no counted project has resources remaining. */
   actualPercent: number | null;
   projectCount: number;
+  /** Counted dollar projects with at least one blank estimate still ahead. */
+  projectsMissingCosts: number;
   /** Resources remaining in the bucket, in `unit`. */
   resources: number;
 }
@@ -59,6 +61,7 @@ export function calculateBucketAllocation(projects: PrismProject[], buckets: Str
         targetPercent: b.targetAllocationPercent,
         actualPercent: total === 0 ? null : (resources / total) * 100,
         projectCount: mine.length,
+        projectsMissingCosts: unit === 'dollars' ? mine.filter((p) => missingCosts(p) !== null).length : 0,
         resources,
       };
     }),

@@ -21,8 +21,8 @@ describe('calculateOkrCoverage', () => {
       objectives,
     );
     expect(coverage).toEqual([
-      { objective: objectives[0], projectCount: 2, ecv: 3000 },
-      { objective: objectives[1], projectCount: 0, ecv: 0 },
+      { objective: objectives[0], projectCount: 2, valuedCount: 1, ecv: 3000 },
+      { objective: objectives[1], projectCount: 0, valuedCount: 0, ecv: 0 },
     ]);
   });
 
@@ -34,7 +34,7 @@ describe('calculateOkrCoverage', () => {
       [linked('p1', 1000, []), { ...linked('p2', 500, ['okr-gone']), keyResultIds: ['okr-r-kr-1', 'kr-gone'] }],
       [withResult],
     );
-    expect(coverage).toEqual([{ objective: withResult, projectCount: 1, ecv: 500 }]);
+    expect(coverage).toEqual([{ objective: withResult, projectCount: 1, valuedCount: 1, ecv: 500 }]);
   });
 });
 

@@ -20,6 +20,7 @@ import { FilterChip } from '@/shared/components/FilterChip';
 import { SectionErrorBoundary } from '@/shared/components/error-boundary';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { Button } from '@/shared/ui/button';
+import { formatDate, todayIso } from '@/shared/lib/format-utils';
 
 /** As tall as the sample's chart, so the page moves little when it loads and a link to a section lands on it. */
 function PortfolioPanelSkeleton({ heightClass }: { heightClass: string }) {
@@ -102,6 +103,7 @@ const ProductRoadmapTimeline = dynamic(
  * on the whole portfolio.
  */
 export function PortfolioPageContent() {
+  const name = useStore((state) => state.prismPortfolio?.name);
   const { prismProjects, prismIdeas, strategicBuckets, objectives, npviLookbackYears, portfolioRevenue } = useStore(
     useShallow((state) => ({
       prismProjects: state.prismProjects,
@@ -131,7 +133,8 @@ export function PortfolioPageContent() {
   const only = typeFilter ? PROJECT_LANE_LABELS[typeFilter] : undefined;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 wrap-anywhere">
+      <p className="hidden text-sm font-medium print:block">{[name, formatDate(todayIso())].filter(Boolean).join(' · ')}</p>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 print:hidden">
         <nav aria-label="On this page" className="flex flex-wrap gap-2">
           {Object.entries(SECTIONS).map(([id, title]) => (

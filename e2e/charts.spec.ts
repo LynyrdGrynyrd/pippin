@@ -418,7 +418,12 @@ test.describe('Portfolio page on a phone', () => {
     const first = ranking.getByRole('row', { name: /PCR-Ready Color Concentrate/ });
     await expect(first.getByRole('cell').last()).toHaveText(/^\d+\.\d\d$/);
     await expect(first).toContainText('$450K');
-    await expect(first.getByText('Gate 5 · Active')).toBeVisible();
+    await expect(first.getByText('Last gate 5 · Active')).toBeVisible();
+    const agenda = page.getByRole('region', { name: /Gate agenda/ });
+    await expect(agenda.getByRole('link').first()).toBeVisible();
+    await expect(agenda.getByRole('link').nth(1)).toBeHidden();
+    await agenda.getByRole('button', { name: /Show all/ }).click();
+    await expect(agenda.getByRole('link').nth(1)).toBeVisible();
     const results = page.getByRole('region', { name: 'Key results table' });
     expect(await results.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });

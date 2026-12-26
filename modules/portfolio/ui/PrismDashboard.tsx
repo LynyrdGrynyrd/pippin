@@ -19,7 +19,7 @@ import { UpcomingGatesCard } from './UpcomingGates';
  * asks for, the ones coming up, and the worst open risks. Whether the mix is right is the Portfolio
  * page's question.
  */
-export function PrismDashboard({ banner }: { banner?: ReactNode }) {
+export function PrismDashboard({ banner, agendaIncomplete = false }: { banner?: ReactNode; agendaIncomplete?: boolean }) {
   const { prismProjects, prismIdeas, gridlockThreshold } = useStore(
     useShallow((state) => ({
       prismProjects: state.prismProjects,
@@ -41,7 +41,7 @@ export function PrismDashboard({ banner }: { banner?: ReactNode }) {
       </SectionErrorBoundary>
 
       <SectionErrorBoundary fallbackLabel="Gate Monitor">
-        <GateMonitorCard projects={prismProjects} />
+        <GateMonitorCard projects={prismProjects} incomplete={agendaIncomplete} />
       </SectionErrorBoundary>
 
       <div className="grid items-start gap-6 lg:grid-cols-2 print:grid-cols-2">

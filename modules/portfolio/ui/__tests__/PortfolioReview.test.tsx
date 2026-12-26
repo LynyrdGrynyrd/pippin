@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStore } from '@/composition/store';
 import { makeProject } from '@/composition/testing/fixtures/canvas-fixtures';
@@ -10,6 +11,8 @@ vi.mock('@/modules/strategy/ui/StrategicBucketsChart', () => ({ StrategicBuckets
 vi.mock('../EndMarketEcvChart', () => ({ EndMarketEcvChart: () => null }));
 
 import { PortfolioReview } from '../PortfolioReview';
+import { ReviewAgenda } from '../ReviewAgenda';
+import { PS_DISCLAIMER } from '@/modules/prism/model';
 import { applyPatch } from '@/shared/lib/patch';
 import { DEMO_SETS } from '@/composition/demo/demo-sets';
 
@@ -38,6 +41,9 @@ describe('PortfolioReview', () => {
       prismProjects: PROJECTS,
       prismPortfolio: null,
       objectives: [],
+      gateReviews: [],
+      isGateReviewsHydrated: true,
+      loadFailures: [],
     });
   });
 
@@ -47,6 +53,78 @@ describe('PortfolioReview', () => {
     expect(value('Pipeline ECV')).toBe('$1.1M');
     expect(value('Red flags')).toBe('1');
     expect(value('On hold')).toBe('1');
+    expect(screen.getByText('3 of 4 open projects have an ECV')).toBeVisible();
+  });
+
+  it('distinguishes unavailable ECV from a measured zero and calls out unranked value even at zero', () => {
+    const early = project('early', 'active', null);
+    useStore.setState({ prismProjects: [early, project('closed', 'completed', 1)] });
+    const { rerender } = render(<PortfolioReview />);
+    expect(value('Pipeline ECV')).toBe('—');
+    expect(screen.getByText('The open project has no ECV')).toBeVisible();
+    const zero = project('zero', 'on-hold', 0);
+    zero.financials.resourcesRemainingUnit = 'person-days';
+    useStore.setState({ prismProjects: [zero, early] });
+    rerender(<PortfolioReview />);
+    expect(value('Pipeline ECV')).toBe('$0');
+    expect(screen.getByText(/1 unranked \(\$0\)/)).toBeVisible();
+  });
+
+  it.each(['dollars', 'person-days'] as const)('warns about missing costs even when resources are in %s', (unit) => {
+    const partial = project('partial', 'active', 200_000);
+    partial.financials.resourcesRemainingUnit = unit;
+    partial.financials.validationCost = 0;
+    useStore.setState({ prismProjects: [partial, project('unvalued', 'active', null)] });
+    render(<PortfolioReview />);
+    expect(screen.getByText(/1 valued project has incomplete costs/)).toBeVisible();
+  });
+
+  it('explains the PRISM estimate whenever a drop is visible in the agenda', async () => {
+    const user = userEvent.setup();
+    const item = project('signal', 'red-flag', 200_000);
+    render(<ReviewAgenda entries={[{ project: item, gate: 4, signals: [{ kind: 'red-flag' }, { kind: 'ps-drop', change: -0.12 }] }]} />);
+    expect(screen.queryByText(PS_DISCLAIMER)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /1 more signal/ }));
+    expect(screen.getByText(PS_DISCLAIMER)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /Fewer signals/ }));
+    expect(screen.queryByText(PS_DISCLAIMER)).toBeNull();
+  });
+
+  it('withholds a stale agenda after a failed refresh until the reviews load again', () => {
+    useStore.setState({ loadFailures: ['gateReviews'] });
+    const { rerender } = render(<PortfolioReview />);
+    expect(screen.getByRole('button', { name: 'Print' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: /Gate agenda/ })).toBeNull();
+    expect(screen.getByText(/Gate agenda unavailable/)).toBeVisible();
+    useStore.setState({ loadFailures: [] });
+    rerender(<PortfolioReview />);
+    expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled();
+    expect(screen.getByRole('region', { name: /Gate agenda/ })).toBeVisible();
+  });
+
+  it('links a review to its gate sheet and shows every reason on demand', async () => {
+    const user = userEvent.setup();
+    const item = { ...project('flag', 'red-flag', -1), lead: 'Jo Lee', stage: 'development' as const };
+    useStore.setState({ prismProjects: [item, { ...item, id: 'done', status: 'completed' }] });
+    render(<PortfolioReview />);
+    const agenda = within(screen.getByRole('region', { name: 'Gate agenda (1)' }));
+    expect(agenda.getByText('Next gate and project')).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Last gate' })).toBeInTheDocument();
+    expect(agenda.getByRole('link', { name: /Project flag/ })).toHaveAttribute('href', '/pipeline/flag/one-pager');
+    expect(agenda.getByText(/Jo Lee/)).toBeVisible();
+    expect(agenda.getByText('Red flag')).toBeVisible();
+    await user.click(agenda.getByRole('button', { name: /more signals? for Project flag/ }));
+    expect(agenda.getByText(/is negative/)).toBeVisible();
+  });
+
+  it('keeps the agenda short until the meeting asks to see all reviews', async () => {
+    const user = userEvent.setup();
+    useStore.setState({ prismProjects: Array.from({ length: 7 }, (_, i) => project(String(i), 'red-flag', 500)) });
+    render(<PortfolioReview />);
+    const agenda = within(screen.getByRole('region', { name: 'Gate agenda (7)' }));
+    expect(agenda.getAllByRole('link')).toHaveLength(4);
+    await user.click(agenda.getByRole('button', { name: 'Show all 7 reviews' }));
+    expect(agenda.getAllByRole('link')).toHaveLength(7);
   });
 
   it('ranks open projects by PI, those without one last', () => {
@@ -54,8 +132,8 @@ describe('PortfolioReview', () => {
     const table = screen.getByRole('table');
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['Project high', 'Project low', 'Project hold', 'Project none']);
-    expect(cells(rows[0]!)).toEqual(['1', 'Project highGate 3 · Red Flag', '3', 'Red Flag', '$1.0M', '$400K', '2.50']);
-    expect(cells(rows[3]!)).toEqual(['—', 'Project noneGate 1 · Active · Too early at Gate 1', '1', 'Active', '—', '$400K', '—']);
+    expect(cells(rows[0]!)).toEqual(['1', 'Project highLast gate 3 · Red Flag', '3', 'Red Flag', '$1.0M', '$400K', '2.50']);
+    expect(cells(rows[3]!)).toEqual(['—', 'Project noneLast gate 1 · Active · Too early at Gate 1', '1', 'Active', '—', '$400K', '—']);
   });
 
   it('links each ranked name to its project, and says a project with nothing left to pay for is fully paid', () => {
@@ -64,7 +142,7 @@ describe('PortfolioReview', () => {
     render(<PortfolioReview />);
     expect(screen.getByRole('link', { name: 'Project high' })).toHaveAttribute('href', '/pipeline/high');
     const first = within(screen.getByRole('table')).getAllByRole('row')[1]!;
-    expect(cells(first)).toEqual(['1', 'Project paidGate 3 · Active', '3', 'Active', '$900K', '$0', 'Fully paid']);
+    expect(cells(first)).toEqual(['1', 'Project paidLast gate 3 · Active', '3', 'Active', '$900K', '$0', 'Fully paid']);
     expect(screen.getByText(/A fully paid project has no cost ahead, so it ranks first\./)).toBeInTheDocument();
   });
 
@@ -112,7 +190,7 @@ describe('PortfolioReview', () => {
       // #, Project, Gate, Status, ECV, Remaining, PI
       expect([...row.children].map((cell) => cell.classList.contains('hidden'))).toEqual([false, false, true, true, false, false, false]);
     }
-    expect(within(rowOf('Project high')).getByText(/^Gate 3 · Red Flag/)).toHaveClass('sm:hidden');
+    expect(within(rowOf('Project high')).getByText(/^Last gate 3 · Red Flag/)).toHaveClass('sm:hidden');
   });
 
   it('lists a project counted in person-days last, with its unit and why it has no rank', () => {

@@ -179,6 +179,25 @@ describe('ProductRoadmapTimeline', () => {
       }
     });
 
+    it('keeps a launch due today in the upcoming list through the end of the local day', async () => {
+      vi.setSystemTime(new Date(2026, 11, 9, 23, 59, 59));
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<ProductRoadmapTimeline projects={[withDates('today', 'incremental', '2025-03-10T12:00:00Z', '2026-12-09')]} />);
+      expect(screen.getByRole('heading', { name: "Next Launch: today, Q4 '26" })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Table' }));
+      expect(screen.getByRole('cell', { name: 'Projected' })).toBeInTheDocument();
+    });
+
+    it('puts a January 1 target in the first quarter west of UTC', () => {
+      vi.stubEnv('TZ', 'America/Los_Angeles');
+      try {
+        render(<ProductRoadmapTimeline projects={[withDates('next', 'incremental', '2025-03-10T12:00:00Z', '2027-01-01')]} />);
+        expect(screen.getByRole('heading', { name: "Next Launch: next, Q1 '27" })).toBeInTheDocument();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('leads with launches past their target date', () => {
       render(
         <ProductRoadmapTimeline
@@ -344,6 +363,27 @@ describe('ProductRoadmapTimeline', () => {
       expect(drawnWidth(500) + 180).toBeGreaterThan(500);
       expect(drawnWidth(4000)).toBe(drawnWidth(5000));
     });
+  });
+
+  it('prints whole project names beside their bars and restores the shorter screen labels', () => {
+    const names = ['Chemically Recycled PE Film Grade', 'W'.repeat(80) + '🌿', 'Other'];
+    render(<ProductRoadmapTimeline projects={names.map((name) => withDates(name, 'incremental', '2024-01-01T00:00:00Z', '2024-12-31'))} />);
+    const labels = () => [...screen.getByRole('region', { name: 'Product roadmap' }).querySelectorAll('svg[aria-hidden] g text')];
+    const bars = () => [...timeline().querySelectorAll('rect')].map((bar) => Number(bar.getAttribute('y')));
+    const before = bars();
+    expect(labels()[0]?.textContent).toContain('…');
+    act(() => void window.dispatchEvent(new Event('beforeprint')));
+    try {
+      for (const [i, label] of labels().entries()) {
+        expect(label.querySelector('title')).toBeNull();
+        expect(label.textContent?.replaceAll(' ', '')).toBe(names[i]!.replaceAll(' ', ''));
+      }
+      expect(bars()[2]!).toBeGreaterThan(before[2]!);
+    } finally {
+      act(() => void window.dispatchEvent(new Event('afterprint')));
+    }
+    expect(labels()[0]?.textContent).toContain('…');
+    expect(bars()).toEqual(before);
   });
 
   it('prints every quarter and bar within the paper, naming as many quarters as fit', () => {

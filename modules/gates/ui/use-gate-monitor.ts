@@ -2,10 +2,33 @@
 
 import { useMemo } from 'react';
 import { useStore } from '@/composition/store';
+import { reviewGate } from '@/modules/gates/model/decision-outcome';
 import { monitorProject, type GateMonitorReading } from '@/modules/gates/model/gate-monitor';
 import type { PrismProject } from '@/modules/projects/model';
 import { todayIso } from '@/shared/lib/format-utils';
 import { useGateReviews } from './GateConditions';
+
+/** Dashboard and meeting pack use the same signals and order, most signals first. */
+export function useGateAgenda(projects: PrismProject[], incomplete: boolean) {
+  const { reviews, hydrated } = useGateReviews();
+  // A failed refresh leaves the last successful read in the store.
+  const failed = useStore((s) => s.loadFailures.includes('gateReviews'));
+  const ready = hydrated && !failed && !incomplete;
+  const scorecards = useStore((s) => s.scorecards);
+  const today = todayIso();
+  const flagged = useMemo(() => {
+    if (!ready) return [];
+    return projects
+      .flatMap((project) => {
+        const gate = reviewGate(project);
+        if (gate === null) return [];
+        const signals = monitorProject(project, reviews, today, scorecards)?.signals ?? [];
+        return signals.length > 0 ? [{ project, gate, signals }] : [];
+      })
+      .toSorted((a, b) => b.signals.length - a.signals.length);
+  }, [ready, projects, reviews, scorecards, today]);
+  return { flagged, ready, unavailable: failed || incomplete };
+}
 
 /**
  * What the gate monitor reads on a project today, for its page, its gate review form and its one-pager,

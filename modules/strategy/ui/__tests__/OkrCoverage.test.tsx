@@ -96,6 +96,17 @@ describe('OkrCoverage', () => {
     expect(screen.getByRole('row', { name: /Grow circular-economy sales/ })).toHaveTextContent('45%');
   });
 
+  it('marks missing and partial valuations in the list and table without hiding a measured zero', async () => {
+    const early = { ...project('early', null, ['okr-circular', 'okr-health']), keyResultIds: ['kr-a'] };
+    render(<OkrCoverage projects={[early, project('valued', 0, ['okr-circular'])]} objectives={OKRS} />);
+    expect(screen.getByRole('link', { name: 'Grow circular-economy sales' }).closest('li')).toHaveTextContent('2 projects · $0');
+    expect(screen.getByText('1 of 2 valued')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Build a healthcare line' }).closest('li')).toHaveTextContent('1 project · ECV —');
+    await userEvent.click(screen.getByRole('button', { name: 'Table' }));
+    expect(screen.getByRole('row', { name: /Build a healthcare line/ })).toHaveTextContent('—');
+    expect(screen.getByRole('row', { name: /Grow circular-economy sales/ })).toHaveTextContent('$0 (1 of 2 valued)');
+  });
+
   it('says so in its frame when there are no objectives, with a link to add them that does not print', () => {
     render(<OkrCoverage projects={PROJECTS} objectives={[]} />);
     expect(screen.getByRole('heading', { name: 'No Objectives Yet' })).toBeInTheDocument();

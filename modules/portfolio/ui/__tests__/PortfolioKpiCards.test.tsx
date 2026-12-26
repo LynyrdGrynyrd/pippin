@@ -51,6 +51,15 @@ describe('AttentionKpiCards', () => {
 });
 
 describe('MixKpiCards', () => {
+  it('distinguishes no valuations from a measured zero', () => {
+    const { rerender } = render(<MixKpiCards kpis={{ ...NO_KPIS, activeProjects: 2 }} />);
+    expect(within(tile('Total Pipeline Value')).getByText('—')).toBeInTheDocument();
+    rerender(<MixKpiCards kpis={{ ...NO_KPIS, activeProjects: 2, valuedProjects: 1 }} />);
+    expect(within(tile('Total Pipeline Value')).getByText('$0')).toBeInTheDocument();
+    rerender(<MixKpiCards kpis={{ ...NO_KPIS, activeProjects: 1 }} />);
+    expect(tile('Total Pipeline Value')).toHaveTextContent('The open project has no ECV');
+  });
+
   it('shows each number with what it rests on', () => {
     render(<MixKpiCards kpis={kpis} />);
     expect(tile('Total Pipeline Value')).toHaveTextContent('$600K2 of 3 open projects have an ECV');
