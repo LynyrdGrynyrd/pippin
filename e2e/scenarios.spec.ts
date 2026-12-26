@@ -101,15 +101,17 @@ test.describe('Scenarios page', () => {
     await expect(page.getByText(/^Nothing fits \$100: the cheapest project worth funding costs \$[\d,]+\.$/)).toBeVisible();
   });
 
-  test('one dollar changes the exact selection, and the saved run reopens at the right budget', async ({ page }) => {
+  test('one dollar changes the exact selection, and the saved run reopens at the right budget', { tag: '@engines' }, async ({ page }) => {
     const budget = page.getByLabel('Budget ($)');
     const method = page.getByRole('combobox', { name: 'Method' });
     const run = page.getByRole('button', { name: 'Run' });
     const film = 'Chemically Recycled PE Film Grade';
     const funded = page.getByRole('list', { name: 'Fund' });
+    await budget.fill('4539999');
     await method.click();
     await page.getByRole('option', { name: 'Highest total ECV (exact)' }).click();
-    await budget.fill('4539999');
+    await expect(method).toHaveText('Highest total ECV (exact)');
+    await expect(budget).toHaveValue('4,539,999');
     await run.click();
     await expect(page.getByText(/\$4,090,000 of the \$4,539,999 budget/)).toBeVisible();
     await expect(funded).not.toContainText(film);
