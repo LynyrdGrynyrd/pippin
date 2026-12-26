@@ -22,7 +22,8 @@ export interface ScoreButtonGroupProps {
  *
  * Wide: one row (10 or 11 buttons). Narrow: rows of 5 (1-10), or as many 44px columns as fit
  * (0-10). A 1-10 row takes its column count from its own width, not the screen's, so a narrow
- * form column on a wide screen still gets rows of 5. Each button is exactly as wide as its column,
+ * form column on a wide screen still gets rows of 5. With less than 12rem for the scores
+ * (such as enlarged text on a phone), two per row keep even 10 readable. Each button is as wide as its column,
  * so buttons never overlap: about 37 x 44px at 320px, the narrowest (32px is the floor for small
  * controls in the touch-target spec).
  *
@@ -87,7 +88,7 @@ export function ScoreButtonGroup({
           // a second row; narrower, as many 44px columns as fit.
           min === 0
             ? 'grid-cols-[repeat(auto-fit,minmax(44px,1fr))] @[30rem]:grid-cols-11'
-            : 'grid-cols-5 @md:grid-cols-10',
+            : 'grid-cols-2 @min-[12rem]:grid-cols-5 @md:grid-cols-10',
         )}
       >
         {scores.map((n) => {

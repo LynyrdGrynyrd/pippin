@@ -213,7 +213,7 @@ function CriterionAccordion({
       <button
         type="button"
         onClick={() => onToggle(criterion.id)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left @max-[16rem]:flex-wrap @max-[16rem]:wrap-anywhere"
         aria-expanded={isOpen}
       >
         <div>
@@ -235,7 +235,7 @@ function CriterionAccordion({
       </button>
 
       {isOpen ? (
-        <CardContent className="space-y-4 pt-0">
+        <CardContent className="space-y-4 pt-0 wrap-anywhere @max-[16rem]:px-2">
           {distribution && <p className="text-xs text-muted-foreground">{distribution.text}</p>}
           {criterion.subFactors.map((subFactor) => (
             <SubFactorInput

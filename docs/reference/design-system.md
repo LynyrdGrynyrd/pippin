@@ -39,7 +39,7 @@ No production file uses a raw palette class (`text-red-600`, `dark:bg-amber-950`
 | A filter toggle row | `FilterChip` in a `role="group"` |
 | A field's error and required mark | `FieldError` and `RequiredMark` (`shared/components/FieldError.tsx`) |
 | Money | `MoneyInput` |
-| A 1-10 judgment | `ScoreButtonGroup` (never a slider) |
+| A 1-10 judgment | `ScoreButtonGroup` (never a slider). The buttons form rows of ten, five or two as the available width shrinks. `ScoreAnchors` wraps the low and high descriptions beneath them. |
 | One of a few choices, as buttons | `RadioPills` (`modules/gates/ui/RadioPills.tsx`) |
 | A source | `CitationLink` |
 | A term's definition | `Term`, or `TermText` for a sentence with abbreviations in it (`shared/components/Term.tsx`) |
