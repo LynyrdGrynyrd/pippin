@@ -52,7 +52,7 @@ test.describe('Scenarios page', () => {
     // Enough for every project worth funding, and more than twice what the pigment asks for.
     await page.getByLabel('Budget ($)').fill('20000000');
     await page.getByRole('button', { name: 'Run' }).dblclick();
-    const result = page.getByRole('status').filter({ hasText: /^Funds \d+ of \d+ projects for \$[\d.]+M of the \$20\.0M budget\./ });
+    const result = page.getByRole('status').filter({ hasText: /^Funds \d+ of \d+ projects for \$[\d,]+ of the \$20,000,000 budget\./ });
     await expect(result).toBeVisible();
     await expect(result.getByRole('term').filter({ hasText: 'Worth $0 or less:' }).locator('xpath=following-sibling::dd')).toHaveText(PIGMENT);
     await expect(pigment).not.toBeChecked();
@@ -98,7 +98,37 @@ test.describe('Scenarios page', () => {
     await expect(page.getByText(/more ECV than ranking by PI\.$|Ranking by PI reaches the same ECV\.$/)).toBeVisible();
     await page.getByLabel('Budget ($)').fill('100');
     await page.getByRole('button', { name: 'Run' }).click();
-    await expect(page.getByText(/^Nothing fits \$100: the cheapest project worth funding costs \$\d+K\.$/)).toBeVisible();
+    await expect(page.getByText(/^Nothing fits \$100: the cheapest project worth funding costs \$[\d,]+\.$/)).toBeVisible();
+  });
+
+  test('one dollar changes the exact selection, and the saved run reopens at the right budget', async ({ page }) => {
+    const budget = page.getByLabel('Budget ($)');
+    const method = page.getByRole('combobox', { name: 'Method' });
+    const run = page.getByRole('button', { name: 'Run' });
+    const film = 'Chemically Recycled PE Film Grade';
+    const funded = page.getByRole('list', { name: 'Fund' });
+    await method.click();
+    await page.getByRole('option', { name: 'Highest total ECV (exact)' }).click();
+    await budget.fill('4539999');
+    await run.click();
+    await expect(page.getByText(/\$4,090,000 of the \$4,539,999 budget/)).toBeVisible();
+    await expect(funded).not.toContainText(film);
+    await budget.fill('4540000');
+    await run.click();
+    await expect(page.getByText(/\$4,540,000 of the \$4,540,000 budget/)).toBeVisible();
+    const row = funded.getByRole('listitem').filter({ hasText: film });
+    await expect(row).toContainText('Red Flag now');
+    await page.locator('#scenario-name').fill('Committee');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Scenario "Committee" saved.')).toBeVisible();
+    await page.reload();
+    await page.getByRole('combobox', { name: 'Load saved scenario' }).click();
+    await page.getByRole('option', { name: 'Committee' }).click();
+    await expect(budget).toHaveValue('4,540,000');
+    await expect(method).toHaveText('Highest total ECV (exact)');
+    await expect(row).toContainText('Red Flag now');
+    await expect(page.getByText(/Current cost/)).toContainText('$0 left');
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   });
 
   test('saving a scenario shows it in the Load scenario dropdown', async ({ page }) => {

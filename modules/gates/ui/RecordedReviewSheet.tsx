@@ -52,7 +52,7 @@ function assumptionsText(assumptions: NonNullable<GateSnapshot['assumptions']>):
  */
 export function RecordedReviewSheet({ project, review }: { project: PrismProject; review: GateReviewRecord }) {
   const { icon } = GATE_REVIEW_DECISION_META[review.decision];
-  const numbers = recordedNumbers(review, project);
+  const numbers = recordedNumbers(review);
   const open = review.deliverables.filter((d) => !d.complete).map((d) => d.label);
   const done = review.deliverables.length - open.length;
   const conditions = review.conditions ?? [];
@@ -86,7 +86,7 @@ export function RecordedReviewSheet({ project, review }: { project: PrismProject
   ].filter(({ value }) => value);
 
   return (
-    <Sheet project={project} heading={`Gate ${review.gateNumber} Decision · ${formatDate(review.reviewDate)}`}>
+    <Sheet project={project} review={review} heading={`Gate ${review.gateNumber} Decision · ${formatDate(review.reviewDate)}`}>
       {numbers.length > 0 && (
         <SheetSection id="recorded-numbers" title="Numbers When Recorded">
           <SheetNumbers numbers={numbers} className="sm:grid-cols-5" />

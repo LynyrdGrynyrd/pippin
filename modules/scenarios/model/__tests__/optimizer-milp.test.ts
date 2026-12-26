@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PrismProject } from '@/modules/projects/model';
 import { optimizePortfolioExact } from '../optimizer-milp';
-import { optimizePortfolio } from '../scenario-engine';
+import { calculateScenarioResult, optimizePortfolio } from '../scenario-engine';
 import { ALL_OVER_BUDGET_PROJECTS, GREEDY_COUNTEREXAMPLE_PROJECTS } from './optimizer-projects';
 
 const [template] = GREEDY_COUNTEREXAMPLE_PROJECTS;
@@ -16,6 +16,28 @@ describe('optimizePortfolioExact', () => {
   it('finds the set ranking by PI misses', () => {
     expect(optimizePortfolio(GREEDY_COUNTEREXAMPLE_PROJECTS, 10)).toEqual(['p_high']);
     expect(optimizePortfolioExact(GREEDY_COUNTEREXAMPLE_PROJECTS, 10)?.toSorted()).toEqual(['p_mid_a', 'p_mid_b']);
+  });
+
+  it.each([
+    { method: 'PI', optimize: optimizePortfolio },
+    { method: 'exact', optimize: optimizePortfolioExact },
+  ])('fits both projects to the cent with $method and drops one a cent below', ({ optimize }) => {
+    const pool = [
+      project('a', { ecv: 1_900, resourcesRemaining: 1_000.10 }),
+      project('b', { ecv: 1_700, resourcesRemaining: 1_000.20 }),
+    ];
+    const both = optimize(pool, 2_000.30);
+    expect(both?.toSorted()).toEqual(['a', 'b']);
+    expect(calculateScenarioResult(pool, both!).totalResources).toBe(2_000.30);
+    expect(optimize(pool, 2_000.29)).toEqual(['a']);
+  });
+
+  it('refuses a cent over budget even when the solver could fund almost all of a large project', () => {
+    const pool = [
+      project('a', { ecv: 1_900_000, resourcesRemaining: 2_500_000 }),
+      project('b', { ecv: 1_700_000, resourcesRemaining: 2_040_000 }),
+    ];
+    expect(optimizePortfolioExact(pool, 4_539_999.99)).toEqual(['a']);
   });
 
   it('funds nothing when nothing fits, and nothing of an empty portfolio', () => {

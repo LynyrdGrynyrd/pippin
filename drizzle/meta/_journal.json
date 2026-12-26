@@ -442,6 +442,13 @@
       "when": 1798282720907,
       "tag": "0062_add_agent_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "6",
+      "when": 1798295527144,
+      "tag": "0063_add_scenarios_optimizer",
+      "breakpoints": true
     }
   ]
 }

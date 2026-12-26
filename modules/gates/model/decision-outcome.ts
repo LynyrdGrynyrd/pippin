@@ -2,6 +2,7 @@ import {
   closingGate,
   currentEvaluation,
   ecvGate,
+  noEcvReason,
   isActiveProject,
   isPrismComplete,
   nextGateNumber,
@@ -65,14 +66,17 @@ export function decisionOutcome(
  * @see Cooper, R.G. (2023). "Expected Commercial Value for New-Product Project Valuation When High Uncertainty Exists." IEEE Engineering Management Review, 51(2), 75–87, Appendix B.
  */
 export function gateSnapshot(project: PrismProject, capturedAt: string, psModel?: PsModelConfig): GateSnapshot {
-  const { financials } = project;
+  const { name, description, sponsor, lead, trackType, financials } = project;
   // None for an AI-adoption project (`currentEvaluation`): SPARK scores it.
   const evaluation = currentEvaluation(project);
   const calculations = evaluation?.calculations;
   const prism = calculations && isPrismComplete(calculations) ? calculations : null;
   // The numbers the ECV was made of: a cost already spent, or a stage already passed, is 0.
-  const used = ecvInputs(financials, ecvGate(project));
+  const gate = ecvGate(project);
+  const used = ecvInputs(financials, gate);
   return {
+    projectHeader: { name, description, sponsor, lead },
+    financialContext: { gate, trackType, resourcesRemainingUnit: financials.resourcesRemainingUnit, noEcvReason: noEcvReason(project, gate) },
     gateNumber: project.gateNumber,
     capturedAt,
     ecv: financials.ecv,

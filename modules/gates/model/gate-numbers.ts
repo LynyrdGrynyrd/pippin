@@ -15,7 +15,7 @@ import {
   stagesFor,
 } from '@/modules/projects/model';
 import type { PrismProject, StageGateStage } from '@/modules/projects/model';
-import { formatCurrencyShort, formatPercent, formatResources, NO_VALUE } from '@/shared/lib/format-utils';
+import { formatCurrencyShort, formatNumberWithCommas, formatPercent, formatResources, NO_VALUE } from '@/shared/lib/format-utils';
 import { reviewGate } from './decision-outcome';
 import type { GateCriteria } from './gate-criteria';
 import type { GateReviewRecord } from './gate-review';
@@ -206,23 +206,28 @@ export function formatSpan(days: number): string {
  * The numbers a recorded decision was taken on, from its snapshot: a reprint shows what the meeting
  * saw, whatever the project is worth now. Empty for a review recorded before snapshots.
  */
-export function recordedNumbers(review: GateReviewRecord, project: PrismProject): GateNumber[] {
-  const { snapshot, after } = review;
+export function recordedNumbers({ snapshot, after }: GateReviewRecord): GateNumber[] {
   if (!snapshot) return [];
-  // The snapshot is taken after the decision, so a Hold keeps the formula of the gate passed before.
-  const gate = ecvGate({ gateNumber: snapshot.gateNumber, stage: after?.stage ?? project.stage });
-  const product = isProductProject(project);
-  return [
-    { term: `ECV (Gate ${gate})`, value: money(snapshot.ecv, noEcvReason(project, gate) ?? NO_VALUE) },
+  const { financialContext, resourcesRemaining } = snapshot;
+  // Older decisions may have only the gate and stage they left the project at.
+  const gate = financialContext?.gate ?? (after ? ecvGate({ gateNumber: snapshot.gateNumber, stage: after.stage }) : snapshot.gateNumber);
+  // Without a recorded track, only a product could have an ECV or a PRISM result.
+  const product = financialContext ? isProductProject(financialContext) : snapshot.ecv !== null || snapshot.ps !== null || snapshot.prismScore !== null;
+  const unit = financialContext?.resourcesRemainingUnit;
+  const numbers = [
+    { term: `ECV (Gate ${gate})`, value: money(snapshot.ecv, financialContext?.noEcvReason ?? 'Reason not recorded') },
     { term: `PI (Gate ${gate})`, value: ratio(snapshot.pi) },
-    ...(snapshot.resourcesRemaining === null
-      ? []
-      : [{ term: remainingTerm(gate, project.financials.resourcesRemainingUnit), value: formatResources(snapshot.resourcesRemaining, project.financials.resourcesRemainingUnit) }]),
-    ...(product
-      ? [
-          { term: PS_PRISM_LABEL, value: snapshot.ps === null ? NO_VALUE : formatPs(snapshot.ps * 100) },
-          { term: 'PRISM score', value: snapshot.prismScore === null ? NO_VALUE : `${snapshot.prismScore.toFixed(1)} of 100` },
-        ]
-      : []),
   ];
+  if (resourcesRemaining !== null) {
+    numbers.push(unit
+      ? { term: remainingTerm(gate, unit), value: formatResources(resourcesRemaining, unit) }
+      : { term: 'Resources remaining (unit not recorded)', value: formatNumberWithCommas(resourcesRemaining) });
+  }
+  if (product) {
+    numbers.push(
+      { term: PS_PRISM_LABEL, value: snapshot.ps === null ? NO_VALUE : formatPs(snapshot.ps * 100) },
+      { term: 'PRISM score', value: snapshot.prismScore === null ? NO_VALUE : `${snapshot.prismScore.toFixed(1)} of 100` },
+    );
+  }
+  return numbers;
 }

@@ -114,6 +114,22 @@ describe('BudgetOptimizerCard', () => {
     expect(onSelect).toHaveBeenLastCalledWith([]);
   });
 
+  it('keeps the original Undo through a run that could fund nothing', async () => {
+    const { user, onSelect } = setup();
+    await user.click(screen.getByRole('button', { name: 'Untick all' }));
+    await user.type(budgetBox(), '10');
+    await user.click(runButton());
+    await user.clear(budgetBox());
+    await user.type(budgetBox(), '1');
+    await user.click(runButton());
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing fits');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    await user.type(budgetBox(), '0');
+    await user.click(runButton());
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(onSelect).toHaveBeenLastCalledWith([]);
+  });
+
   it('drops its result once the selection is no longer the one it set', async () => {
     const { user } = setup();
     await user.type(budgetBox(), '10');
@@ -164,6 +180,41 @@ describe('BudgetOptimizerCard', () => {
     await user.type(budgetBox(), '1000000');
     await user.tab();
     expect(budgetBox()).toHaveValue('1,000,000');
+  });
+
+  it('shows what is left to the cent at a close funding boundary', async () => {
+    const { user } = setup([project('Rich', { ecv: 9_000_000, resourcesRemaining: 4_540_000 })]);
+    await user.type(budgetBox(), '4540000.01');
+    await user.click(runButton());
+    expect(screen.getByRole('status')).toHaveTextContent('$4,540,000 of the $4,540,000.01 budget.');
+    expect(screen.getByRole('status')).toHaveTextContent('$0.01 left');
+  });
+
+  it('refuses fractions of a cent instead of rounding the limit up to fund another project', async () => {
+    const { user, onSelect } = setup();
+    await user.type(budgetBox(), '4.999');
+    await user.click(runButton());
+    expect(budgetBox()).toHaveAccessibleDescription('Enter a budget in dollars and cents.');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('discards a pending exact run when the user changes the selection', async () => {
+    const { user, onSelect } = setup();
+    await chooseExact(user);
+    await user.type(budgetBox(), '10');
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(runButton());
+      fireEvent.click(screen.getByRole('button', { name: 'Untick all' }));
+      await act(async () => {
+        await vi.dynamicImportSettled();
+        await vi.runAllTimersAsync();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith([]);
+    expect(runButton()).not.toHaveAttribute('aria-disabled');
   });
 
   it('says why Run did nothing without a budget above $0, and moves to the field', async () => {

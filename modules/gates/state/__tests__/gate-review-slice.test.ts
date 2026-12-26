@@ -145,6 +145,20 @@ describe('gate-review-slice', () => {
       expect(JSON.parse(lsMock.getItem(PROJECTS_KEY) ?? '[]')).toMatchObject([{ status: 'killed' }]);
     });
 
+    it('reloads the original project details after a rename and change of team', async () => {
+      const { name, description, sponsor, lead } = project();
+      useStore.getState().recordGateDecision(makeReviewInput());
+      await flushQueuedPrismProjectWrites();
+      useStore.getState().updatePrismProject(PROJECT.id, { name: 'Launch', description: 'New scope', sponsor: 'Ana', lead: 'Ben' });
+      await flushQueuedPrismProjectWrites();
+      await useStore.getState().loadGateReviews();
+
+      expect(project().name).toBe('Launch');
+      const snapshot = useStore.getState().gateReviews[0]!.snapshot!;
+      expect(snapshot.projectHeader).toEqual({ name, description, sponsor, lead });
+      expect(snapshot.financialContext).toEqual({ gate: 4, trackType: 'commercial', resourcesRemainingUnit: 'dollars', noEcvReason: null });
+    });
+
     it('a refused decision leaves neither the review nor the move', async () => {
       await useStore.getState().loadPrismData();
       const theirs = { ...PROJECT, name: 'Theirs', updatedAt: '2026-12-14T09:00:00.000Z' };

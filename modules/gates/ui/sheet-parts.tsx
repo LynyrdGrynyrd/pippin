@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, Printer } from 'lucide-react';
+import type { GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { PrismProject } from '@/modules/projects/model';
 import { ProjectHeader } from '@/modules/projects/ui/ProjectHeader';
 import { SectionHeader } from '@/shared/components/SectionHeader';
@@ -8,10 +9,12 @@ import { Button } from '@/shared/ui/button';
 
 /**
  * A printed page about a project: the project's header on screen, then one letter-wide sheet that
- * prints as it looks. `heading` names the review; the description, lead and sponsor say what the
- * project is and whose it is.
+ * prints as it looks. The page names today's project. A recorded decision prints the details
+ * the meeting saw, and identifies current details if the record predates that snapshot.
  */
-export function Sheet({ project, heading, children }: { project: PrismProject; heading: string; children: ReactNode }) {
+export function Sheet({ project, heading, review, children }: { project: PrismProject; heading: string; review?: GateReviewRecord; children: ReactNode }) {
+  const recorded = review?.snapshot?.projectHeader;
+  const { name, description, lead, sponsor } = recorded ?? project;
   return (
     <>
       <ProjectHeader
@@ -27,10 +30,11 @@ export function Sheet({ project, heading, children }: { project: PrismProject; h
       <article className="mx-auto mt-6 flex max-w-[7.5in] flex-col gap-5 text-sm print:mt-0 print:gap-2 print:leading-tight">
         <header className="flex flex-col gap-1 print:gap-0.5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{heading}</p>
-          <p className="text-2xl font-bold print:text-xl">{project.name}</p>
-          {project.description && <p className="line-clamp-2">{project.description}</p>}
+          {review && !recorded && <p className="text-xs text-muted-foreground">Current project details</p>}
+          <p className="text-2xl font-bold print:text-xl">{name}</p>
+          {description && <p className="line-clamp-2">{description}</p>}
           <p className="text-xs text-muted-foreground">
-            {[project.lead && `Lead: ${project.lead}`, project.sponsor && `Sponsor: ${project.sponsor}`].filter(Boolean).join(' · ')}
+            {[lead && `Lead: ${lead}`, sponsor && `Sponsor: ${sponsor}`].filter(Boolean).join(' · ')}
           </p>
         </header>
         {children}

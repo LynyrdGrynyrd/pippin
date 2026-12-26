@@ -16,9 +16,46 @@ const REVIEW: GateReviewRecord = {
 const line = (term: string) => screen.queryByText(term, { selector: 'dt' })?.nextElementSibling?.textContent;
 
 describe('RecordedReviewSheet', () => {
+  it('keeps the meeting’s project details on the sheet and today’s name in navigation', () => {
+    const snapshot = gateSnapshot(makeProject({ name: 'Pilot line', description: 'Trial batch', lead: 'Ana', sponsor: 'Ben' }), REVIEW.createdAt);
+    const today = makeProject({
+      name: 'Launch', description: 'Commercial batch', lead: 'Cy', sponsor: 'Dana',
+      financials: { ...makeProject().financials, resourcesRemainingUnit: 'person-days' },
+    });
+    render(<RecordedReviewSheet project={today} review={{ ...REVIEW, snapshot }} />);
+
+    const sheet = screen.getByRole('article');
+    expect(sheet).toHaveTextContent('Pilot line');
+    expect(sheet).toHaveTextContent('Trial batch');
+    expect(sheet).toHaveTextContent('Lead: Ana · Sponsor: Ben');
+    expect(line('Resources remaining from Gate 3')).toBe('$1.8M');
+    expect(sheet).not.toHaveTextContent(/Launch|Commercial batch|Lead: Cy|Sponsor: Dana|Current project details/);
+    expect(screen.getByRole('heading', { level: 1, name: 'Launch' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/pipeline/proj-1');
+  });
+
+  it('keeps the blanks when a description, lead and sponsor were added later', () => {
+    const snapshot = gateSnapshot(makeProject({ description: '', lead: '', sponsor: '' }), REVIEW.createdAt);
+    const today = makeProject({ description: 'New scope', lead: 'Cy', sponsor: 'Dana' });
+    render(<RecordedReviewSheet project={today} review={{ ...REVIEW, snapshot }} />);
+    expect(screen.getByRole('article')).not.toHaveTextContent(/New scope|Lead:|Sponsor:|Current project details/);
+  });
+
+  it('labels current details on a decision that recorded only the numbers', () => {
+    const project = makeProject();
+    const snapshot = gateSnapshot(project, REVIEW.createdAt);
+    delete snapshot.projectHeader;
+    render(<RecordedReviewSheet project={project} review={{ ...REVIEW, snapshot }} />);
+    const sheet = screen.getByRole('article');
+    expect(sheet).toHaveTextContent('Current project details');
+    expect(sheet).toHaveTextContent(project.name);
+    expect(sheet).toHaveTextContent('Numbers When Recorded');
+  });
+
   it('prints the decision, its criteria and its rationale for the gate it was made at', async () => {
     const { container } = render(<RecordedReviewSheet project={makeProject({ stage: 'testing', gateNumber: 4 })} review={REVIEW} />);
     expect(screen.getByText('Gate 3 Decision · Nov 20, 2026')).toBeInTheDocument();
+    expect(screen.getByRole('article')).toHaveTextContent('Current project details');
     expect(line('Rationale')).toBe('The pilot batch met the spec.');
     expect(line('Next gate date')).toBe('Apr 1, 2027');
     expect(screen.getByText('Pilot batch in spec')).toBeInTheDocument();

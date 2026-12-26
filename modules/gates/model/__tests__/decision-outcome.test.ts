@@ -78,6 +78,8 @@ describe('gateSnapshot', () => {
     const snapshot = gateSnapshot({ ...project, financials }, '2026-12-10T00:00:00.000Z');
 
     expect(snapshot).toEqual({
+      projectHeader: { name: project.name, description: project.description, sponsor: project.sponsor, lead: project.lead },
+      financialContext: { gate: 3, trackType: 'commercial', resourcesRemainingUnit: 'dollars', noEcvReason: null },
       gateNumber: 3,
       capturedAt: '2026-12-10T00:00:00.000Z',
       ecv: financials.ecv,

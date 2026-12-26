@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
-import type { Scenario } from '@/modules/scenarios/model/scenario';
+import type { OptimizerSettings, Scenario } from '@/modules/scenarios/model/scenario';
 import { calculateScenarioResult } from '@/modules/scenarios/model/scenario-engine';
 import { BudgetOptimizerCard, parseBudget } from './BudgetOptimizerCard';
 import { ScenarioDecisions } from './ScenarioDecisions';
@@ -61,6 +61,10 @@ export function ScenarioPageContent() {
   const [untouchedIds, setUntouchedIds] = useState(includedIds);
   const [compareToBaseline, setCompareToBaseline] = useState(false);
   const [budget, setBudget] = useState('');
+  // Only a successful run changes the settings saved with the selection. The budget being tried can differ.
+  const [optimizer, setOptimizer] = useState<OptimizerSettings>();
+  const [draft, setDraft] = useState(0);
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     if (!isScenariosHydrated) {
@@ -83,19 +87,25 @@ export function ScenarioPageContent() {
     return calculateScenarioResult(prismProjects, allActiveIds);
   }, [activeProjects, compareToBaseline, prismProjects]);
 
-  function handleToggle(projectId: string) {
-    setIncludedIds((prev) =>
-      prev.includes(projectId)
-        ? prev.filter((id) => id !== projectId)
-        : [...prev, projectId],
-    );
+  function select(ids: string[], settings?: OptimizerSettings) {
+    setIncludedIds(ids);
+    setOptimizer(settings);
   }
 
-  function show(scenario: Scenario) {
-    setActiveScenarioId(scenario.id);
-    setLoadedVersion(scenario.updatedAt);
-    setScenarioName(scenario.name);
-    setIncludedIds(scenario.includedProjectIds);
+  function handleToggle(projectId: string) {
+    select(includedIds.includes(projectId) ? includedIds.filter((id) => id !== projectId) : [...includedIds, projectId]);
+  }
+
+  function show(scenario?: Scenario) {
+    setActiveScenarioId(scenario?.id ?? null);
+    setLoadedVersion(scenario?.updatedAt ?? null);
+    setScenarioName(scenario?.name ?? NEW_NAME);
+    const ids = scenario?.includedProjectIds ?? activeProjects.map((project) => project.id);
+    select(ids, scenario?.optimizer);
+    setUntouchedIds(ids);
+    setBudget(scenario?.optimizer ? String(scenario.optimizer.budget) : '');
+    // An explicit load, including after a conflict, starts a fresh Undo history.
+    setDraft((value) => value + 1);
   }
 
   async function handleSave() {
@@ -107,11 +117,14 @@ export function ScenarioPageContent() {
       show(activeScenario);
       toast.error(`Someone else changed “${activeScenario.name}”, so your change was not saved. Their version is shown.`);
     } else if (activeScenario) {
-      const saving = updateScenario(activeScenario.id, { name, includedProjectIds: included });
+      const saving = updateScenario(activeScenario.id, { name, includedProjectIds: included, optimizer });
       setLoadedVersion(useStore.getState().scenarios.find((s) => s.id === activeScenario.id)?.updatedAt ?? null);
       if (await saving) toast.success(`Scenario "${name}" updated.`);
     } else {
-      show(createScenario(name, included, (saved) => saved && toast.success(`Scenario "${name}" saved.`)));
+      const created = createScenario(name, included, (saved) => saved && toast.success(`Scenario "${name}" saved.`), optimizer);
+      setActiveScenarioId(created.id);
+      setLoadedVersion(created.updatedAt);
+      setScenarioName(created.name);
     }
   }
 
@@ -129,11 +142,7 @@ export function ScenarioPageContent() {
 
   function handleLoadScenario(id: string) {
     if (id === '__new__') {
-      setActiveScenarioId(null);
-      setScenarioName(NEW_NAME);
-      const ids = activeProjects.map((project) => project.id);
-      setIncludedIds(ids);
-      setUntouchedIds(ids);
+      show();
       return;
     }
     const s = scenarios.find((sc) => sc.id === id);
@@ -155,7 +164,7 @@ export function ScenarioPageContent() {
               maxLength={200}
               className="h-9 w-52"
             />
-            <Button size="sm" onClick={() => void handleSave()} className="h-9 gap-1.5">
+            <Button size="sm" disabled={running} onClick={() => void handleSave()} className="h-9 gap-1.5">
               <Save className="h-3.5 w-3.5" />
               {activeScenario ? 'Update' : 'Save'}
             </Button>
@@ -230,11 +239,14 @@ export function ScenarioPageContent() {
       </div>
 
       <BudgetOptimizerCard
+        key={draft}
+        optimizer={optimizer}
+        onRunningChange={setRunning}
         projects={activeProjects}
         includedIds={includedIds}
         budget={budget}
         onBudgetChange={setBudget}
-        onSelect={setIncludedIds}
+        onSelect={select}
       />
 
       {/* Two-column layout */}
@@ -243,7 +255,7 @@ export function ScenarioPageContent() {
           activeProjects={activeProjects}
           includedIds={includedIds}
           onToggle={handleToggle}
-          onSetAll={setIncludedIds}
+          onSetAll={select}
         />
         <ScenarioMetrics
           includedProjectIds={includedIds}

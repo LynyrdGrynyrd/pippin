@@ -19,6 +19,11 @@ const rows = (list: string) =>
     .map((row) => row.textContent);
 
 describe('ScenarioDecisions', () => {
+  it('keeps a red flag visible when the scenario funds the project', () => {
+    render(<ScenarioDecisions projects={PROJECTS} includedIds={['flagged']} />);
+    expect(rows('Fund')[0]).toMatch(/^FlaggedRed Flag now/);
+  });
+
   it('sorts the projects into fund and hold, each with where it stands now', () => {
     render(<ScenarioDecisions projects={PROJECTS} includedIds={['runs', 'waits']} />);
     expect(screen.getByRole('heading', { name: 'Fund 2' })).toBeInTheDocument();

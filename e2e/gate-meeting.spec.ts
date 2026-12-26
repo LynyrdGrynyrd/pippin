@@ -13,9 +13,6 @@ async function printedPages(page: Page, format: 'Letter' | 'A4') {
   return (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
 }
 
-const answer = (dialog: Locator, criterion: string | RegExp, value: 'Yes' | 'No') =>
-  dialog.getByRole('radiogroup', { name: criterion }).getByRole('radio', { name: value, exact: true }).click();
-
 test.describe('Gate meeting', () => {
   let errors: string[];
   test.beforeEach(async ({ page }) => {
@@ -41,8 +38,15 @@ test.describe('Gate meeting', () => {
     await page.getByRole('button', { name: `Record decision for ${CHEM_PE}` }).click();
     const dialog = page.getByRole('dialog', { name: 'Gate 4 Review' });
     await expect(dialog).toHaveAccessibleDescription(CHEM_PE);
-    await dialog.getByRole('button', { name: 'All met' }).click();
-    await answer(dialog, /^Regulatory file complete/, 'No');
+    const file = dialog.getByRole('radiogroup', { name: /^Regulatory file complete/ });
+    await file.getByRole('radio', { name: 'Yes' }).press('ArrowRight');
+    await expect(file.getByRole('radio', { name: 'No' })).toBeChecked();
+    const bulk = dialog.getByRole('group', { name: 'Must meet' }).getByRole('button');
+    await expect(bulk).toHaveAccessibleName('Yes to remaining');
+    await bulk.press('Enter');
+    await expect(file.getByRole('radio', { name: 'No' })).toBeChecked();
+    await expect(bulk).toBeFocused();
+    await expect(bulk).toBeDisabled();
     await dialog.getByRole('toolbar', { name: 'Margin target met' }).getByRole('button', { name: 'Score 6 of 10' }).click();
     await expect(dialog.getByRole('radio', { name: 'Go', exact: true })).toBeDisabled();
     await expect(dialog.getByText(/^Go needs every must-meet at Yes, and “Regulatory file complete/)).toBeVisible();
@@ -68,6 +72,7 @@ test.describe('Gate meeting', () => {
       await expect(page.getByText(/^Gate 4 Decision · /)).toBeVisible();
       const region = (name: string) => page.getByRole('region', { name });
       await expect(region('Numbers When Recorded')).toContainText(/ECV \(Gate 4\)\$[\d.]+M/);
+      await expect(region('Gate 4 Criteria').getByRole('listitem').filter({ hasText: 'Customer lab trials passed' })).toContainText('Yes');
       await expect(region('Gate 4 Criteria').getByRole('listitem').filter({ hasText: 'Regulatory file complete' })).toContainText('No');
       await expect(region('Gate 4 Criteria').getByRole('listitem').filter({ hasText: 'Margin target met' })).toContainText('6 of 10');
       await expect(region('Decision')).toContainText('Conditional Go');
@@ -85,9 +90,24 @@ test.describe('Gate meeting', () => {
     await page.goto(PROJECT);
     await expect(page.getByRole('link', { name: /^Print the Gate 4 review/ })).toHaveCount(1);
     await expect(page.getByRole('link', { name: /^Print the Gate 3 review/ })).toHaveCount(1);
+    // The signed copy keeps the facts the meeting saw, even after a handover.
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await page.getByLabel('Project Name').fill('PE film after handover');
+    await page.getByLabel('Sponsor').fill('New sponsor');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Project updated')).toBeVisible();
+    await page.getByRole('link', { name: /^Print the Gate 4 review/ }).click();
+    await expect(page).toHaveURL(/\/one-pager\?review=/);
+    await page.reload();
+    const sheet = page.getByRole('article');
+    await expect(sheet).toContainText(CHEM_PE);
+    await expect(sheet).not.toContainText('New sponsor');
+    await page.goto(PROJECT);
     // The coming gate's sheet moved on.
     await page.getByRole('link', { name: 'One-pager' }).click();
     await expect(page.getByText(/^Gate 5 Review · Testing · /)).toBeVisible();
+    await expect(sheet).toContainText('PE film after handover');
+    await expect(sheet).toContainText('New sponsor');
   });
 
   test('recording with errors brings the first one into view, whatever is on screen', { tag: '@engines' }, async ({ page }) => {
@@ -189,19 +209,22 @@ test.describe('Gate meeting', () => {
 
   test('a second tab with the same review open records nothing once the first has decided', { tag: '@engines' }, async ({ page, context }) => {
     const antimicrobial = '/pipeline/proj-antimicrobial-mb';
-    const fillIn = async (tab: Page) => {
+    const openReview = async (tab: Page) => {
       await tab.goto(antimicrobial);
       await tab.getByRole('button', { name: 'Record the Gate 4 decision' }).click();
-      const dialog = tab.getByRole('dialog', { name: 'Gate 4 Review' });
-      await dialog.getByRole('button', { name: 'All met' }).click();
-      await dialog.getByRole('radio', { name: 'Go', exact: true }).click();
-      await dialog.getByLabel(/^Rationale/).fill(RATIONALE);
-      await dialog.getByLabel(/^Next gate date/).fill('2027-08-01');
-      return dialog;
+      return tab.getByRole('dialog', { name: 'Gate 4 Review' });
     };
+    const mine = await openReview(page);
+    await mine.getByRole('button', { name: 'All met' }).click();
+    await mine.getByRole('radio', { name: 'Go', exact: true }).click();
+    await mine.getByLabel(/^Rationale/).fill(RATIONALE);
+    await mine.getByLabel(/^Next gate date/).fill('2027-08-01');
+
+    // The second tab opens the same browser's completed draft.
     const second = await context.newPage();
-    const mine = await fillIn(page);
-    const theirs = await fillIn(second);
+    const theirs = await openReview(second);
+    await expect(theirs.getByRole('button', { name: 'All answered' })).toBeDisabled();
+    await expect(theirs.getByRole('radio', { name: 'Go', exact: true })).toBeChecked();
 
     await mine.getByRole('button', { name: 'Record Review' }).click();
     await expect(mine).toBeHidden();

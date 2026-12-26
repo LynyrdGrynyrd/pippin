@@ -264,6 +264,8 @@ export const gateReviews = sqliteTable('gateReviews', {
 export const scenarios = sqliteTable('scenarios', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  /** JSON: OptimizerSettings */
+  optimizer: text('optimizer'),
   createdAt: integer('createdAt'),
   updatedAt: integer('updatedAt'),
 });

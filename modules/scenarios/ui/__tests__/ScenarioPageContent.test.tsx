@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useStore } from '@/composition/store';
@@ -127,9 +127,71 @@ describe('ScenarioPageContent', () => {
     await user.click(screen.getByRole('button', { name: 'Run' }));
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(stored()?.includedProjectIds).toEqual(['a']);
+    expect(stored()?.optimizer).toEqual({ budget: 9_000_000, method: 'pi' });
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(stored()?.includedProjectIds).toEqual(['a', 'b']);
+    expect(stored()).not.toHaveProperty('optimizer');
+  });
+
+  it('prevents saving the previous selection while the exact solver loads', async () => {
+    const user = userEvent.setup();
+    render(<ScenarioPageContent />);
+    await user.click(screen.getByRole('combobox', { name: 'Method' }));
+    await user.click(screen.getByRole('option', { name: /Highest total ECV/ }));
+    await user.type(screen.getByLabelText('Budget ($)'), '2000000');
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    await screen.findByRole('button', { name: 'Undo' });
+    expect(save).toBeEnabled();
+    expect(useStore.getState().scenarios).toEqual([SAVED]);
+  });
+
+  it('restores the successful run with its selection, even after a failed attempt, and clears it on manual edits', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ScenarioPageContent />);
+    const budget = () => screen.getByLabelText('Budget ($)');
+    const method = () => screen.getByRole('combobox', { name: 'Method' });
+    const run = () => user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(method());
+    await user.click(screen.getByRole('option', { name: /Highest total ECV/ }));
+    await user.type(budget(), '4539999');
+    await run();
+    await screen.findByRole('button', { name: 'Undo' });
+    await user.clear(budget());
+    await user.type(budget(), '1');
+    await run();
+    expect(screen.getByText(/Nothing fits/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const saved = useStore.getState().scenarios.at(-1);
+    expect(saved?.optimizer).toEqual({ method: 'exact', budget: 4_539_999 });
+
+    unmount();
+    render(<ScenarioPageContent />);
+    await user.click(screen.getByRole('combobox', { name: 'Load saved scenario' }));
+    await user.click(screen.getByRole('option', { name: 'My Scenario' }));
+    expect(budget()).toHaveValue('4,539,999');
+    expect(method()).toHaveTextContent('Highest total ECV');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.getByText(/Current cost/)).toHaveTextContent('$4,539,999');
+    await user.clear(budget());
+    await user.type(budget(), '2000000');
+    await user.click(method());
+    await user.click(screen.getByRole('option', { name: /Rank by PI/ }));
+    await run();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(budget()).toHaveValue('4,539,999');
+    expect(method()).toHaveTextContent('Highest total ECV');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(useStore.getState().scenarios.at(-1)?.optimizer).toEqual(saved?.optimizer);
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(useStore.getState().scenarios.at(-1)).not.toHaveProperty('optimizer');
+    await loadSaved(user);
+    expect(budget()).toHaveValue('');
+    expect(method()).toHaveTextContent('Rank by PI');
   });
 
   it('lets a role without edit:projects try scenarios but not save or delete them', async () => {

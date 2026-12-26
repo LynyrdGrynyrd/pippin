@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Loader2, Undo2 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Button } from '@/shared/ui/button';
@@ -10,16 +10,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CitationLink } from '@/shared/components/CitationLink';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { FieldError } from '@/shared/components/FieldError';
-import { formatCurrencyShort } from '@/shared/lib/format-utils';
+import { BudgetSchema, type OptimizerSettings } from '@/modules/scenarios/model/scenario';
 import {
   calculateScenarioResult,
+  cents,
   isFundable,
   leftOutReason,
   optimizePortfolio,
 } from '@/modules/scenarios/model/scenario-engine';
 import type { PrismProject } from '@/modules/projects/model';
 
-type Method = 'pi' | 'exact';
+type Method = OptimizerSettings['method'];
+
+// A dollar can change which project fits. Abbreviated millions hide that boundary.
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2,
+}).format;
+
+function balance(cost: number, budget: number) {
+  const left = (cents(budget) - cents(cost)) / 100;
+  return left < 0 ? `${dollars(-left)} over budget` : `${dollars(left)} left`;
+}
 
 const METHOD_LABELS: Record<Method, string> = {
   pi: 'Rank by PI (Cooper)',
@@ -43,17 +54,17 @@ interface Funding {
   funded: string[];
   /** The selection it replaced, for Undo. */
   before: string[];
+  beforeOptimizer: OptimizerSettings | undefined;
   /** With the exact method: how much more ECV its set holds than ranking by PI funds. */
   gain: number | null;
   /** The projects' versions it was worked out from (`versionsOf`): once one moves, the answer goes. */
   madeFrom: string;
 }
 
-type Run =
+type Attempt =
   | { kind: 'running' }
   | { kind: 'failed'; message: string }
-  | { kind: 'nothing'; message: string; madeFrom: string }
-  | ({ kind: 'funded' } & Funding);
+  | { kind: 'nothing'; message: string; madeFrom: string };
 
 interface BudgetOptimizerCardProps {
   /** The open projects, the ones a budget can fund. */
@@ -62,13 +73,14 @@ interface BudgetOptimizerCardProps {
   /** The budget as typed; the page holds it, since the scenario's cost is read against it. */
   budget: string;
   onBudgetChange: (budget: string) => void;
-  onSelect: (ids: string[]) => void;
+  optimizer?: OptimizerSettings | undefined;
+  onRunningChange?: (running: boolean) => void;
+  onSelect: (ids: string[], optimizer?: OptimizerSettings) => void;
 }
 
-/** A budget as a number above $0, or null. */
+/** A positive budget in dollars and cents, or null. */
 export function parseBudget(budget: string): number | null {
-  const amount = budget.trim() === '' ? NaN : Number(budget);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+  return budget.trim() ? BudgetSchema.safeParse(Number(budget)).data ?? null : null;
 }
 
 const versionsOf = (projects: PrismProject[]) => projects.map(({ id, updatedAt }) => `${id} ${updatedAt}`).join();
@@ -79,22 +91,33 @@ function nothingToFund(projects: PrismProject[], budget: number): string | null 
   const costs = projects.filter(isFundable).map((p) => p.financials.resourcesRemaining);
   if (costs.length === 0) return 'Nothing to fund at any budget.';
   const cheapest = Math.min(...costs);
-  return cheapest > budget
-    ? `Nothing fits ${formatCurrencyShort(budget)}: the cheapest project worth funding costs ${formatCurrencyShort(cheapest)}.`
+  return cents(cheapest) > cents(budget)
+    ? `Nothing fits ${dollars(budget)}: the cheapest project worth funding costs ${dollars(cheapest)}.`
     : null;
 }
 
-export function BudgetOptimizerCard({ projects, includedIds, budget, onBudgetChange, onSelect }: BudgetOptimizerCardProps) {
-  const [method, setMethod] = useState<Method>('pi');
+export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, onBudgetChange, onSelect, onRunningChange }: BudgetOptimizerCardProps) {
+  const [method, setMethod] = useState<Method>(optimizer?.method ?? 'pi');
   // Run pressed without a budget it can use: the error shows even on an empty box.
   const [runTried, setRunTried] = useState(false);
-  const [run, setRun] = useState<Run | null>(null);
+  // A failed attempt leaves the selection, and therefore the Undo that goes with it, alone.
+  const [funding, setFunding] = useState<Funding | null>(null);
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
   const budgetRef = useRef<HTMLInputElement>(null);
   const runRef = useRef<HTMLButtonElement>(null);
 
   const amount = parseBudget(budget);
   const budgetError = (budget !== '' || runTried) && amount === null;
-  const running = run?.kind === 'running';
+  const running = attempt?.kind === 'running';
+  useLayoutEffect(() => onRunningChange?.(running), [onRunningChange, running]);
+  const versions = versionsOf(projects);
+  const result = funding?.funded === includedIds && funding.madeFrom === versions ? funding : null;
+  const cost = result || optimizer ? calculateScenarioResult(projects, includedIds).totalResources : 0;
+  // Loading the exact solver can take longer than a user takes to edit the draft or switch scenarios.
+  const revision = useRef(0);
+  useLayoutEffect(() => () => {
+    revision.current++;
+  }, [versions, includedIds, budget, method]);
 
   async function handleRun() {
     if (amount === null) {
@@ -103,43 +126,57 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, onBudgetCha
       return;
     }
     if (running) return;
-    const madeFrom = versionsOf(projects);
+    const madeFrom = versions;
     const nothing = nothingToFund(projects, amount);
     if (nothing !== null) {
-      setRun({ kind: 'nothing', message: nothing, madeFrom });
+      setAttempt({ kind: 'nothing', message: nothing, madeFrom });
       return;
     }
     const byPi = optimizePortfolio(projects, amount);
     // A second run in a row keeps the first one's starting point: Undo goes back to the user's own selection.
-    const before = run?.kind === 'funded' && run.funded === includedIds ? run.before : includedIds;
+    const before = result ? result.before : includedIds;
+    const beforeOptimizer = result ? result.beforeOptimizer : optimizer;
     const fund = (funded: string[], gain: number | null) => {
-      onSelect(funded);
-      setRun({ kind: 'funded', budget: amount, funded, before, gain, madeFrom });
+      onSelect(funded, { budget: amount, method });
+      setFunding({ budget: amount, funded, before, beforeOptimizer, gain, madeFrom });
+      setAttempt(null);
     };
     if (method === 'pi') {
       fund(byPi, null);
       return;
     }
-    setRun({ kind: 'running' });
+    setAttempt({ kind: 'running' });
+    const started = revision.current;
     try {
       const { optimizePortfolioExact } = await import('@/modules/scenarios/model/optimizer-milp');
       // Yield a frame so the spinner paints before the solver blocks.
       await new Promise((resolve) => setTimeout(resolve, 0));
+      if (started !== revision.current) {
+        setAttempt(null);
+        return;
+      }
       const exact = optimizePortfolioExact(projects, amount);
       if (exact === null) {
-        setRun({ kind: 'failed', message: 'No exact answer found for these projects. The selection has not changed.' });
+        setAttempt({ kind: 'failed', message: 'No exact answer found for these projects. The selection has not changed.' });
         return;
       }
       const worth = (ids: string[]) => calculateScenarioResult(projects, ids).totalEcv;
       fund(exact, worth(exact) - worth(byPi));
     } catch (error) {
-      setRun({ kind: 'failed', message: `The optimizer failed: ${error instanceof Error ? error.message : 'unknown error'}` });
+      setAttempt(started === revision.current
+        ? { kind: 'failed', message: `The optimizer failed: ${error instanceof Error ? error.message : 'unknown error'}` }
+        : null);
     }
   }
 
-  function handleUndo({ before }: Funding) {
-    onSelect(before);
-    setRun(null);
+  function handleUndo({ before, beforeOptimizer }: Funding) {
+    onSelect(before, beforeOptimizer);
+    if (beforeOptimizer) {
+      setMethod(beforeOptimizer.method);
+      onBudgetChange(String(beforeOptimizer.budget));
+    }
+    setAttempt(null);
+    setFunding(null);
     // Undo goes with the result: the focus moves to Run, which stays.
     runRef.current?.focus();
   }
@@ -197,31 +234,39 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, onBudgetCha
               Run
             </Button>
           </div>
-          {budgetError && <FieldError id="optimizer-budget-error">Enter a budget above $0.</FieldError>}
+          {budgetError && (
+            <FieldError id="optimizer-budget-error">
+              {Number(budget) > 0 ? 'Enter a budget in dollars and cents.' : 'Enter a budget above $0.'}
+            </FieldError>
+          )}
         </div>
 
         {/* Always on the page, so a screen reader hears each result as it lands. */}
         <div role="status">
-          {(run?.kind === 'failed' || (run?.kind === 'nothing' && run.madeFrom === versionsOf(projects))) && (
+          {(attempt?.kind === 'failed' || (attempt?.kind === 'nothing' && attempt.madeFrom === versions)) && (
             <div className="mt-4 flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-sm">
               <p className="flex items-start gap-1.5">
                 <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                {run.message}
+                {attempt.message}
               </p>
-              {run.kind === 'nothing' && <LeftOut projects={projects} funded={[]} />}
+              {attempt.kind === 'nothing' && <LeftOut projects={projects} funded={[]} />}
             </div>
           )}
-          {run?.kind === 'funded' && run.funded === includedIds && run.madeFrom === versionsOf(projects) && (
+          {result && !running && (
             <div className="mt-4 flex flex-col gap-2 rounded-md border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">{fundedText(projects, run)}</p>
-                <Button variant="outline" size="sm" onClick={() => handleUndo(run)}>
+                <p className="font-medium">{attempt && 'Previous run · '}{fundedText(projects.length, cost, result)}</p>
+                <Button variant="outline" size="sm" onClick={() => handleUndo(result)}>
                   <Undo2 aria-hidden className="mr-1 h-3.5 w-3.5" />
                   Undo
                 </Button>
               </div>
-              <LeftOut projects={projects} funded={run.funded} />
+              <p>{METHOD_LABELS[result.gain === null ? 'pi' : 'exact']} · {balance(cost, result.budget)}</p>
+              {!attempt && <LeftOut projects={projects} funded={result.funded} />}
             </div>
+          )}
+          {!result && optimizer && !running && (
+            <RunContext settings={optimizer} cost={cost} />
           )}
         </div>
       </CardContent>
@@ -229,12 +274,20 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, onBudgetCha
   );
 }
 
-/** "Funds 5 of 9 projects for $4.7M of the $5.0M budget.", and what the exact method gained on ranking by PI. */
-function fundedText(projects: PrismProject[], { funded, budget, gain }: Funding): string {
-  const cost = calculateScenarioResult(projects, funded).totalResources;
-  const text = `Funds ${funded.length} of ${projects.length} ${projects.length === 1 ? 'project' : 'projects'} for ${formatCurrencyShort(cost)} of the ${formatCurrencyShort(budget)} budget.`;
+/** A saved selection is valued against today's projects. Only a fresh run can claim an optimum. */
+function RunContext({ settings: { budget, method }, cost }: { settings: OptimizerSettings; cost: number }) {
+  return (
+    <p className="mt-3 text-sm">
+      Last run · {METHOD_LABELS[method]} · {dollars(budget)} budget. Current cost {dollars(cost)} · {balance(cost, budget)}.
+    </p>
+  );
+}
+
+/** What fits and what the exact method gained on ranking by PI. */
+function fundedText(count: number, cost: number, { funded, budget, gain }: Funding): string {
+  const text = `Funds ${funded.length} of ${count} ${count === 1 ? 'project' : 'projects'} for ${dollars(cost)} of the ${dollars(budget)} budget.`;
   if (gain === null) return text;
-  return `${text} ${gain > 0 ? `${formatCurrencyShort(gain)} more ECV than ranking by PI.` : 'Ranking by PI reaches the same ECV.'}`;
+  return `${text} ${gain > 0 ? `${dollars(gain)} more ECV than ranking by PI.` : 'Ranking by PI reaches the same ECV.'}`;
 }
 
 /** Every project the run did not fund, by name, under the reason: the ones only the budget left out come first. */
