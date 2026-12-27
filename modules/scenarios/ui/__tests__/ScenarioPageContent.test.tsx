@@ -8,6 +8,7 @@ import { savesSettled } from '@/composition/store/shared-records';
 import { STORAGE_KEYS } from '@/platform/storage/client-storage';
 import { axe } from 'vitest-axe';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
+import { runInputs } from '@/modules/scenarios/model/funding-analysis';
 import type { Scenario } from '@/modules/scenarios/model/scenario';
 import { ScenarioPageContent } from '../ScenarioPageContent';
 
@@ -304,7 +305,7 @@ describe('ScenarioPageContent', () => {
     await user.click(screen.getByRole('button', { name: 'Run' }));
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(stored()?.includedProjectIds).toEqual(['a']);
-    expect(stored()?.optimizer).toEqual({ budget: 9_000_000, method: 'pi' });
+    expect(stored()?.optimizer).toMatchObject({ budget: 9_000_000, method: 'pi', inputs: [{ included: true }, { included: false }] });
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(stored()?.includedProjectIds).toEqual(['a', 'b']);
@@ -326,7 +327,7 @@ describe('ScenarioPageContent', () => {
     expect(useStore.getState().scenarios).toEqual([SAVED]);
   });
 
-  it('restores the successful run with its selection, even after a failed attempt, and clears it on manual edits', async () => {
+  it('restores the successful run with its selection, even after a failed attempt, and protects it on manual edits', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<ScenarioPageContent />);
     const budget = () => screen.getByLabelText('Budget ($)');
@@ -343,7 +344,7 @@ describe('ScenarioPageContent', () => {
     expect(screen.getByText(/Nothing fits/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const saved = useStore.getState().scenarios.at(-1);
-    expect(saved?.optimizer).toEqual({ method: 'exact', budget: 4_539_999 });
+    expect(saved?.optimizer).toMatchObject({ method: 'exact', budget: 4_539_999, inputs: [{ included: true }, { included: true }] });
 
     unmount();
     render(<ScenarioPageContent />);
@@ -364,8 +365,8 @@ describe('ScenarioPageContent', () => {
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(useStore.getState().scenarios.at(-1)?.optimizer).toEqual(saved?.optimizer);
     await user.click(screen.getByRole('button', { name: 'None' }));
-    await user.click(screen.getByRole('button', { name: 'Update' }));
-    expect(useStore.getState().scenarios.at(-1)).not.toHaveProperty('optimizer');
+    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
+    expect(useStore.getState().scenarios.at(-1)?.optimizer).toEqual(saved?.optimizer);
     await loadSaved(user);
     expect(budget()).toHaveValue('');
     expect(method()).toHaveTextContent('Rank by PI');
@@ -385,5 +386,83 @@ describe('ScenarioPageContent', () => {
     expect(screen.getByRole('checkbox', { name: /^Beta/ })).not.toBeChecked();
     expect(screen.queryByRole('textbox', { name: 'Scenario name' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Save|Update|Delete)$/ })).toBeNull();
+  });
+
+  it('keeps the required project and its budget on the original when making a manual copy', async () => {
+    const user = userEvent.setup();
+    const optimizer = { method: 'exact' as const, budget: 3_600_000, excludeOnHold: true,
+      rules: [{ type: 'must' as const, projectId: 'a' }], inputs: runInputs(useStore.getState().prismProjects, ['a', 'b']) };
+    useStore.setState({ scenarios: [{ ...SAVED, optimizer }] });
+    render(<ScenarioPageContent />);
+    await loadSaved(user);
+    expect(screen.getByRole('button', { name: /Exclude projects on hold/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('checkbox', { name: /^Alpha/ }));
+    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
+    expect(screen.getByText(/Must fund Alpha/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save a manual copy' }));
+    await user.click(screen.getByRole('button', { name: 'Save copy' }));
+    expect(stored()).toStrictEqual({ ...SAVED, optimizer });
+    expect(useStore.getState().scenarios.at(-1)).not.toHaveProperty('optimizer');
+    await loadSaved(user);
+    expect(screen.getByLabelText('Budget ($)')).toHaveValue('3,600,000');
+    expect(screen.getByRole('checkbox', { name: /^Alpha/ })).toBeChecked();
+    act(() => useStore.setState({ prismProjects: [useStore.getState().prismProjects[1]!] }));
+    expect(screen.getByText(/Inputs changed/)).toHaveTextContent('Alpha');
+    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    expect(await screen.findByText(/cannot fund Alpha/i)).toBeVisible();
+    expect(stored()?.includedProjectIds).toEqual(['a', 'b']);
+  });
+
+  it('lists sensitivity and joint break-even in both the comparison and the printable brief', async () => {
+    const user = userEvent.setup();
+    const projects = useStore.getState().prismProjects;
+    const optimizer = { method: 'exact' as const, budget: 3_600_000,
+      rules: [{ type: 'joint' as const, projectId: 'a', otherId: 'b', amount: 100_000, reason: 'Use the same tooling' }],
+      inputs: runInputs(projects, ['a', 'b']) };
+    useStore.setState({ scenarios: [{ ...SAVED, optimizer }, { ...SAVED, id: 'alt', name: 'Alpha only', includedProjectIds: ['a'] }] });
+    render(<ScenarioPageContent />);
+    await loadSaved(user);
+    await user.click(screen.getByRole('button', { name: 'Compare scenarios' }));
+    await user.click(screen.getByRole('combobox', { name: 'Compare with' }));
+    await user.click(screen.getByRole('option', { name: 'Alpha only' }));
+    for (const brief of [false, true]) {
+      if (brief) await user.click(screen.getByRole('button', { name: 'Funding brief' }));
+      const region = screen.getByRole('region', { name: 'Selection changes' });
+      expect(region).toHaveTextContent('+$1,212,500');
+      expect(region).toHaveTextContent('Use the same tooling');
+      expect(region).toHaveTextContent(/break-even/i);
+      expect(region).toHaveTextContent('Pc');
+    }
+    expect(screen.getByRole('button', { name: 'Print brief' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Back to scenario' }));
+    expect(screen.getByLabelText('Budget ($)')).toHaveValue('3,600,000');
+  });
+
+  it('retains an on-hold project as a separate restart decision with its gate terms and uncertain assumption', async () => {
+    const user = userEvent.setup();
+    const alpha = makeProject({ id: 'a', name: 'Film', status: 'on-hold',
+      financials: { ...makeProject().financials, probabilityDevelopmentSuccess: 0.5 } });
+    useStore.setState({
+      prismProjects: [alpha], isGateReviewsHydrated: true, gateReviews: [{
+        id: 'g', projectId: 'a', decision: 'hold', gateNumber: 4, reviewDate: '2026-11-20', rationale: 'Waiting on samples',
+        attendees: [], deliverables: [], shouldMeet: [], mustMeet: [], createdAt: '', updatedAt: '',
+        after: { status: 'on-hold', stage: 'development', gateNumber: 3,
+          hold: { owner: 'Mina', reviewBy: '2027-01-20', reopenWhen: 'Obtain lab results' } },
+      }],
+    });
+    render(<ScenarioPageContent />);
+    await user.type(screen.getByLabelText('Budget ($)'), '2000000');
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    const funded = screen.getByRole('list', { name: 'Fund' });
+    expect(funded).toHaveTextContent(/separate restart decision/i);
+    expect(funded).toHaveTextContent('Mina');
+    expect(funded).toHaveTextContent('Obtain lab results');
+    expect(screen.getByText(/Pd at 50% unconfirmed/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /Exclude projects on hold/ }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    expect(screen.getByRole('checkbox', { name: /^Film/ })).toBeChecked();
+    expect(useStore.getState().prismProjects[0]?.status).toBe('on-hold');
   });
 });

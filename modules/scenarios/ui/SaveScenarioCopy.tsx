@@ -13,10 +13,12 @@ const NAME_LIMIT = ScenarioSchema.shape.name.maxLength ?? 200;
 interface SaveScenarioCopyProps {
   name: string;
   disabled: boolean;
+  manual?: boolean;
   onSave: (name: string) => void;
 }
 
-export function SaveScenarioCopy({ name, disabled, onSave }: SaveScenarioCopyProps) {
+export function SaveScenarioCopy({ name, disabled, onSave, manual = false }: SaveScenarioCopyProps) {
+  const title = manual ? 'Save a manual copy' : 'Save a copy';
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const saved = useRef(false);
@@ -61,12 +63,13 @@ export function SaveScenarioCopy({ name, disabled, onSave }: SaveScenarioCopyPro
       >
         <Button type="button" size="sm" variant="outline" disabled={disabled}>
           <Copy aria-hidden="true" />
-          Save a copy
+          {title}
         </Button>
       </DialogTrigger>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Save a copy</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
+          {manual && <p className="text-sm">Only the selected projects will be copied. The copy has no budget, funding rules or optimizer result. Any saved original stays unchanged.</p>}
         </DialogHeader>
         <form noValidate onSubmit={save} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">

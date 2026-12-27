@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { CircleDashed, CirclePause, CirclePlay } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { SectionHeader } from '@/shared/components/SectionHeader';
-import { formatCurrencyShort, labelize } from '@/shared/lib/format-utils';
+import { formatCurrencyShort, formatDate, labelize } from '@/shared/lib/format-utils';
 import { cn } from '@/shared/lib/utils';
 import { closingGate, remainingText, type PrismProject } from '@/modules/projects/model';
+import { currentHold, type GateReviewRecord } from '@/modules/gates/model';
+import { dollars } from './scenario-format';
 import { scenarioDecisions } from '@/modules/scenarios/model/scenario-engine';
 import type { ScenarioDecision } from '@/modules/scenarios/model/scenario';
 
@@ -17,18 +19,26 @@ function standing({ project, decision, changes }: ScenarioDecision): string {
   return `${labelize(project.status)} now`;
 }
 
-function DecisionRow({ row }: { row: ScenarioDecision }) {
+function DecisionRow({ row, reviews, brief }: { row: ScenarioDecision; reviews: GateReviewRecord[]; brief: boolean }) {
   const { project } = row;
+  const hold = currentHold(project, reviews);
+  const ecv = brief ? dollars : formatCurrencyShort;
   const gate = closingGate(project.processVariant, project.stage);
   const label = gate === null ? 'Open project' : `Gate ${gate} review`;
   return (
-    <li className="flex items-start justify-between gap-3 py-2">
-      <div className="min-w-0">
+    <li className="flex break-inside-avoid items-start justify-between gap-3 py-2">
+      <div className="min-w-0 wrap-anywhere">
         <p className="text-sm font-medium">{project.name}</p>
         <p className="text-xs text-muted-foreground">
-          {standing(row)} · {row.notValued ?? `ECV ${formatCurrencyShort(project.financials.ecv ?? 0)}`} ·{' '}
-          {remainingText(project)} still ahead
+          {standing(row)} · {row.notValued ?? `ECV ${ecv(project.financials.ecv ?? 0)}`} ·{' '}
+          {brief && !row.notValued ? dollars(project.financials.resourcesRemaining) : remainingText(project)} still ahead
         </p>
+        {row.decision === 'fund' && project.status === 'on-hold' && (
+          <p className="text-sm font-medium">Requires a separate restart decision.</p>
+        )}
+        {hold && (
+          <p className="text-sm">{hold.owner} · Review by {formatDate(hold.reviewBy)} · Reopen when {hold.reopenWhen}</p>
+        )}
       </div>
       {/* A decision is recorded in the project's gate review, which its page opens from the top. */}
       <Link
@@ -43,7 +53,9 @@ function DecisionRow({ row }: { row: ScenarioDecision }) {
 }
 
 /** What the selection asks the gatekeepers to decide, each with the gate review that records it. */
-export function ScenarioDecisions({ projects, includedIds }: { projects: PrismProject[]; includedIds: string[] }) {
+export function ScenarioDecisions({ projects, includedIds, reviews = [], brief = false }: {
+  projects: PrismProject[]; includedIds: string[]; reviews?: GateReviewRecord[]; brief?: boolean;
+}) {
   const rows = scenarioDecisions(projects, includedIds);
   if (rows.length === 0) return null;
   const notValued = rows.filter((row) => row.decision === 'not-valued');
@@ -57,16 +69,16 @@ export function ScenarioDecisions({ projects, includedIds }: { projects: PrismPr
       <CardHeader className="pb-2">
         <SectionHeader title="Decisions" className="mb-0" />
       </CardHeader>
-      <CardContent className={cn('grid gap-x-8 gap-y-4 md:grid-cols-2', columns.length === 3 && 'xl:grid-cols-3')}>
+      <CardContent className={cn('grid gap-x-8 gap-y-4 md:grid-cols-2 print:block print:space-y-4', columns.length === 3 && 'xl:grid-cols-3')}>
         {columns.map(({ title, Icon, rows: decisions }) => (
           <div key={title}>
-            <h3 className="flex items-center gap-1.5 text-base font-semibold">
+            <h3 className="flex break-after-avoid items-center gap-1.5 text-base font-semibold">
               <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               {title} {decisions.length}
             </h3>
             <ul aria-label={title} className="divide-y">
               {decisions.map((row) => (
-                <DecisionRow key={row.project.id} row={row} />
+                <DecisionRow key={row.project.id} row={row} reviews={reviews} brief={brief} />
               ))}
             </ul>
           </div>
