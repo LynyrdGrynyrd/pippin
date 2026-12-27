@@ -4,7 +4,7 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight, TrendingDown } from 'lucide-react';
 import { useStore } from '@/composition/store';
-import { chanceOfGain, ecvOutcomes, formatChance } from '@/modules/financials/model';
+import { chanceOfGain, ecvOutcomes, formatChance, unconfirmedEcvInputs } from '@/modules/financials/model';
 import { GateReviewDialog } from '@/modules/gates/ui/GateReviewDialog';
 import { PostLaunchBanner } from '@/modules/gates/ui/PostLaunchBanner';
 import { usePostLaunchReviews } from '@/modules/gates/ui/use-post-launch-reviews';
@@ -17,6 +17,7 @@ import {
   isActiveProject,
   isPrismComplete,
   isProductProject,
+  missingCosts,
   nextStep,
   noEcvReason,
   PROCESS_VARIANT_LABELS,
@@ -152,7 +153,10 @@ export function ProjectBand({
   const spark = product ? null : latestSparkResult(scorecards, project.id, gate ?? project.gateNumber);
   const { financials } = project;
   const formulaGate = ecvGate(project);
-  const noEcv = noEcvReason(project, formulaGate);
+  const noEcv = noEcvReason(project, formulaGate) ?? missingCosts(project, formulaGate);
+  const pending = noEcv === null ? unconfirmedEcvInputs(financials, formulaGate) : [];
+  const estimateNote = pending.length ? `Provisional · ${pending.join(', ')} at 50% unconfirmed` : null;
+  const average = financials.ecv !== null && financials.ecv < 0 ? 'Negative on' : 'On';
   const outcomes = noEcv === null ? ecvOutcomes(financials, formulaGate) : null;
   const calculations = currentEvaluation(project)?.calculations;
   const prism = calculations && isPrismComplete(calculations) ? calculations : null;
@@ -218,7 +222,7 @@ export function ProjectBand({
               formatCurrencyShort(financials.ecv)
             )
           }
-          note={noEcv ?? `${financials.ecv !== null && financials.ecv < 0 ? 'Negative on' : 'On'} average, Gate ${formulaGate} formula`}
+          note={noEcv ?? [`${average} average, Gate ${formulaGate} formula`, estimateNote].filter(Boolean).join(' · ')}
         />
         {product && (
           <>
@@ -226,7 +230,7 @@ export function ProjectBand({
             <Figure
               label="PI"
               value={noEcv !== null || financials.productivityIndex === undefined ? NO_VALUE : financials.productivityIndex.toFixed(2)}
-              {...(outcomes !== null && { note: `ECV per ${financials.resourcesRemainingUnit === 'dollars' ? 'dollar still to spend' : 'person-day still to come'}` })}
+              {...(outcomes !== null && { note: `${estimateNote ? 'Provisional · ' : ''}ECV per ${financials.resourcesRemainingUnit === 'dollars' ? 'dollar still to spend' : 'person-day still to come'}` })}
             />
             <Figure
               label="PRISM score"

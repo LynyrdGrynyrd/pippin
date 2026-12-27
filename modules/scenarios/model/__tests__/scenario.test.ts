@@ -33,3 +33,19 @@ describe('ScenarioSchema', () => {
     expect(ScenarioSchema.safeParse({ ...stored, optimizer }).success).toBe(false);
   });
 });
+
+describe('Saved funding assumptions', () => {
+  const plan = (rules: unknown[]) => ({
+    id: 'run', name: 'Committee', includedProjectIds: ['a', 'b'], createdAt: '', updatedAt: '',
+    optimizer: { budget: 100, method: 'exact', excludeOnHold: true, rules },
+  });
+  const benefit = { type: 'joint', projectId: 'a', otherId: 'b', amount: 30, reason: 'Shared tooling' };
+  it('retains rules and the hold exclusion', () => {
+    const scenario = plan([benefit, { type: 'must', projectId: 'a' }]);
+    expect(ScenarioSchema.parse(scenario)).toStrictEqual(scenario);
+  });
+
+  it.each([{ ...benefit, otherId: 'a' }, { ...benefit, amount: 0.001 }, { ...benefit, reason: ' ' }])('rejects malformed adjustments', (rule) => {
+    expect(ScenarioSchema.safeParse(plan([rule])).success).toBe(false);
+  });
+});

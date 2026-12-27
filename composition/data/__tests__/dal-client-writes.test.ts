@@ -167,6 +167,17 @@ describe('localStorage DAL: gateReviews.record', () => {
     await localStorageDAL.projects.list();
   });
 
+  it('keeps a legacy Hold intact across ordinary and bulk saves while allowing changes to other facts', async () => {
+    const held = { ...RECORDS.projects, status: 'on-hold' as const, updatedAt: T1 };
+    await localStorageDAL.projects.update(held.id, held);
+    await localStorageDAL.gateReviews.create({ ...review('hold'), decision: 'hold' });
+    const released = { ...held, status: 'active' as const, updatedAt: T2 };
+    await expect(localStorageDAL.projects.update(held.id, released)).rejects.toThrow('Record a gate review');
+    await expect(localStorageDAL.projects.saveTogether([{ id: held.id, base: T1, project: released }])).rejects.toThrow('Record a gate review');
+    await localStorageDAL.projects.update(held.id, { ...held, name: 'New name', updatedAt: T2 });
+    expect(stored('projects')).toMatchObject([{ name: 'New name', status: 'on-hold' }]);
+  });
+
   it('stores the review and the project together', async () => {
     await localStorageDAL.gateReviews.record(review('r1'), killed);
 

@@ -1,3 +1,4 @@
+import { hasLikelyYear } from '@/shared/lib/format-utils';
 import * as z from '@/shared/lib/zod';
 import { EcvSnapshotSchema, ProjectFinancialsSchema } from '@/modules/financials/model';
 import { PsModelConfigSchema } from '@/modules/prism/model';
@@ -121,13 +122,26 @@ export const GateSnapshotSchema = EcvSnapshotSchema.extend({
   psModel: PsModelConfigSchema.exactOptional(),
   /** When the probability inputs were last entered; absent when they never were. */
   probabilitiesSetAt: z.string().exactOptional(),
+  confirmedChances: z.array(z.string()).exactOptional(),
+  missingCost: z.string().exactOptional(),
   /** The assumptions due by the gate and any already proved wrong, in the words they had, with their answer; without `held`, untested. */
   assumptions: z.array(z.object({ text: z.string(), held: z.boolean().exactOptional() })).exactOptional(),
 });
 export type GateSnapshot = z.output<typeof GateSnapshotSchema>;
 
+/** A Hold belongs to a person, until the meeting evaluates the reopening test. */
+export const HoldFollowUpSchema = z.object({
+  owner: z.string().trim().min(1),
+  ownerId: z.string().min(1).exactOptional(),
+  reviewBy: z.iso.date().refine(hasLikelyYear),
+  reopenWhen: z.string().trim().min(1),
+});
+export type HoldFollowUp = z.output<typeof HoldFollowUpSchema>;
+
 /** Where the project stood just before or just after a decision. */
 export const GateProjectStateSchema = z.object({
+  /** The terms the meeting agreed. Older Hold records lack them. */
+  hold: HoldFollowUpSchema.exactOptional(),
   stage: StageGateStageSchema,
   gateNumber: z.number().int().min(1).max(5),
   status: PrismProjectStatusSchema,
@@ -186,6 +200,24 @@ export const GateReviewRecordSchema = z.object({
   path: ['conditions'],
 });
 export type GateReviewRecord = z.output<typeof GateReviewRecordSchema>;
+
+type HoldProject = Pick<z.output<typeof PrismProjectSchema>, 'status' | 'id'>;
+
+/** A manual pause has no standing Hold decision. Older decisions still need a recorded disposition. */
+export function gateHoldReview(project: HoldProject, reviews: readonly GateReviewRecord[]): GateReviewRecord | undefined {
+  if (project.status !== 'on-hold') return;
+  const latest = reviews.filter((review) => review.projectId === project.id).toSorted(byRecorded).at(-1);
+  return latest?.decision === 'hold' ? latest : undefined;
+}
+
+export const hasGateHold = (project: HoldProject, reviews: readonly GateReviewRecord[]) => gateHoldReview(project, reviews) !== undefined;
+export const currentHold = (project: HoldProject, reviews: readonly GateReviewRecord[]) => gateHoldReview(project, reviews)?.after?.hold;
+
+/** Required on new decisions only. Imports and historical sheets still read pre-follow-up reviews. */
+export function validHold(hold: HoldFollowUp | undefined, reviewDate: string): hold is HoldFollowUp {
+  return !!hold && HoldFollowUpSchema.safeParse(hold).success && z.iso.date().safeParse(reviewDate).success
+    && hasLikelyYear(reviewDate) && hold.reviewBy >= reviewDate;
+}
 
 /**
  * What the team brings to each gate: the work of the stage the gate closes.

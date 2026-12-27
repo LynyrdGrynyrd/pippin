@@ -1,6 +1,6 @@
 import * as z from '@/shared/lib/zod';
 import type { ImportedData } from '@/composition/data/import-export';
-import { STAGE_COSTS, enteredCost } from '@/modules/financials/model';
+import { STAGE_COSTS, enteredCost, unconfirmedEcvInputs } from '@/modules/financials/model';
 import { GateReviewDecisionSchema, byRecorded } from '@/modules/gates/model/gate-review';
 import { DEFAULT_PORTFOLIO_SETTINGS } from '@/modules/portfolio/model';
 import { generatePortfolioKpis, rankByProductivityIndex } from '@/modules/portfolio/model/portfolio-analytics';
@@ -16,10 +16,12 @@ import {
   compareNullLast,
   currentEvaluation,
   deriveFinancials,
+  ecvGate,
   getStageLabel,
   isActiveProject,
   isPrismComplete,
   isProductProject,
+  missingCosts,
   noEcvReason,
   noRank,
   openRisksAcross,
@@ -56,6 +58,8 @@ export const ProjectSummarySchema = z.object({
   lead: z.string(),
   ecv: z.number().nullable().describe('Expected Commercial Value in dollars, from today'),
   noEcvReason: z.string().nullable(),
+  unconfirmedEcvInputs: z.array(z.string()).optional().describe('ECV probabilities still at 50% without an individual confirmation. Empty if no ECV or no such inputs'),
+  missingCosts: z.string().nullable().optional().describe('Which dollar costs ahead are missing. Null for complete estimates or resources counted in days'),
   productivityIndex: z.number().nullable().describe('ECV over the resources still to be spent'),
   rank: z.number().nullable().describe('Place among open projects by Productivity Index, 1 first'),
   noRankReason: z.string().nullable(),
@@ -115,6 +119,8 @@ export const SummaryAnswerSchema = z.object({
   byStatus: z.record(z.string(), z.number()),
   totalEcv: z.number().describe('Sum of the ECV of the open projects that have one'),
   projectsWithEcv: z.number(),
+  projectsWithUnconfirmedEcvInputs: z.number().optional().describe('Open projects with ECV based on at least one unconfirmed 50% input'),
+  projectsWithMissingCosts: z.number().optional().describe('Open dollar projects with incomplete estimates for costs ahead'),
   ecvOfUnrankedProjects: z.number().describe('The part of totalEcv that rests on projects without a rank'),
   averagePsPrismEstimate: z.string().nullable(),
   projectsWithPrismScore: z.number(),
@@ -178,6 +184,14 @@ const countBy = (values: readonly string[]): Record<string, number> => {
   return counts;
 };
 
+function financialCaveats(project: PrismProject) {
+  const { financials } = project;
+  return {
+    unconfirmedEcvInputs: financials.ecv === null ? [] : unconfirmedEcvInputs(financials, ecvGate(project)),
+    missingCosts: financials.resourcesRemainingUnit === 'dollars' ? missingCosts(project) : null,
+  };
+}
+
 /** Each project as every answer gives it, by id. */
 export function summaries(data: PortfolioData): Map<string, ProjectSummary> {
   const ranks = new Map(rankByProductivityIndex(data.projects).map((row) => [row.projectId, row]));
@@ -202,6 +216,7 @@ export function summaries(data: PortfolioData): Map<string, ProjectSummary> {
           lead: project.lead,
           ecv: financials.ecv === null ? null : Math.round(financials.ecv),
           noEcvReason: noEcvReason(project),
+          ...financialCaveats(project),
           productivityIndex: financials.productivityIndex === undefined ? null : Number(financials.productivityIndex.toFixed(2)),
           rank: ranks.get(project.id)?.rank ?? null,
           noRankReason: isActiveProject(project) ? (noRank(project)?.reason ?? null) : 'Not an open project',
@@ -254,6 +269,7 @@ export function findProject(data: PortfolioData, asked: string): PrismProject {
 
 export function portfolioSummary(data: PortfolioData): z.output<typeof SummaryAnswerSchema> {
   const open = data.projects.filter(isActiveProject);
+  const caveats = open.map(financialCaveats);
   const kpis = generatePortfolioKpis(data.projects, data.ideas);
   return {
     portfolio: data.portfolio?.name ?? null,
@@ -263,6 +279,8 @@ export function portfolioSummary(data: PortfolioData): z.output<typeof SummaryAn
     byStatus: countBy(data.projects.map(({ status }) => status)),
     totalEcv: Math.round(kpis.totalPipelineValue),
     projectsWithEcv: kpis.valuedProjects,
+    projectsWithUnconfirmedEcvInputs: caveats.filter((item) => item.unconfirmedEcvInputs.length > 0).length,
+    projectsWithMissingCosts: caveats.filter((item) => item.missingCosts !== null).length,
     ecvOfUnrankedProjects: Math.round(kpis.unranked.value),
     averagePsPrismEstimate: kpis.avgPs === null ? null : formatPs(kpis.avgPs),
     projectsWithPrismScore: kpis.scoredProjects,

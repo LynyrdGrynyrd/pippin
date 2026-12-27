@@ -36,6 +36,11 @@ beforeEach(() => {
 afterEach(() => resetPrismProjectWriteQueueForTests());
 
 /** Puts the text in at once; a keystroke at a time is slow in jsdom. */
+const followUp = () => {
+  fill(screen.getByLabelText(/^Hold owner/), 'Bea');
+  fill(screen.getByLabelText(/^Review by/), '2099-01-01');
+  fill(screen.getByLabelText(/^Reopen when/), 'Pilot approval received');
+};
 const fill = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 const show = () => render(<GateReviewForm projectId={project.id} gateNumber={4} />);
 const answer = (criterion: string, value: 'Yes' | 'No') =>
@@ -46,6 +51,32 @@ const explain = async () => fill(screen.getByLabelText(/^Rationale/), RATIONALE)
 const nextGate = async () => fill(screen.getByLabelText(/^Next gate date/), '2027-06-01');
 const record = () => userEvent.click(screen.getByRole('button', { name: 'Record Review' }));
 const recorded = () => useStore.getState().gateReviews;
+
+it('links a teammate to the Hold and drops the link when that name is replaced', async () => {
+  const person = { id: 'owner', name: 'Bea' };
+  const { viewer, viewerRole } = useStore.getState();
+  useStore.setState({ viewer: { id: 'director', name: 'Ari' }, viewerRole: 'director' });
+  const roster = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([person]));
+  onTestFinished(() => {
+    roster.mockRestore();
+    useStore.setState({ viewer, viewerRole });
+  });
+  show();
+  await decide('Hold');
+  const choose = await screen.findByRole('combobox', { name: 'Assign to a teammate' });
+  choose.focus();
+  await userEvent.keyboard('{Enter}');
+  await userEvent.click(await screen.findByRole('option', { name: 'Bea' }));
+  expect(screen.getByLabelText(/^Hold owner/)).toHaveValue('Bea');
+  fill(screen.getByLabelText(/^Hold owner/), 'Kai');
+  await explain();
+  fill(screen.getByLabelText(/^Review by/), '2099-01-01');
+  fill(screen.getByLabelText(/^Reopen when/), 'Pilot approval received');
+  await record();
+  const terms = recorded()[0]?.after?.hold;
+  expect(terms?.owner).toBe('Kai');
+  expect(terms).not.toHaveProperty('ownerId');
+});
 
 describe('the gate criteria', () => {
   // The whole form with every part open and every error shown: slow in jsdom.
@@ -122,6 +153,7 @@ describe('the gate criteria', () => {
     expect(screen.getByRole('radio', { name: 'Go' })).toBeDisabled();
     expect(bulk).toHaveAttribute('aria-disabled', 'true');
     await decide('Hold');
+    followUp();
     fill(screen.getByLabelText(/^Rationale/), 'Waiting for another pilot batch.');
     await record();
     expect(recorded()[0]?.mustMeet).toEqual([
@@ -210,6 +242,7 @@ describe('an attendee nobody pressed Add for', () => {
   it('is recorded when typed in full, and opens its section when it is not', async () => {
     show();
     await decide('Hold');
+    followUp();
     await explain();
     const name = screen.getByLabelText('Name');
     fill(name, 'B. Gatekeeper');
@@ -235,6 +268,7 @@ describe('recording with errors', () => {
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Choose a decision', 'Rationale is required']);
 
     await decide('Hold');
+    followUp();
     expect(screen.queryByText('Choose a decision')).toBeNull();
     await record();
     expect(screen.getByLabelText(/^Rationale/)).toHaveFocus();
@@ -301,6 +335,7 @@ it('offers the printed page of the decision just recorded', async () => {
   const onClose = vi.fn();
   render(<GateReviewForm projectId={project.id} gateNumber={4} onClose={onClose} />);
   await decide('Hold');
+  followUp();
   await explain();
   await record();
 
@@ -425,6 +460,7 @@ describe('a review begun before the meeting', () => {
     });
     const first = show();
     await decide('Hold');
+    followUp();
     await explain();
     first.unmount();
     // A colleague updates the LCA status and clears the MRL, so nothing measures that one now.

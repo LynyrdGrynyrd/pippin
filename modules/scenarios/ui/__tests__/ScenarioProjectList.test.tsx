@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import { ScenarioProjectList } from '../ScenarioProjectList';
@@ -32,5 +32,18 @@ describe('ScenarioProjectList', () => {
     const heading = screen.getByText('AI Adoption');
     expect(heading.nextElementSibling?.textContent).toContain('Copilot');
     expect(heading.nextElementSibling?.textContent).not.toContain('Pigment');
+  });
+
+  it('finds a project outside the first thirty and keeps bulk actions scoped to the entire pool', () => {
+    const projects = Array.from({ length: 140 }, (_, i) => makeProject({ id: String(i), name: 'Project ' + i }));
+    const onSetAll = vi.fn();
+    render(<ScenarioProjectList activeProjects={projects} includedIds={['101']} onToggle={vi.fn()} onSetAll={onSetAll} />);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(30);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a project' }), { target: { value: 'project 10' } });
+    expect(screen.getByRole('checkbox', { name: /^Project 101/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Selected only' }));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(onSetAll).toHaveBeenCalledWith(projects.map((p) => p.id));
   });
 });

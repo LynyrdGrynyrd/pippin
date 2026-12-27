@@ -49,6 +49,16 @@ describe('ProjectBand', () => {
     useStore.setState({ prismProjects: [], gateReviews: [], isGateReviewsHydrated: true, loadGateReviews: vi.fn(), postLaunchReviews: [], scorecards: [] });
   });
 
+  it('marks unconfirmed inputs and withholds values until costs are supplied', () => {
+    const financials = { ...makeProject().financials, probabilityDevelopmentSuccess: 0.5 };
+    const { unmount } = band({ financials });
+    expect(figures()['ECV']).toContain('Pd at 50% unconfirmed');
+    expect(figures()['PI']).toContain('Provisional');
+    unmount();
+    band({ financials: { ...financials, validationCost: 0 } });
+    expect(figures()).toMatchObject({ ECV: '— | Testing cost not entered', PI: '—', 'Chance of a gain': '—' });
+  });
+
   // Robo-Picker at Gate 3: ECV $1,112,500, a 30% chance to earn more than it still costs.
   it('answers with stage, status, ECV, chance of a gain, PI, PRISM score, Ps and the next gate', async () => {
     const { container } = band({ nextGateDate: '2027-03-10' });

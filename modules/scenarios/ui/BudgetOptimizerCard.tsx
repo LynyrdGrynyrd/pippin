@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CitationLink } from '@/shared/components/CitationLink';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { FieldError } from '@/shared/components/FieldError';
-import { BudgetSchema, type OptimizerSettings, type ScenarioResult } from '@/modules/scenarios/model/scenario';
+import { FundingRules } from './FundingRules';
+import { runInputs } from '@/modules/scenarios/model/funding-analysis';
+import { BudgetSchema, type FundingRule, type OptimizerSettings, type ScenarioResult } from '@/modules/scenarios/model/scenario';
 import {
   calculateScenarioResult,
   cents,
@@ -41,6 +43,7 @@ const METHOD_CITATION = [
 
 interface Funding {
   budget: number;
+  settings: OptimizerSettings;
   /** The selection this run set; the result shows for as long as it is the one on the page. */
   funded: string[];
   /** The selection it replaced, for Undo. */
@@ -65,6 +68,8 @@ interface BudgetOptimizerCardProps {
   budget: string;
   onBudgetChange: (budget: string) => void;
   optimizer?: OptimizerSettings | undefined;
+  manualOverride?: boolean;
+  onPendingChange?: (pending: boolean) => void;
   onRunningChange?: (running: boolean) => void;
   onSelect: (ids: string[], optimizer?: OptimizerSettings) => void;
 }
@@ -87,8 +92,11 @@ function nothingToFund(projects: PrismProject[], budget: number): string | null 
     : null;
 }
 
-export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, onBudgetChange, onSelect, onRunningChange }: BudgetOptimizerCardProps) {
-  const [method, setMethod] = useState<Method>(optimizer?.method ?? 'pi');
+export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, onBudgetChange, onSelect, onRunningChange, onPendingChange, manualOverride }: BudgetOptimizerCardProps) {
+  const [excludeOnHold, setExcludeOnHold] = useState(!!optimizer?.excludeOnHold);
+  const [rules, setRules] = useState<FundingRule[]>(optimizer?.rules ?? []);
+  const holdCount = projects.filter((p) => p.status === 'on-hold').length;
+  const [method, setMethod] = useState<Method>(rules.length ? 'exact' : optimizer?.method ?? 'pi');
   // Run pressed without a budget it can use: the error shows even on an empty box.
   const [runTried, setRunTried] = useState(false);
   // A failed attempt leaves the selection, and therefore the Undo that goes with it, alone.
@@ -101,6 +109,10 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
   const budgetError = (budget !== '' || runTried) && amount === null;
   const running = attempt?.kind === 'running';
   useLayoutEffect(() => onRunningChange?.(running), [onRunningChange, running]);
+  const pending = (!!optimizer && (excludeOnHold || rules.length > 0) && (optimizer.budget !== amount || optimizer.method !== method)) ||
+    excludeOnHold !== !!optimizer?.excludeOnHold ||
+    JSON.stringify(rules) !== JSON.stringify(optimizer?.rules ?? []);
+  useLayoutEffect(() => onPendingChange?.(pending), [onPendingChange, pending]);
   const versions = versionsOf(projects);
   const result = funding?.funded === includedIds && funding.madeFrom === versions ? funding : null;
   const selection = result || optimizer ? calculateScenarioResult(projects, includedIds) : null;
@@ -109,7 +121,7 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
   const revision = useRef(0);
   useLayoutEffect(() => () => {
     revision.current++;
-  }, [versions, includedIds, budget, method]);
+  }, [versions, includedIds, budget, method, rules, excludeOnHold]);
 
   async function handleRun() {
     if (amount === null) {
@@ -119,18 +131,30 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
     }
     if (running) return;
     const madeFrom = versions;
-    const nothing = nothingToFund(projects, amount);
+    const pool = projects.filter((p) => !excludeOnHold || p.status !== 'on-hold');
+    const settings = { budget: amount, method, ...(excludeOnHold && { excludeOnHold }), ...(rules.length && { rules }) };
+    for (const rule of rules) {
+      if (rule.type !== 'must') continue;
+      const project = pool.find((p) => p.id === rule.projectId);
+      const name = project?.name ?? projects.find((p) => p.id === rule.projectId)?.name ??
+        optimizer?.inputs?.find((p) => p.id === rule.projectId)?.name ?? rule.projectId;
+      if (!project || !isFundable(project) || rules.some((r) => r.type === 'exclude' && r.projectId === rule.projectId)) {
+        setAttempt({ kind: 'failed', message: `Cannot fund ${name}. This required project is unavailable, excluded or ineligible. Review its rule.` });
+        return;
+      }
+    }
+    const nothing = nothingToFund(pool, amount);
     if (nothing !== null) {
       setAttempt({ kind: 'nothing', message: nothing, madeFrom });
       return;
     }
-    const byPi = optimizePortfolio(projects, amount);
+    const byPi = optimizePortfolio(pool, amount);
     // A second run in a row keeps the first one's starting point: Undo goes back to the user's own selection.
     const before = result ? result.before : includedIds;
     const beforeOptimizer = result ? result.beforeOptimizer : optimizer;
     const fund = (funded: string[], gain: number | null) => {
-      onSelect(funded, { budget: amount, method });
-      setFunding({ budget: amount, funded, before, beforeOptimizer, gain, madeFrom });
+      onSelect(funded, { ...settings, inputs: runInputs(projects, funded) });
+      setFunding({ budget: amount, settings, funded, before, beforeOptimizer, gain, madeFrom });
       setAttempt(null);
     };
     if (method === 'pi') {
@@ -147,13 +171,17 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
         setAttempt(null);
         return;
       }
-      const exact = optimizePortfolioExact(projects, amount);
+      const exact = optimizePortfolioExact(pool, amount, rules);
+      if (rules.length && !exact?.length) {
+        setAttempt({ kind: 'failed', message: 'No funded set confirmed. Check conflicting rules, project eligibility and the budget. The selection has not changed.' });
+        return;
+      }
       if (exact === null) {
         setAttempt({ kind: 'failed', message: 'No exact answer found for these projects. The selection has not changed.' });
         return;
       }
       const worth = (ids: string[]) => calculateScenarioResult(projects, ids).totalEcv;
-      fund(exact, worth(exact) - worth(byPi));
+      fund(exact, rules.length ? null : worth(exact) - worth(byPi));
     } catch (error) {
       setAttempt(started === revision.current
         ? { kind: 'failed', message: `The optimizer failed: ${error instanceof Error ? error.message : 'unknown error'}` }
@@ -163,6 +191,8 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
 
   function handleUndo({ before, beforeOptimizer }: Funding) {
     onSelect(before, beforeOptimizer);
+    setRules(beforeOptimizer?.rules ?? []);
+    setExcludeOnHold(!!beforeOptimizer?.excludeOnHold);
     if (beforeOptimizer) {
       setMethod(beforeOptimizer.method);
       onBudgetChange(String(beforeOptimizer.budget));
@@ -179,7 +209,17 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
         <SectionHeader title="Fit a Budget" className="mb-0" />
       </CardHeader>
       <CardContent>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant={excludeOnHold ? 'secondary' : 'outline'} size="sm" className="h-auto max-w-full whitespace-normal"
+              aria-pressed={excludeOnHold} onClick={() => setExcludeOnHold(!excludeOnHold)}>
+              Exclude projects on hold ({holdCount}) · {excludeOnHold ? 'On' : 'Off'}
+            </Button>
+          </div>
+          <FundingRules projects={projects} rules={rules} run={optimizer} onChange={(next) => {
+            setRules(next);
+            if (next.length) setMethod('exact');
+          }} />
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
               <Label htmlFor="optimizer-budget" className="text-xs">Budget ($)</Label>
@@ -194,13 +234,13 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
                 aria-describedby={budgetError ? 'optimizer-budget-error' : undefined}
               />
             </div>
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               <div className="flex items-center">
                 <Label htmlFor="optimizer-method" className="text-xs">Method</Label>
                 <CitationLink citations={METHOD_CITATION} />
               </div>
-              <Select value={method} onValueChange={(value) => setMethod(value as Method)}>
-                <SelectTrigger id="optimizer-method" className="relative z-10 h-9 w-60 text-sm">
+              <Select disabled={rules.length > 0} value={method} onValueChange={(value) => setMethod(value as Method)}>
+                <SelectTrigger id="optimizer-method" className="relative z-10 h-9 w-60 max-w-full text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -241,7 +281,7 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
                 <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 {attempt.message}
               </p>
-              {attempt.kind === 'nothing' && <LeftOut projects={projects} funded={[]} />}
+              {attempt.kind === 'nothing' && <LeftOut projects={projects} funded={[]} settings={{ budget: amount ?? 0, method, excludeOnHold, rules }} />}
             </div>
           )}
           {result && !running && (
@@ -253,11 +293,11 @@ export function BudgetOptimizerCard({ projects, includedIds, budget, optimizer, 
                   Undo
                 </Button>
               </div>
-              <p>{METHOD_LABELS[result.gain === null ? 'pi' : 'exact']} · {balance(cost, result.budget)}</p>
-              {!attempt && <LeftOut projects={projects} funded={result.funded} />}
+              <p>{METHOD_LABELS[result.settings.method]} · {balance(cost, result.budget)}</p>
+              {!attempt && <LeftOut projects={projects} funded={result.funded} settings={result.settings} />}
             </div>
           )}
-          {!result && optimizer && selection && !running && (
+          {!result && optimizer && selection && !running && !manualOverride && (
             <RunContext settings={optimizer} selection={selection} />
           )}
         </div>
@@ -288,11 +328,15 @@ function fundedText(count: number, cost: number, { funded, budget, gain }: Fundi
 }
 
 /** Every project the run did not fund, by name, under the reason: the ones only the budget left out come first. */
-function LeftOut({ projects, funded }: { projects: PrismProject[]; funded: readonly string[] }) {
-  const left = projects.filter((p) => !funded.includes(p.id)).toSorted((a, b) => Number(isFundable(b)) - Number(isFundable(a)));
+function LeftOut({ projects, funded, settings }: { projects: PrismProject[]; funded: readonly string[]; settings: OptimizerSettings }) {
+  const included = new Set(funded);
+  const left = projects.filter((p) => !included.has(p.id)).toSorted((a, b) => Number(isFundable(b)) - Number(isFundable(a)));
   const names = new Map<string, string[]>();
   for (const project of left) {
-    const reason = leftOutReason(project);
+    const reason = settings.excludeOnHold && project.status === 'on-hold' ? 'Excluded on hold' :
+      settings.rules?.some((r) => r.type === 'exclude' && r.projectId === project.id) ? 'Excluded by rule' :
+      settings.rules?.length && isFundable(project) ? 'Outside the best set under these rules and budget' :
+      leftOutReason(project);
     names.set(reason, [...(names.get(reason) ?? []), project.name]);
   }
   if (names.size === 0) return null;
@@ -301,7 +345,9 @@ function LeftOut({ projects, funded }: { projects: PrismProject[]; funded: reado
       {Array.from(names, ([reason, named]) => (
         <div key={reason} className="flex flex-wrap gap-x-1.5">
           <dt className="text-muted-foreground">{reason}:</dt>
-          <dd>{named.join(', ')}</dd>
+          <dd className="wrap-anywhere">{named.length <= 10 ? named.join(', ') : (
+            <details><summary className="cursor-pointer underline">{named.length} projects</summary>{named.join(', ')}</details>
+          )}</dd>
         </div>
       ))}
     </dl>

@@ -38,6 +38,15 @@ export const POST = answer(async (req: Request) => {
   const body = await readJson(req);
   if ('error' in body) return body.error;
   const recordedBy = user.name;
+  if (typeof body.json === 'object' && body.json !== null && 'undo' in body.json) {
+    const undo = parseRecord(body.json, z.object({ undo: z.string().min(1), project: PrismProjectSchema }));
+    if ('error' in undo) return undo.error;
+    const { project } = undo.data;
+    const base = baseVersion(req);
+    if (base === null) return missingBase(await dal.projects.get(project.id));
+    await dal.gateReviews.undo(undo.data.undo, project, base);
+    return NextResponse.json({ ok: true });
+  }
 
   if (typeof body.json === 'object' && body.json !== null && 'review' in body.json) {
     const decision = parseRecord(body.json, GateDecisionSchema);

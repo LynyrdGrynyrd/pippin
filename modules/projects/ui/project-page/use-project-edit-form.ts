@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
+import { useProjectDraftKey, useProjectHistory } from '@/modules/projects/ui/use-project-history';
 import { useUnloadWarning } from '@/shared/hooks/use-unload-warning';
 import { changesBetween, mergeEdits, type Patch } from '@/shared/lib/patch';
 import {
@@ -148,6 +149,9 @@ const PROJECT_FIELDS = Object.keys(PrismProjectSchema.shape) as (keyof PrismProj
 /** Saves that meet someone else's change are made again on theirs this often before giving up. */
 const MERGE_TRIES = 3;
 
+// Both sides of the draft are needed: the ordinary three-way merge must still see later edits.
+const drafts = new Map<string, { base: EditFormValues; values: EditFormValues }>();
+
 /**
  * The project page's edit form and its mode. `startEditing` resets the form from the project and
  * opens it in one render, at the field asked for; a link with `?edit=<field>` (`editHref`,
@@ -159,6 +163,7 @@ const MERGE_TRIES = 3;
  */
 export function useProjectEditForm(project: PrismProject | undefined, canEdit: boolean) {
   const router = useRouter();
+  const draftKey = useProjectDraftKey(project);
   const requested = useSearchParams().get('edit');
   const [isEditing, setIsEditing] = useState(requested !== null && canEdit);
   const [field, setField] = useState(requested || 'name');
@@ -192,15 +197,26 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
     return { reason: 'Not saved: someone else changed the same fields while you were editing. This is their version; save again to replace it with yours.', clash: { fields: clashes, theirs } };
   };
 
+  const isDirty = form.formState.isDirty;
+  useUnloadWarning(isEditing && isDirty);
+  const finishHistory = useProjectHistory(isEditing && canEdit, () => {
+    if (isDirty) drafts.set(draftKey, structuredClone({ base: openedWith(), values: form.getValues() }));
+    else drafts.delete(draftKey);
+  });
+
   const startEditing = (at = 'name') => {
     if (project) {
-      opened.current = editValues(project);
+      const draft = drafts.get(draftKey);
+      opened.current = draft?.base ?? editValues(project);
       form.reset(opened.current);
+      if (draft) form.reset(draft.values, { keepDefaultValues: true });
     }
     setField(at);
     setIsEditing(true);
   };
   const stopEditing = () => {
+    finishHistory();
+    drafts.delete(draftKey);
     focusEditButton.current = true;
     setRefused(null);
     setIsEditing(false);
@@ -266,8 +282,15 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
 
   // The request is spent once the form is open: a reload or Back shows the project.
   useEffect(() => {
-    if (requested !== null) window.history.replaceState(null, '', window.location.pathname);
-  }, [requested]);
+    if (requested === null) return;
+    const draft = canEdit && drafts.get(draftKey);
+    if (draft) {
+      opened.current = draft.base;
+      form.reset(draft.base);
+      form.reset(draft.values, { keepDefaultValues: true });
+    }
+    window.history.replaceState(null, '', window.location.pathname);
+  }, [requested, canEdit, draftKey, form]);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -276,8 +299,6 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
     control?.scrollIntoView?.({ block: 'center' });
   }, [isEditing, field]);
 
-  const isDirty = form.formState.isDirty;
-  useUnloadWarning(isEditing && isDirty);
   useEffect(() => {
     if (!isEditing || !isDirty) return;
     // In-app links (the project tabs, the sidebar) change the page without unloading it. Capture
@@ -299,10 +320,12 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
   const leave = () => {
     if (leaveTo === null) return;
     setLeaveTo(null);
+    finishHistory();
+    drafts.delete(draftKey);
     setIsEditing(false);
     router.push(leaveTo);
   };
   const stay = () => setLeaveTo(null);
 
-  return { form, onSave, refused, isEditing, startEditing, stopEditing, editButtonRef, leaveTo, leave, stay };
+  return { form, onSave, refused, hasDraft: canEdit && drafts.has(draftKey), isEditing, startEditing, stopEditing, editButtonRef, leaveTo, leave, stay };
 }

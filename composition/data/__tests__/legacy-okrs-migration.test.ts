@@ -4,6 +4,7 @@ import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import { objectivesFromLegacyOkrs, type Objective } from '@/modules/strategy/model';
 import { createDrizzleDAL } from '../dal-server';
 import { encodeRecord } from '../db-codec/codec';
+import { portfolioCodec } from '../db-codec/portfolio';
 import { projectCodec } from '../db-codec/project';
 import { openOlderDatabase, type OlderDatabase } from './older-database';
 
@@ -28,7 +29,10 @@ let older: OlderDatabase;
 beforeAll(async () => {
   older = await openOlderDatabase(MIGRATION);
   const dal = createDrizzleDAL(older.db);
-  await dal.portfolio.upsert({ ...DEMO_PORTFOLIO, settings: { ...DEMO_PORTFOLIO.settings, okrs: OKRS } });
+  await older.insertOlderRow(
+    'portfolios',
+    encodeRecord(portfolioCodec, { ...DEMO_PORTFOLIO, settings: { ...DEMO_PORTFOLIO.settings, okrs: OKRS } }),
+  );
   // Only the columns the older table has: later migrations add more.
   await older.insertOlderRow(
     'projects',

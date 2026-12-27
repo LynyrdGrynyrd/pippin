@@ -1,11 +1,43 @@
 import * as z from '@/shared/lib/zod';
-import type { PrismProject } from '@/modules/projects/model';
+import { PROJECT_LANES, type PrismProject } from '@/modules/projects/model';
 
 export const BudgetSchema = z.number().positive().multipleOf(0.01);
+
+const projectId = z.string().min(1);
+const pair = { projectId, otherId: projectId };
+export const FundingRuleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('must'), projectId }),
+  z.object({ type: z.literal('exclude'), projectId }),
+  z.object({ type: z.literal('requires'), ...pair }),
+  z.object({ type: z.literal('incompatible'), ...pair }),
+  z.object({ type: z.literal('cap'), lane: z.enum(PROJECT_LANES), amount: BudgetSchema }),
+  z.object({
+    type: z.literal('joint'), ...pair,
+    amount: z.number().multipleOf(0.01).refine((value) => value !== 0),
+    reason: z.string().trim().min(1).max(300),
+  }),
+]).refine((rule) => !('otherId' in rule) || rule.otherId !== rule.projectId);
+export type FundingRule = z.output<typeof FundingRuleSchema>;
+
+// Store the pool as well as the winners. A change to a runner-up can reverse the choice.
+const RunInputSchema = z.object({
+  id: z.string(), name: z.string(), status: z.string(), lane: z.enum(PROJECT_LANES),
+  included: z.boolean(), gate: z.number(), blocked: z.string().nullable(),
+  cost: z.number(), unit: z.enum(['dollars', 'person-days']), ecv: z.number().nullable(),
+  formula: z.object({
+    s: z.number(), pc: z.number(), pd: z.number(), pv: z.number(), pf: z.number(),
+    c: z.number(), v: z.number(), d: z.number(), f: z.number(),
+  }),
+  unconfirmed: z.array(z.string()),
+});
+export type RunInput = z.output<typeof RunInputSchema>;
 
 const OptimizerSettingsSchema = z.object({
   budget: BudgetSchema,
   method: z.enum(['pi', 'exact']),
+  excludeOnHold: z.boolean().exactOptional(),
+  rules: z.array(FundingRuleSchema).max(50).exactOptional(),
+  inputs: z.array(RunInputSchema).exactOptional(),
 });
 export type OptimizerSettings = z.output<typeof OptimizerSettingsSchema>;
 

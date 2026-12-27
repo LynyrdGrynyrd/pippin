@@ -136,6 +136,15 @@ The root store adds what crosses slices: `deleteProject`, `loadFailures`, `isHyd
 
 **Read portfolio figures.** Portfolio and Portfolio Review report how many open projects have an ECV. When none do, the value is unavailable. Objective coverage uses the same distinction for each objective and its key results, counting each project once per objective. Strategic buckets show incomplete dollar estimates before making any comparison with targets. Explicit zeroes count as estimates. The printed Portfolio carries its name and local date. Roadmap labels wrap on paper, and launch dates stay in their calendar quarter.
 
+## Decisions, estimates and portfolio history
+
+- On a gate Hold, the record keeps the accountable owner, review date and reopening test. A later recorded decision releases the Hold. Recycle at the same stage records the evidence for resuming work. Edit and CSV updates respect the recorded decision. Manual pauses can still be resumed directly.
+- A saved optimizer run keeps its candidate inputs, selection, budget, Hold policy and rules. The funding brief compares the saved pool with current projects. A manual override can be saved as a separate selection. The original run keeps its constraints.
+- An idea draft keeps promotion choices. Back and Forward restore unfinished project edits in the current tab. An explicit discard clears the draft.
+- The Portfolio History link opens `/portfolio#history`. Each capture stores all open projects, including Holds, independent of filters. `modules/portfolio/model/portfolio-snapshot.ts` freezes gate inputs, coverage and stage costs. Approved budget, current estimate, spending and remaining cost are separate fields. The portfolio writer saves the history with version checks. A reader with portfolio configuration permission can save and remove snapshots.
+- Settings → PRISM Recalibration reads approvals and Final reviews. `modules/gates/model/historical-forecast.ts` selects the evidence and compares forecasts. `modules/prism/model/weight-recalibration.ts` checks within-year differences. Neither changes a scorecard.
+- Data format 1.9.0 adds optional fields to preserve older backups. Migrations 0064 and 0065 add nullable columns for idea promotion choices and portfolio history. Other new fields travel in existing JSON records.
+
 ## Adding stored data
 
 **A field** on a stored record ships in one change with its column: the schema key, a nullable column in `db/schema.ts`, its own migration (`npx drizzle-kit generate --name add_<table>_<field>`) and a codec entry in `composition/data/db-codec/`. `composition/data/db-codec/__tests__/codec-parity.test.ts` fails until the codec has it: every key has a column unless it is stored outside the row (child rows, listed in the test). `composition/data/__tests__/data-format.test.ts` fails until `DATA_FORMAT` is raised, so an older build never drops the field.

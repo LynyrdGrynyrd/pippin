@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { Input } from '@/shared/ui/input';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
@@ -22,15 +24,20 @@ export function ScenarioProjectList({
   onToggle,
   onSetAll,
 }: ScenarioProjectListProps) {
+  const [search, setSearch] = useState('');
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const includedSet = new Set(includedIds);
+  const query = search.trim().toLocaleLowerCase();
+  const matches = activeProjects.filter((p) => (!selectedOnly || includedSet.has(p.id)) && p.name.toLocaleLowerCase().includes(query));
+  const visible = expanded ? matches : matches.slice(0, 30);
   const grouped = PROJECT_LANES.reduce<Record<ProjectLane, typeof activeProjects>>(
     (acc, group) => {
-      acc[group] = activeProjects.filter((p) => projectLane(p) === group);
+      acc[group] = visible.filter((p) => projectLane(p) === group);
       return acc;
     },
     { incremental: [], adjacent: [], transformational: [], radical: [], 'ai-adoption': [] },
   );
-
-  const includedSet = new Set(includedIds);
 
   return (
     <Card className="border-border/60 shadow-sm h-full">
@@ -48,6 +55,18 @@ export function ScenarioProjectList({
             </Button>
           </div>
         </div>
+        {(activeProjects.length > 30 || search || selectedOnly) && (
+          <div className="flex flex-col gap-2">
+            <Input type="search" aria-label="Find a project" placeholder="Find a project" value={search}
+              onChange={(e) => { setSearch(e.target.value); setExpanded(false); }} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" aria-pressed={selectedOnly}
+                onClick={() => { setSelectedOnly(!selectedOnly); setExpanded(false); }}>Selected only</Button>
+              <p className="text-xs text-muted-foreground">{visible.length} of {matches.length} matches</p>
+            </div>
+            {(selectedOnly || query) && <p className="text-xs">All and None change the entire list.</p>}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-4 overflow-y-auto max-h-[600px]">
         {activeProjects.length === 0 && (
@@ -75,9 +94,10 @@ export function ScenarioProjectList({
                       />
                       <Label
                         htmlFor={`project-${project.id}`}
-                        className="text-sm leading-snug cursor-pointer font-normal"
+                        className="text-sm leading-snug cursor-pointer font-normal wrap-anywhere"
                       >
                         {project.name}
+                        {project.status === 'on-hold' && ' · On hold'}
                         {project.financials.ecv !== null && (
                           <span className="ml-1.5 text-xs text-muted-foreground">
                             {formatCurrencyShort(project.financials.ecv)} ECV
@@ -91,6 +111,9 @@ export function ScenarioProjectList({
             </div>
           );
         })}
+        {matches.length > 30 && <Button size="sm" variant="outline" onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show first 30' : 'Show all matches'}
+        </Button>}
       </CardContent>
     </Card>
   );

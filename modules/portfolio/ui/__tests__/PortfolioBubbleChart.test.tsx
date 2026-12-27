@@ -14,7 +14,7 @@ function evaluation(totalScore: number, ps: number) {
 /** At Gate 3 with $1,000 of cost ahead: worth `reward` if it succeeds. */
 function financials(reward: number, ecv: number | null, resourcesRemaining: number) {
   return {
-    pv: reward + 1000, devCost: 1000, validationCost: 0, commercializationCost: 0, feasibilityCost: 0,
+    pv: reward + 1000, devCost: 1000, validationCost: 0, commercializationCost: 0, feasibilityCost: 0, zeroCosts: ['validationCost', 'commercializationCost'],
     ecv, resourcesRemaining, resourcesRemainingUnit: 'dollars', cashFlows: [],
     ...(ecv !== null && { productivityIndex: ecv / resourcesRemaining }),
   };

@@ -21,6 +21,7 @@ const EDITABLE_FINANCIAL_KEYS = [
   'probabilityFeasibilitySuccess',
   // When the probabilities were entered: the form stamps a save that changes one.
   'probabilitiesSetAt',
+  'probabilityEntries',
   'groupEstimates',
   'plannedCostByStage',
   'actualCostByStage',

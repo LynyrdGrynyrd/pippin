@@ -6,18 +6,20 @@ import { PrismRecalibrationTab } from '../PrismRecalibrationTab';
 import { makeProject } from '@/composition/testing/fixtures/canvas-fixtures';
 import type { PrismProject } from '@/modules/projects/model';
 import type { PrismEvaluationModel } from '@/modules/projects/model';
-import type { PostLaunchReview } from '@/modules/gates/model';
+import { gateSnapshot } from '@/modules/gates/model';
+import type { GateReviewRecord, PostLaunchReview } from '@/modules/gates/model';
 
 function evaluation(mainScores: Record<string, number>): PrismEvaluationModel {
   return {
     id: `eval-${Math.random().toString(36).slice(2, 8)}`,
     projectId: 'p',
     name: 'Latest',
+    criteriaVersion: 2,
     mode: 'individual',
     raters: [],
     raterScores: [],
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
+    createdAt: '2024-12-01T00:00:00.000Z',
+    updatedAt: '2024-12-01T00:00:00.000Z',
     calculations: {
       mainScores,
       scoredCriteria: 7,
@@ -29,12 +31,20 @@ function evaluation(mainScores: Record<string, number>): PrismEvaluationModel {
 }
 
 function project(id: string, paScore: number): PrismProject {
-  const base = makeProject({ gate: 5 });
+  const base = makeProject({ gate: 3 });
   return {
     ...base,
     id,
     name: id,
-    prismEvaluations: [evaluation({ PA: paScore, MA: 5, LMS: 5, LTS: 5, CNL: 5, TF: 5, EF: 5 })],
+    prismEvaluations: [evaluation({ PA: paScore, MA: 10 - paScore, LMS: 5, LTS: 5, CNL: 5, TF: 5, EF: 5 })],
+  };
+}
+
+function approval(p: PrismProject): GateReviewRecord {
+  const createdAt = '2025-01-01T12:00:00.000Z';
+  return {
+    id: 'gate-' + p.id, projectId: p.id, gateNumber: 3, reviewDate: '2025-01-01', attendees: [], deliverables: [],
+    decision: 'go', rationale: 'Go', mustMeet: [], shouldMeet: [], snapshot: gateSnapshot(p, createdAt), createdAt, updatedAt: createdAt,
   };
 }
 
@@ -45,9 +55,9 @@ function review(projectId: string, met: boolean, reviewType: 'initial' | 'final'
     reviewType,
     metFinancialObjectives: met,
     reviewedBy: 'Board',
-    reviewedAt: '2026-09-01T00:00:00.000Z',
-    createdAt: '2026-09-01T00:00:00.000Z',
-    updatedAt: '2026-09-01T00:00:00.000Z',
+    reviewedAt: '2025-09-01T00:00:00.000Z',
+    createdAt: '2025-09-01T00:00:00.000Z',
+    updatedAt: '2025-09-01T00:00:00.000Z',
   };
 }
 
@@ -59,12 +69,12 @@ function polarized(count: number) {
     projects.push(project(`h${i}`, 9), project(`l${i}`, 2));
     reviews.push(review(`h${i}`, true), review(`l${i}`, false));
   }
-  useStore.setState({ prismProjects: projects, postLaunchReviews: reviews });
+  useStore.setState({ prismProjects: projects, gateReviews: projects.map(approval), postLaunchReviews: reviews });
 }
 
 describe('PrismRecalibrationTab', () => {
   beforeEach(() => {
-    useStore.setState({ prismProjects: [], postLaunchReviews: [], isPostLaunchReviewsHydrated: true });
+    useStore.setState({ prismProjects: [], gateReviews: [], isGateReviewsHydrated: true, postLaunchReviews: [], isPostLaunchReviewsHydrated: true });
   });
 
   it('says in one line that it is a Pippin convention', () => {
@@ -78,6 +88,7 @@ describe('PrismRecalibrationTab', () => {
   it('counts projects with a Final post-launch review, not an Initial one', () => {
     useStore.setState({
       prismProjects: [project('a', 9), project('b', 2)],
+      gateReviews: [approval(project('a', 9)), approval(project('b', 2))],
       postLaunchReviews: [review('a', true), review('b', false, 'initial')],
     });
     render(<PrismRecalibrationTab />);
@@ -113,7 +124,7 @@ describe('PrismRecalibrationTab', () => {
     const unscored = { ...project('a', 9), prismEvaluations: [] };
     useStore.setState({ prismProjects: [unscored], postLaunchReviews: [review('a', true)] });
     render(<PrismRecalibrationTab />);
-    expect(screen.getByText('No project with a Final post-launch review has a complete PRISM scorecard yet.')).toBeInTheDocument();
+    expect(screen.getByText('No matching approval has a complete PRISM scorecard with the current criteria.')).toBeInTheDocument();
   });
 
   it('loads the post-launch reviews when they are not loaded yet', () => {

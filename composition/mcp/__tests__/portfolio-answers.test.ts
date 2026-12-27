@@ -107,4 +107,22 @@ describe('what the MCP server answers', () => {
     expect(listGateReviews(data).gateReviews.map(({ project, decision }) => [project, decision])).toEqual([['Other', 'hold'], [roboPicker.name, 'go']]);
     expect(listGateReviews(data, 'other').gateReviews).toHaveLength(1);
   });
+
+  it('surfaces gate-specific unconfirmed inputs and incomplete costs in the project, list and totals', () => {
+    const financials = {
+      ...roboPicker.financials, probabilityDevelopmentSuccess: 0.5, probabilityFeasibilitySuccess: 0.5,
+      probabilitiesSetAt: '2026-02-01', validationCost: 0,
+    };
+    const incomplete = { ...roboPicker, financials };
+    const confirmed = { ...roboPicker, id: 'verified', financials: {
+      ...financials, zeroCosts: ['validationCost' as const], probabilityEntries: { probabilityDevelopmentSuccess: 0.5 },
+    } };
+    const closed = { ...incomplete, id: 'closed', status: 'completed' as const };
+    const data = withProjects([incomplete, confirmed, closed]);
+    expect(getProject(data, incomplete.id).project).toMatchObject({
+      chancesEntered: true, unconfirmedEcvInputs: ['Pd'], missingCosts: 'Testing cost not entered',
+    });
+    expect(listProjects(data, {}).projects.find((p) => p.id === 'verified')).toMatchObject({ unconfirmedEcvInputs: [], missingCosts: null });
+    expect(portfolioSummary(data)).toMatchObject({ projectsWithUnconfirmedEcvInputs: 1, projectsWithMissingCosts: 1 });
+  });
 });

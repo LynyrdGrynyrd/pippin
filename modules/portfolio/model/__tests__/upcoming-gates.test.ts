@@ -27,6 +27,21 @@ describe('upcomingGates', () => {
     expect(upcoming({ id: 'none' })).toEqual([]);
   });
 
+  it('uses the latest Hold deadline instead of the old gate schedule, until a same-day release', () => {
+    const held = makeProject({ status: 'on-hold', nextGateDate: '2027-01-23' });
+    const hold = { owner: 'Bea', ownerId: 'b', reviewBy: '2027-01-15', reopenWhen: 'Reports signed' };
+    const decision = {
+      id: 'hold', projectId: held.id, gateNumber: 4, reviewDate: TODAY, attendees: [], deliverables: [],
+      mustMeet: [], shouldMeet: [], decision: 'hold' as const, rationale: 'Customer requested an audit.',
+      after: { stage: held.stage, gateNumber: held.gateNumber, status: held.status, hold },
+      createdAt: TODAY, updatedAt: TODAY,
+    };
+    expect(upcomingGates([held], TODAY, 30, [decision])).toMatchObject([{ date: hold.reviewBy, hold }]);
+    const release = { ...decision, id: 'release', decision: 'recycle' as const };
+    expect(upcomingGates([held], TODAY, 30, [decision, release])).toEqual([{ project: held, gate: 4, date: held.nextGateDate }]);
+    expect(upcomingGates([held], '2027-01-16', 30, [decision])).toEqual([]);
+  });
+
   it('leaves out a killed project and a stage no gate closes', () => {
     expect(upcoming({ id: 'dead', status: 'killed', nextGateDate: '2027-01-05' }, { id: 'launched', stage: 'post-launch', nextGateDate: '2027-01-05' })).toEqual([]);
   });

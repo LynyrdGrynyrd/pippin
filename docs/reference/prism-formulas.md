@@ -63,6 +63,16 @@ Cooper (2023, IEEE EMR 51(2), Appendix B) prints the Gate 2 payoff term as `S ×
 
 Both count only money still ahead (`costsAhead`): F, D, V and C as the gate's formula has them, each less what its stage has spent. One nobody has entered counts as $0, so the figures are too good and the project takes no rank (`missingCosts`). Robo-Picker with $300,000 of Development spent is worth 1,112,500 + 300,000 = $1,412,500 over $1,500,000: PI 0.94.
 
+## Interpreting changes and forecasts
+
+A 50% starting chance is provisional until a person confirms that particular input. A shared timestamp alone cannot identify which field changed. Gate 2 considers Pf, Pd, Pv and Pc. Gates 3 through 5 drop one completed stage at a time. An empty cost ahead differs from an explicit zero. Portfolio history excludes a project from comparable ECV change when either observation lacks a value, has missing costs, is over its estimate or has an unconfirmed input. Changes in approved budgets remain visible even if ECV stays flat.
+
+With all other inputs fixed, gate ECV is linear in each probability. The sensitivity view evaluates changes of five percentage points, bounded by zero and one. A break-even probability solves for zero ECV, or equality of two fixed selections on the comparison page. A point outside the interval cannot be reached by moving that chance alone. Changing the selection requires a new optimization.
+
+The historical check uses the last approval at the chosen gate, its recorded Pc and the Final review verdict. Only outcomes known strictly before an approval can enter its baseline. The Brier score is the average of (forecast probability − actual outcome)², with a met objective scored as 1 and a miss as 0. Pippin requires 30 earlier outcomes and 30 test forecasts before displaying the comparison. It describes the observed launches only.
+
+For each current-version PRISM criterion, compare scores of at least 7 with scores of at most 4. Within each approval year, weight the difference in success rates by high count × low count ÷ total in the two groups. The smaller count gives the available pairs in that year. Withhold suggestions with fewer than 10 pairs, no shared year, a reversal or fewer than two eligible criteria. Apply half the adjusted difference proportionally and normalize only the supported weights to their original total. These thresholds and the adjustment are Pippin conventions. No weight changes automatically.
+
 ## Worked check: Robo-Picker at Gate 3
 
 S = $8,000,000, Pc = 0.60, Pd = 0.625, Pv = 0.80, C = $500,000, V = $700,000, D = $600,000.

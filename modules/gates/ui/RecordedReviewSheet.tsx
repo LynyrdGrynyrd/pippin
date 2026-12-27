@@ -7,7 +7,7 @@ import type { PrismProject } from '@/modules/projects/model';
 import { formatDate } from '@/shared/lib/format-utils';
 import { ChecklistAnswers, CriteriaAnswers } from './recorded-answers';
 import { ConditionText } from './GateConditions';
-import { GATE_REVIEW_DECISION_META, decisionText } from './gate-review-meta';
+import { GATE_REVIEW_DECISION_META, decisionText, handoffText } from './gate-review-meta';
 import { Sheet, SheetFacts, SheetNumbers, SheetSection } from './sheet-parts';
 
 /** Lines to sign on: one for each attendee, or three blank ones when nobody was entered. */
@@ -61,6 +61,7 @@ export function RecordedReviewSheet({ project, review }: { project: PrismProject
     { id: 'recorded-eco', title: 'Eco-design', items: ECO_CHECK_ITEMS, entries: review.ecoCheck ?? [] },
   ].filter(({ entries }) => entries.length > 0);
   const facts = [
+    { term: 'Follow-up', value: handoffText(review) },
     { term: 'Rationale', value: <span className="whitespace-pre-wrap">{review.rationale}</span> },
     {
       term: 'Conditions',
@@ -111,6 +112,9 @@ export function RecordedReviewSheet({ project, review }: { project: PrismProject
       )}
 
       <SheetSection id="recorded-decision" title="Decision">
+        <p className="hidden print:block print:text-xs print:font-medium">
+          {review.snapshot?.projectHeader?.name ?? project.name} · Gate {review.gateNumber} · {formatDate(review.reviewDate)}
+        </p>
         <p className="mb-2 flex items-center gap-2 text-lg font-bold">
           {icon({ className: 'h-5 w-5' })}
           {decisionText(review)}

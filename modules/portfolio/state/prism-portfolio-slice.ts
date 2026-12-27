@@ -5,6 +5,9 @@
  * gridlock threshold with the rest, so every browser on a shared portfolio reads the same.
  */
 
+import { allows } from '@/platform/auth/permissions';
+import { newId } from '@/shared/lib/new-id';
+import { capturePortfolio } from '@/modules/portfolio/model/portfolio-snapshot';
 import { produce } from 'immer';
 import { toast } from 'sonner';
 import type { StateCreator } from 'zustand';
@@ -30,6 +33,8 @@ export interface PrismPortfolioSlice {
   portfolioSettings: PortfolioSettings;
   /** Load the portfolio record and its settings through the DAL; `loadPrismData` calls it. */
   loadPortfolio: () => Promise<void>;
+  saveSnapshot: (label: string) => Promise<boolean>;
+  removeSnapshot: (id: string) => Promise<boolean>;
   /** Set portfolio revenue on the portfolio settings; resolves to whether the record was saved. */
   setPortfolioRevenue: (n: number) => Promise<boolean>;
   /** Set the gridlock threshold on the portfolio settings; resolves to whether the record was saved. */
@@ -71,6 +76,22 @@ export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPort
     },
   });
 
+  async function writeHistory(change: { label: string } | { id: string }) {
+    const { prismPortfolio, portfolioSettings, prismProjects, viewerRole, loadFailures, isHydrated } = get();
+    if (!isHydrated || !allows(viewerRole, 'edit:portfolio-config') || loadFailures.includes('portfolio') || loadFailures.includes('projects')) return false;
+    const portfolio = prismPortfolio ?? makeEmptyPortfolio(portfolioSettings);
+    const history = portfolio.snapshots ?? [];
+    const updatedAt = new Date().toISOString();
+    if ('label' in change && (!change.label.trim() || change.label.trim().length > 100)) return false;
+    const snapshots = 'label' in change
+      ? [...history, capturePortfolio(prismProjects, change.label, newId(), updatedAt)]
+      : history.filter((entry) => entry.id !== change.id);
+    if (snapshots.length === history.length) return false;
+    const next = { ...portfolio, snapshots, updatedAt };
+    set({ prismPortfolio: next });
+    return portfolios.save(next, (dal) => dal.portfolio.upsert(next));
+  }
+
   /** Apply a settings change, mirror it onto the portfolio record, and save that record. */
   async function saveSettings(mutate: (settings: PortfolioSettings) => void): Promise<boolean> {
     if (get().loadFailures.includes('portfolio')) {
@@ -96,6 +117,8 @@ export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPort
 
   return {
     prismPortfolio: null,
+    saveSnapshot: (label) => writeHistory({ label }),
+    removeSnapshot: (id) => writeHistory({ id }),
     portfolioSettings: DEFAULT_PORTFOLIO_SETTINGS,
 
     loadPortfolio: () =>

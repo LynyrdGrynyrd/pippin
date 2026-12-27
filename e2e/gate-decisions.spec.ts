@@ -119,11 +119,14 @@ test.describe('Gate decisions', () => {
     await expect(page.getByRole('button', { name: 'New Review' })).toBeEnabled();
   });
 
-  test('a Hold recorded at Gate 5 is ticked on the one-pager, with its date', async ({ page }) => {
+  test('a Gate 5 Hold prints its terms and only a new decision can release it at the same stage', async ({ page }) => {
     await page.goto('/pipeline/proj-hffr-pa6');
     await page.getByRole('button', { name: 'New Review' }).click();
     const dialog = page.getByRole('dialog', { name: 'Gate 5 Review' });
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Wait for the customer audit.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -133,6 +136,31 @@ test.describe('Gate decisions', () => {
     const decision = page.getByRole('heading', { name: 'Decision' }).locator('..');
     await expect(decision.getByRole('listitem').filter({ hasText: /^Hold · Recorded [A-Z][a-z]{2} \d{1,2}, \d{4}$/ })).toHaveCount(1);
     await expect(decision.getByRole('listitem').filter({ hasText: 'Recorded' })).toHaveCount(1);
+    await expect(decision).toContainText('Wait for the customer audit.');
+    await expect(decision).toContainText('Hold review by Jan 8, 2099 · Priya · Reopen when Trial report arrives');
+    for (const format of ['Letter', 'A4'] as const) {
+      const pdf = (await page.pdf({ format })).toString('latin1');
+      expect(pdf.match(/\/Type\s*\/Page\b/g), format).toHaveLength(1);
+    }
+    await page.goto('/pipeline/proj-hffr-pa6');
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await expect(page.getByText(/A gate review put this project on Hold/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reactivate' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'New Review' }).click();
+    await expect(dialog).toContainText('Trial report arrives');
+    await dialog.getByRole('radio', { name: 'Recycle' }).click();
+    await dialog.getByLabel(/Rationale/).fill('Trial report received. Resume the customer tests.');
+    await dialog.getByRole('button', { name: 'Record Review' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    const newest = page.getByRole('list', { name: 'Gate review history' }).getByRole('listitem').first();
+    await expect(newest).toContainText('Hold released at the same stage');
+    await expect(newest).toContainText('Trial report received');
+    await page.goto('/pipeline/proj-hffr-pa6/one-pager');
+    await expect(decision).toContainText('Recycle · Recorded');
+    await expect(decision).not.toContainText('Hold · Recorded');
+    await expect(page.getByText(/^Gate 5 Review · Testing/)).toBeVisible();
   });
 
   test('supply and vulnerability answers at Gate 4 reach the one-pager', async ({ page }) => {
@@ -145,6 +173,9 @@ test.describe('Gate decisions', () => {
     await supply.getByRole('radiogroup', { name: 'Regional sourcing' }).getByRole('radio', { name: 'No', exact: true }).click();
     await supply.getByLabel('Regional sourcing note').fill('Pyrolysis oil from one EU plant');
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Hold until a second oil source is qualified.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -167,6 +198,9 @@ test.describe('Gate decisions', () => {
     await eco.getByRole('combobox', { name: 'LCA status' }).click();
     await page.getByRole('option', { name: 'Full', exact: true }).click();
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Hold until the recycled grade passes the seal test.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

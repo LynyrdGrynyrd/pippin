@@ -57,6 +57,23 @@ describe('Add and Update from CSV', () => {
     await reloadSharedData();
   });
 
+  it('explains a recorded Hold before offering a CSV reactivation and leaves the entire batch alone', async () => {
+    const current = project(HFFR)!;
+    savedElsewhere(HFFR, { status: 'on-hold' });
+    await localStorageDAL.gateReviews.create({
+      id: 'prior-hold', projectId: HFFR, gateNumber: 5, reviewDate: '2029-12-01',
+      attendees: [], deliverables: [], mustMeet: [], shouldMeet: [],
+      decision: 'hold', rationale: 'Waiting for the customer audit.',
+      createdAt: '2029-12-01T00:00:00Z', updatedAt: '2029-12-01T00:00:00Z',
+    });
+    const before = stored();
+    const user = userEvent.setup();
+    render(<DataManagementTab />);
+    await user.upload(screen.getByTestId('update-csv-file-input'), fileOf(`name,status\n${current.name},active\nNew,active`));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('Record a gate review')));
+    expect(stored()).toEqual(before);
+  });
+
   it('lists each old value beside the new one and what a new project holds, and stores nothing on Cancel', async () => {
     const before = stored();
     const { user, dialog } = await choose(EDITED());

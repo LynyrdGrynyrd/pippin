@@ -287,10 +287,18 @@ describe('GateOnePager', () => {
   });
 
   it('ticks a decision recorded at the review gate, with its date', async () => {
-    setStore(project(), [review({ decision: 'hold', gateNumber: 3, reviewDate: '2026-11-20' })]);
+    const hold = { owner: 'Priya', reviewBy: '2027-01-08', reopenWhen: 'Trial results arrive' };
+    setStore(project({ status: 'on-hold', nextGateDate: '2098-09-01' }), [
+      review({ decision: 'hold', gateNumber: 3, reviewDate: '2026-11-20', after: { status: 'on-hold', gateNumber: 2, stage: 'business-case', hold } }),
+    ]);
     const { container } = render(<GateOnePager projectId="proj-1" />);
     const decision = screen.getByRole('heading', { name: 'Decision' }).parentElement!;
     const items = within(decision).getAllByRole('listitem');
+    expect(decision).toHaveTextContent('Wait for the plant trial.');
+    expect(decision).toHaveTextContent('Priya');
+    expect(decision).toHaveTextContent('Trial results arrive');
+    expect(decision).toHaveTextContent('Jan 8, 2027');
+    expect(decision).not.toHaveTextContent('2098');
     expect(items.map((li) => li.textContent)).toEqual(['Go', 'Conditional Go', 'Kill', 'Hold · Recorded Nov 20, 2026', 'Recycle']);
     expect(items[3]!.querySelector('svg')).not.toBeNull();
     expect(items.filter((li) => li.querySelector('svg'))).toHaveLength(1);

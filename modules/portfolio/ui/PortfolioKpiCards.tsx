@@ -18,6 +18,11 @@ export function ecvCoverage({ activeProjects, valuedProjects }: Kpis) {
   return `${valuedProjects} of ${activeProjects} open projects have an ECV`;
 }
 
+export function ecvWarnings({ unconfirmed, incomplete }: Kpis) {
+  return (unconfirmed ? ` · ${unconfirmed} provisional pending confirmation` : '') +
+    (incomplete ? ` · ${incomplete} excluded for incomplete costs` : '');
+}
+
 const pipelineOf = (statuses: readonly string[]) => `/pipeline?${new URLSearchParams(statuses.map((status) => ['status', status]))}`;
 
 /** The dashboard's counts of what waits for someone, each a link to where it is decided. */
@@ -62,7 +67,7 @@ export function MixKpiCards({ kpis }: { kpis: Kpis }) {
         title="Total Pipeline Value"
         value={kpis.valuedProjects > 0 ? formatCurrencyShort(kpis.totalPipelineValue) : NO_VALUE}
         tone="neutral"
-        hint={`${ecvCoverage(kpis)}${kpis.unranked.projects > 0 ? ` · ${kpis.unranked.projects} unranked (${formatCurrencyShort(kpis.unranked.value)})` : ''}`}
+        hint={`${ecvCoverage(kpis)}${ecvWarnings(kpis)}${kpis.unranked.projects > 0 ? ` · ${kpis.unranked.projects} unranked (${formatCurrencyShort(kpis.unranked.value)})` : ''}`}
         index={0}
         citations={CITATIONS.ecv}
         definition="The open projects' expected commercial value (ECV) added up: each project's payoff weighted by its chance of success, less the spending still ahead."

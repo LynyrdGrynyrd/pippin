@@ -1,15 +1,17 @@
 'use client';
 
-import { useMemo } from 'react';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
 import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, Info } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { useStore } from '@/composition/store';
-import { finalReviewVerdicts } from '@/modules/gates/model';
+import { useGateReviews } from '@/modules/gates/ui/GateConditions';
+import { historyAtGate, checkForecasts, MIN_HISTORY } from '@/modules/gates/model';
 import { ADJUSTMENT_FACTOR, HIGH_SCORE_THRESHOLD, LOW_SCORE_THRESHOLD, MIN_BUCKET, WEIGHT_TOTAL, calculateWeightRecalibration } from '@/modules/prism/model/weight-recalibration';
 import { CitationLink } from '@/shared/components/CitationLink';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import type { CriterionRecalibration } from '@/modules/prism/model/weight-recalibration';
-import { NO_VALUE, formatPercent } from '@/shared/lib/format-utils';
+import { NO_VALUE, formatPercent, todayIso, formatDate } from '@/shared/lib/format-utils';
 import { usePostLaunchReviews } from '@/modules/gates/ui/use-post-launch-reviews';
 import { Table } from '@/shared/ui/table';
 
@@ -54,7 +56,17 @@ function CriterionRow({ row }: { row: CriterionRecalibration }) {
         )}
       </td>
       <td className="py-2 pr-6 align-top text-xs text-muted-foreground tabular-nums">
-        n={sampleSize}: {highHits} of {highBucketSize} high met, {lowHits} of {lowBucketSize} low met
+        <span>n={sampleSize}: {highHits} of {highBucketSize} high met, {lowHits} of {lowBucketSize} low met</span>
+        {row.withheld && <p className="mt-1 text-foreground">{row.withheld}</p>}
+        {row.years.length > 0 && (
+          <details className="mt-1">
+            <summary className="cursor-pointer">By approval year · {row.pairs} comparable pairs</summary>
+            {row.years.map((y) => (
+              <p key={y.year}>{y.year} · high {y.highHits}/{y.highBucketSize} · low {y.lowHits}/{y.lowBucketSize}</p>
+            ))}
+            {row.pairs >= MIN_BUCKET && row.adjusted !== null && <p>Within-year difference {(row.adjusted * 100).toFixed(1)} percentage points</p>}
+          </details>
+        )}
       </td>
     </tr>
   );
@@ -64,21 +76,57 @@ export function PrismRecalibrationTab() {
   const projects = useStore((s) => s.prismProjects);
   const { reviews, hydrated: isPostLaunchReviewsHydrated } = usePostLaunchReviews();
 
-  // An outcome is a Final post-launch review's verdict; an Initial review resolves nothing.
-  const verdicts = useMemo(() => finalReviewVerdicts(reviews), [reviews]);
-  const result = useMemo(() => calculateWeightRecalibration(projects, verdicts), [projects, verdicts]);
-
-  // No count until the reviews are in: before, it would be stated as fact.
-  if (!isPostLaunchReviewsHydrated) return null;
+  const gates = useGateReviews();
+  const [gate, setGate] = useState(3);
+  const failed = useStore((s) => s.loadFailures.some((key) => ['projects', 'gateReviews', 'postLaunchReviews'].includes(key)));
+  const today = todayIso();
+  const { rows, excluded } = useMemo(() => historyAtGate(projects, gates.reviews, reviews, gate, today), [projects, gates.reviews, reviews, gate, today]);
+  const result = useMemo(() => calculateWeightRecalibration(rows.flatMap(({ mainScores, year, met }) =>
+    mainScores ? [{ mainScores, met, year }] : [])), [rows]);
+  const forecast = useMemo(() => checkForecasts(rows), [rows]);
+  if (failed) return <p role="status">History unavailable. Reload the projects and reviews to continue.</p>;
+  if (!gates.hydrated || !isPostLaunchReviewsHydrated) return null;
 
   return (
     <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <SectionHeader title="Historical forecast check" className="mb-0" />
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <label className="flex flex-wrap items-center gap-2 font-medium">Approval gate
+            <select className="rounded-md border bg-background px-3 py-2" value={gate} onChange={(e) => setGate(Number(e.target.value))}>
+              {[2, 3, 4, 5].map((g) => <option key={g} value={g}>Gate {g}</option>)}
+            </select>
+          </label>
+          <p>Compare the commercial success estimate (Pc) at the last Go or Conditional Go with the Final review. Only launched commercial projects with recorded outcomes contribute. This cannot tell us how rejected projects would have performed.</p>
+          <p className="font-medium">{rows.filter((r) => r.met).length} of {rows.length} matched projects met their objectives · {forecast.eligible} with a Pc estimate · {forecast.tested} tested</p>
+          {forecast.forecastBrier === null || forecast.baselineBrier === null ? (
+            <p>Each test needs {MIN_HISTORY} outcomes already known before approval. Scores appear after {MIN_HISTORY} tests.</p>
+          ) : (
+            <p>Of the {forecast.tested} tested, {forecast.hits} met their objectives. Brier score for Pc <strong>{forecast.forecastBrier.toFixed(3)}</strong> · earlier success rate <strong>{forecast.baselineBrier.toFixed(3)}</strong>. Lower means less average squared error.</p>
+          )}
+          <details>
+            <summary className="cursor-pointer font-medium">Review evidence · {excluded.length} unmatched</summary>
+            <ul className="mt-2 divide-y">
+              {rows.map((r) => (
+                <li className="py-2" key={r.id}>
+                  <Link className="underline" prefetch={false} href={`/pipeline/${r.id}`}>{r.name}</Link> · {formatDate(r.day)} · Pc {r.pc === null ? 'unconfirmed' : formatPercent(r.pc * 100)} · {r.met ? 'met' : 'missed'} · known {formatDate(r.known)}
+                  {!r.mainScores && ' · no comparable PRISM scorecard'}
+                </li>
+              ))}
+              {excluded.map((r) => <li className="py-2" key={r.id}><Link className="underline" prefetch={false} href={`/pipeline/${r.id}`}>{r.name}</Link> · {r.reason}</li>)}
+            </ul>
+          </details>
+        </CardContent>
+      </Card>
       <Card className="border-warning/40 bg-warning/5">
         <CardContent className="flex items-start gap-3 p-4 text-sm">
           <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
           <p>
             <span className="font-medium">Pippin convention, not a Cooper method.</span>
             <span className="text-muted-foreground"> Reviewed projects: {result.reviewedProjectCount}</span>
+            <span className="mt-1 block">Only the scores saved at approval count. Compare high and low scores within the same year before considering a change. Suggestions are advisory and leave unsupported criteria fixed.</span>
           </p>
         </CardContent>
       </Card>
@@ -105,9 +153,9 @@ export function PrismRecalibrationTab() {
             <div className="flex items-start gap-2 p-6 text-sm text-muted-foreground">
               <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {verdicts.size === 0
+                {!reviews.some((r) => r.reviewType === 'final')
                   ? 'No project has a Final post-launch review yet.'
-                  : 'No project with a Final post-launch review has a complete PRISM scorecard yet.'}
+                  : 'No matching approval has a complete PRISM scorecard with the current criteria.'}
               </span>
             </div>
           ) : (
@@ -118,7 +166,7 @@ export function PrismRecalibrationTab() {
                     <th scope="col" className="py-2 pl-6 pr-3 text-left font-medium">Criterion</th>
                     <th scope="col" className="py-2 pr-3 text-right font-medium">Current</th>
                     <th scope="col" className="py-2 pr-3 text-right font-medium">Suggested</th>
-                    <th scope="col" className="py-2 pr-3 text-right font-medium">Predictive Δ</th>
+                    <th scope="col" className="py-2 pr-3 text-right font-medium">Predictive Δ (pooled)</th>
                     <th scope="col" className="py-2 pr-6 text-left font-medium">Sample</th>
                   </tr>
                 </thead>

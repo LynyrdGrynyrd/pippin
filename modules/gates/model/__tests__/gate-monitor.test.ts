@@ -190,6 +190,15 @@ describe('monitorProject', () => {
     ]);
   });
 
+  it('uses the recorded deadline instead of old gate dates and flags the Hold only when due', () => {
+    const held = makeProject({ status: 'on-hold', nextGateDate: '2026-04-01', projectedGateDates: { '4': '2026-03-01' } });
+    const hold = { owner: 'Bea', reviewBy: TODAY, reopenWhen: 'Trial approved' };
+    const entry = review('hold', 'hold', { after: { stage: held.stage, gateNumber: held.gateNumber, status: held.status, hold } });
+    expect(monitorProject(held, [entry], '2026-12-09')?.signals).toEqual([]);
+    expect(signals(held, [entry])).toEqual([{ kind: 'hold-due', date: TODAY, overdue: false }]);
+    expect(monitorProject(held, [entry], '2026-12-11')?.signals).toEqual([{ kind: 'hold-due', date: TODAY, overdue: true }]);
+  });
+
   it('flags a Hold older than 3 months, counted from the Hold decision', () => {
     const held = makeProject({ status: 'on-hold' });
     const holdOn = (date: string) => [review('hold', 'hold', { reviewDate: date })];

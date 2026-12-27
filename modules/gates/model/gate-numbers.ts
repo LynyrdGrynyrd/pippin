@@ -1,4 +1,4 @@
-import { costsAhead, STAGE_COSTS } from '@/modules/financials/model';
+import { costsAhead, enteredCost, GROUP_PROBABILITIES, STAGE_COSTS, unconfirmedEcvInputs } from '@/modules/financials/model';
 import { PS_PRISM_LABEL, formatPs } from '@/modules/prism/model';
 import {
   closingGate,
@@ -25,8 +25,20 @@ export interface GateNumber {
   value: string;
 }
 
-const money = (value: number | null, otherwise: string) => (value === null ? otherwise : formatCurrencyShort(value));
-const ratio = (value: number | null | undefined) => (value == null ? NO_VALUE : value.toFixed(2));
+function valuation(ecv: number | null, pi: number | null | undefined, reason: string | null, pending: string[]) {
+  if (reason || ecv === null) return { ecv: reason ?? NO_VALUE, pi: NO_VALUE };
+  const warning = pending.length ? ` · Provisional · ${pending.join(', ')} at 50% unconfirmed` : '';
+  return {
+    ecv: formatCurrencyShort(ecv) + warning,
+    pi: pi == null ? NO_VALUE : pi.toFixed(2) + (pending.length ? ' · Provisional' : ''),
+  };
+}
+
+function currentValuation(project: PrismProject, gate: number) {
+  const f = deriveFinancials(project, gate);
+  const reason = noEcvReason(project, gate) ?? missingCosts(project, gate);
+  return valuation(f.ecv, f.productivityIndex, reason, unconfirmedEcvInputs(f, gate));
+}
 
 /** The name of the resources still to spend: dollars are counted from a gate on, person-days are as entered. */
 export function remainingTerm(gate: number, unit: PrismProject['financials']['resourcesRemainingUnit']): string {
@@ -48,22 +60,22 @@ export function gateNumbers(project: PrismProject, gate: number): GateNumber[] {
   const prism = currentEvaluation(project)?.calculations;
   const complete = prism && isPrismComplete(prism) ? prism : null;
   const partial = prism && !complete ? `${prism.scoredCriteria} of 7 criteria scored` : null;
-  const atGate = deriveFinancials(project, gate);
-  const ecv = { term: `ECV (Gate ${gate})`, value: money(atGate.ecv, noEcvReason(project, gate) ?? NO_VALUE) };
-  const pi = { term: `PI (Gate ${gate})`, value: ratio(atGate.productivityIndex) };
+  const atGate = currentValuation(project, gate);
+  const ecv = { term: `ECV (Gate ${gate})`, value: atGate.ecv };
+  const pi = { term: `PI (Gate ${gate})`, value: atGate.pi };
   if (!isProductProject(project)) return [ecv, pi];
   const ps = { term: PS_PRISM_LABEL, value: complete ? formatPs(complete.ps) : partial ? NO_VALUE : 'Not scored' };
   const score = { term: 'PRISM score', value: complete ? `${complete.totalScore.toFixed(1)} of 100` : (partial ?? 'Not scored') };
   if (!isAheadOfToday(project, gate)) return [ecv, pi, ps, score];
-  const today = deriveFinancials(project);
+  const today = currentValuation(project, ecvGate(project));
   // Person-days are entered as of today: the days of the stage in between would count against a later gate.
   const piThen = project.financials.resourcesRemainingUnit === 'dollars' ? pi : { ...pi, value: NO_VALUE };
   // Two rows of three: what it is worth, then what it earns on the money left.
   return [
-    { term: 'ECV today', value: money(today.ecv, noEcvReason(project) ?? NO_VALUE) },
+    { term: 'ECV today', value: today.ecv },
     ecv,
     score,
-    { term: 'PI today', value: ratio(today.productivityIndex) },
+    { term: 'PI today', value: today.pi },
     piThen,
     ps,
   ];
@@ -111,9 +123,10 @@ export function measuredAnswers(project: PrismProject, gate: number, { mustMeet,
 
 /** The chance each stage succeeds, as the ECV holds it. */
 const STAGE_CHANCE = {
-  'business-case': 'probabilityFeasibilitySuccess',
-  development: 'probabilityDevelopmentSuccess',
-  testing: 'probabilityValidationSuccess',
+  'business-case': GROUP_PROBABILITIES.pf,
+  development: GROUP_PROBABILITIES.pd,
+  testing: GROUP_PROBABILITIES.pv,
+  launch: GROUP_PROBABILITIES.pc,
 } as const;
 
 /**
@@ -124,7 +137,7 @@ const STAGE_CHANCE = {
  * @see Cooper, R.G. (2023). "Expected Commercial Value for New-Product Project Valuation When High Uncertainty Exists." IEEE Engineering Management Review, 51(2), 75–87, Appendix B (each gate's ECV holds the next one's).
  */
 export function gateValueNote(project: PrismProject, gate: number): string | null {
-  if (!isAheadOfToday(project, gate)) return null;
+  if (!isAheadOfToday(project, gate) || missingCosts(project)) return null;
   const { ecv: today } = deriveFinancials(project);
   const { ecv } = deriveFinancials(project, gate);
   if (today === null || ecv === null) return null;
@@ -134,7 +147,7 @@ export function gateValueNote(project: PrismProject, gate: number): string | nul
   let chance = 1;
   let spend = 0;
   for (const { stage, field } of between) {
-    if (stage !== 'launch') chance *= project.financials[STAGE_CHANCE[stage]];
+    if (stage !== 'launch') chance *= project.financials[STAGE_CHANCE[stage].field];
     spend += ahead[field];
   }
   const stages = between.map(({ stage }) => getStageLabel(stage, project.processVariant)).join(' and ');
@@ -154,7 +167,7 @@ export function gateValueNote(project: PrismProject, gate: number): string | nul
 export interface GateAsk {
   /** The stages the Go opens, up to the next gate. */
   stages: StageGateStage[];
-  /** Still to be spent on them; null when none has a cost entered. */
+  /** Null until every stage in the ask has a cost, including explicit zeros. */
   money: number | null;
   /** The gate that closes them; null for the launch. */
   nextGate: number | null;
@@ -189,7 +202,7 @@ export function gateAsk(project: PrismProject, gate: number, today: string): Gat
   const until = planned !== undefined && planned > from ? planned : null;
   return {
     stages,
-    money: costs.some(({ field }) => financials[field] > 0) ? costs.reduce((sum, { field }) => sum + ahead[field], 0) : null,
+    money: costs.length > 0 && costs.every(({ field }) => enteredCost(financials, field) !== null) ? costs.reduce((sum, { field }) => sum + ahead[field], 0) : null,
     nextGate,
     until,
     days: until === null ? null : daysBetween(from, until),
@@ -214,13 +227,21 @@ export function recordedNumbers({ snapshot, after }: GateReviewRecord): GateNumb
   // Without a recorded track, only a product could have an ECV or a PRISM result.
   const product = financialContext ? isProductProject(financialContext) : snapshot.ecv !== null || snapshot.ps !== null || snapshot.prismScore !== null;
   const unit = financialContext?.resourcesRemainingUnit;
+  const pending = STAGE_COSTS.flatMap(({ stage, lastGate }) => {
+    if (gate > lastGate) return [];
+    const { field, symbol } = STAGE_CHANCE[stage];
+    return snapshot.inputs[field] === 0.5 && !snapshot.confirmedChances?.includes(field) ? [symbol] : [];
+  });
+  // Keep the recorded ECV visible as evidence of what was decided, even if it counted a blank as zero.
+  const reason = snapshot.ecv === null ? financialContext?.noEcvReason ?? 'Reason not recorded' : null;
+  const shown = valuation(snapshot.ecv, snapshot.missingCost ? null : snapshot.pi, reason, pending);
   const numbers = [
-    { term: `ECV (Gate ${gate})`, value: money(snapshot.ecv, financialContext?.noEcvReason ?? 'Reason not recorded') },
-    { term: `PI (Gate ${gate})`, value: ratio(snapshot.pi) },
+    { term: `ECV (Gate ${gate})`, value: snapshot.missingCost && snapshot.ecv !== null ? `${shown.ecv} · ${snapshot.missingCost}` : shown.ecv },
+    { term: `PI (Gate ${gate})`, value: shown.pi },
   ];
   if (resourcesRemaining !== null) {
     numbers.push(unit
-      ? { term: remainingTerm(gate, unit), value: formatResources(resourcesRemaining, unit) }
+      ? { term: remainingTerm(gate, unit), value: unit === 'dollars' && snapshot.missingCost ? NO_VALUE : formatResources(resourcesRemaining, unit) }
       : { term: 'Resources remaining (unit not recorded)', value: formatNumberWithCommas(resourcesRemaining) });
   }
   if (product) {

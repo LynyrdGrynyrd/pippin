@@ -10,10 +10,11 @@ import { EndMarketEcvChart } from './EndMarketEcvChart';
 import { OkrCoverage } from '@/modules/strategy/ui/OkrCoverage';
 import { krAmount, krProgressText, krRange } from '@/modules/strategy/ui/objective-text';
 import { generatePortfolioKpis, rankByProductivityIndex } from '@/modules/portfolio/model/portfolio-analytics';
-import { missingCosts, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
+import { unconfirmedEcvInputs } from '@/modules/financials/model';
+import { ecvGate, missingCosts, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
 import { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
 import { ReviewAgenda } from './ReviewAgenda';
-import { ecvCoverage } from './PortfolioKpiCards';
+import { ecvCoverage, ecvWarnings } from './PortfolioKpiCards';
 import { formatCurrencyShort, formatDate, labelize, NO_VALUE, todayIso } from '@/shared/lib/format-utils';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { PageHeader } from '@/shared/components/PageHeader';
@@ -57,7 +58,6 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
     const project = byId.get(r.projectId);
     return project ? [{ ...r, project }] : [];
   });
-  const incomplete = ranked.filter(({ project }) => project.financials.ecv !== null && missingCosts(project) !== null).length;
   const numbers = [
     { term: 'Open projects', value: String(kpis.activeProjects) },
     {
@@ -81,6 +81,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
           <Printer className="mr-1 h-4 w-4" aria-hidden="true" />
           Print
         </Button>
+        <Button size="sm" variant="outline" asChild><Link href="/portfolio#history">Portfolio History</Link></Button>
       </div>
 
       <header>
@@ -103,7 +104,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
         <p className="-mt-4 text-sm text-muted-foreground print:-mt-2 print:text-xs">
           <span>{ecvCoverage(kpis)}</span>
           {kpis.unranked.projects > 0 && <span> · {kpis.unranked.projects} unranked ({minus(formatCurrencyShort(kpis.unranked.value))})</span>}
-          {incomplete > 0 && <span className="font-medium text-foreground"> · {incomplete} valued {incomplete === 1 ? 'project has' : 'projects have'} incomplete costs</span>}
+          <span className="font-medium text-foreground">{ecvWarnings(kpis)}</span>
         </p>
       )}
       {ready ? <ReviewAgenda entries={flagged} /> : (
@@ -146,18 +147,21 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
                             {noRank && ' · '}
                           </span>
                           {noRank?.reason}
+                          {project.financials.ecv !== null && unconfirmedEcvInputs(project.financials, ecvGate(project)).length > 0 && (
+                            <span className="block">Provisional · confirm {unconfirmedEcvInputs(project.financials, ecvGate(project)).join(', ')} at 50%</span>
+                          )}
                         </p>
                       </td>
                       <td className={`${COL} ${FROM_SM}`}>{project.gateNumber}</td>
                       <td className={`${COL} ${FROM_SM}`}>{labelize(project.status)}</td>
                       <td className={`${COL} text-right tabular-nums`}>
-                        {project.financials.ecv === null ? NO_VALUE : minus(formatCurrencyShort(project.financials.ecv))}
+                        {project.financials.ecv === null || missingCosts(project) ? NO_VALUE : minus(formatCurrencyShort(project.financials.ecv))}
                       </td>
                       <td className={`${COL} ${WRAPS} text-right tabular-nums`}>
                         {remainingText(project)}
                       </td>
                       <td className={`${COL} ${WRAPS} text-right tabular-nums`}>
-                        {paidFor ? 'Fully paid' : pi === null ? NO_VALUE : minus(pi.toFixed(2))}
+                        {missingCosts(project) ? NO_VALUE : paidFor ? 'Fully paid' : pi === null ? NO_VALUE : minus(pi.toFixed(2))}
                         {noRank?.kind === 'person-days' && <span className="block text-xs text-muted-foreground">per person-day</span>}
                       </td>
                     </tr>

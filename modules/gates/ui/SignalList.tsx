@@ -19,6 +19,7 @@ const LOOK: Record<AgendaItem['kind'], { Icon: LucideIcon; tone: StatusTone }> =
   'next-gate-date-passed': { Icon: CalendarX, tone: 'warning' },
   'gate-date-passed': { Icon: CalendarX, tone: 'warning' },
   'conditions-overdue': { Icon: AlertTriangle, tone: 'danger' },
+  'hold-due': { Icon: CirclePause, tone: 'warning' },
   'hold-age': { Icon: CirclePause, tone: 'warning' },
   'mrl-lag': { Icon: AlertTriangle, tone: 'warning' },
   'assumptions-wrong': { Icon: CircleX, tone: 'warning' },
@@ -57,6 +58,8 @@ function itemText(item: AgendaItem): string {
       return `Gate ${item.gate} date passed`;
     case 'conditions-overdue':
       return `${item.count} ${item.count === 1 ? 'condition' : 'conditions'} overdue`;
+    case 'hold-due':
+      return item.overdue ? `Hold review overdue since ${formatDate(item.date)}` : 'Hold review due today';
     case 'hold-age':
       return `On hold since ${formatDate(item.since)}`;
     case 'mrl-lag':

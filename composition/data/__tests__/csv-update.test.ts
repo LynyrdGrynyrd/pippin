@@ -117,14 +117,11 @@ describe('what an edited cell changes', () => {
     expect(after.financials.ecv).toBeLessThan(0);
   });
 
-  it('one chance typed where nobody had entered any lists all four, since the other three now count as entered', () => {
+  it('one entered chance leaves the other three unconfirmed in the import preview', () => {
     const base = makeProject();
     const project = derived({ ...base, financials: { ...base.financials, ...EVEN_PROBABILITIES } });
     const { before, after } = only(`name,prob_commercial_success\n${project.name},40%`, [project]);
     expect(changedCells(before, after).map(({ column, from, to }) => [column, from, to])).toEqual([
-      ['prob_feasibility', '', '0.5'],
-      ['prob_development', '', '0.5'],
-      ['prob_validation', '', '0.5'],
       ['prob_commercial_success', '', '0.4'],
     ]);
   });

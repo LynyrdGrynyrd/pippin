@@ -5,10 +5,13 @@ import { focusPageHeading } from '@/shared/lib/focus';
 
 export function RouteFocusManager() {
   const pathname = usePathname();
-  const isFirst = useRef(true);
+  const prior = useRef(pathname);
 
   useEffect(() => {
-    if (isFirst.current) { isFirst.current = false; return; }
+    if (prior.current === pathname) return;
+    prior.current = pathname;
+    // A fragment or edit link names its own destination. Let it receive focus.
+    if (window.location.hash || new URLSearchParams(window.location.search).has('edit')) return;
     focusPageHeading();
   }, [pathname]);
 

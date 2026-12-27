@@ -1,5 +1,5 @@
 import { STAGE_COSTS, enteredCost, withCost, withStageAmount, type ProjectFinancials } from '@/modules/financials/model';
-import { EVEN_PROBABILITIES, chancesUntouched, type PrismProject } from '@/modules/projects/model';
+import { EVEN_PROBABILITIES, type PrismProject } from '@/modules/projects/model';
 import { NO_VALUE, formatCurrency, formatDate, fractionToPercent } from '@/shared/lib/format-utils';
 import { applyPatch } from '@/shared/lib/patch';
 
@@ -59,9 +59,24 @@ const spent = ({ stage, name }: (typeof STAGE_COSTS)[number]): Fact => ({
 
 const chance = (key: ChanceKey, label: string): Fact => ({
   label,
-  // The even odds a project starts with are nobody's estimate, so entering 50% is a change.
-  read: ({ financials }) => (chancesUntouched(financials) ? null : financials[CHANCES[key]]),
-  write: (project, value) => withFinancials(project, { [CHANCES[key]]: value ?? EVEN_PROBABILITIES[CHANCES[key]] }),
+  // A different probability may have set the shared timestamp. Confirm only the input supplied.
+  read: ({ financials }) => {
+    const field = CHANCES[key];
+    return financials[field] === EVEN_PROBABILITIES[field] && financials.probabilityEntries?.[field] !== financials[field]
+      ? null : financials[field];
+  },
+  write: (project, value) => {
+    const field = CHANCES[key];
+    const entries = { ...project.financials.probabilityEntries };
+    if (value === null) delete entries[field];
+    else entries[field] = value as number;
+    // Undo restores the shared timestamp separately, and never erases another field's confirmation.
+    const financials = applyPatch<ProjectFinancials>({ ...project.financials }, {
+      [field]: value ?? EVEN_PROBABILITIES[field],
+      probabilityEntries: Object.keys(entries).length ? entries : undefined,
+    });
+    return { ...project, financials };
+  },
   text: (value) => (value === null ? NO_VALUE : `${fractionToPercent(value as number)}%`),
 });
 

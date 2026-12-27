@@ -12,6 +12,20 @@ const TODAY = '2026-12-24';
 const terms = (p = project, gate = 4) => Object.fromEntries(gateNumbers(p, gate).map(({ term, value }) => [term, value]));
 
 describe('gateNumbers', () => {
+  it('identifies provisional inputs only for the gates that use them', () => {
+    const p = { ...project, financials: { ...project.financials, probabilityDevelopmentSuccess: 0.5 } };
+    expect(terms(p)['ECV today']).toContain('Pd at 50% unconfirmed');
+    expect(terms(p)['ECV (Gate 4)']).toEqual('$2.7M');
+    expect(terms(p)['PI today']).toContain('Provisional');
+    expect(terms({ ...p, financials: { ...p.financials, probabilityEntries: { probabilityDevelopmentSuccess: 0.5 } } })['ECV today']).not.toContain('unconfirmed');
+  });
+
+  it('omits both values for missing costs and keeps later gates intact', () => {
+    const p = { ...project, financials: { ...project.financials, devCost: 0 } };
+    expect(terms(p)).toMatchObject({ 'ECV today': 'Development cost not entered', 'PI today': '—', 'PI (Gate 4)': '2.28' });
+    expect(gateValueNote(p, 4)).toBeNull();
+  });
+
   it("puts today's ECV and PI beside the gate's", () => {
     // Gate 4: 8M × 0.6 × 0.8 − 500K × 0.8 − 700K = $2.74M, over the $1.2M still to spend.
     expect(terms()).toMatchObject({ 'ECV today': '$1.1M', 'ECV (Gate 4)': '$2.7M', 'PI today': '0.62', 'PI (Gate 4)': '2.28' });
@@ -136,6 +150,13 @@ describe('gateAsk', () => {
     expect(gateAsk(lite, 3, TODAY)).toMatchObject({ stages: ['development', 'testing'], money: 1_200_000, nextGate: 5, until: null, days: null });
   });
 
+  it('distinguishes a missing stage in a multi-stage ask from an entered zero', () => {
+    const p = makeProject({ processVariant: 'lite', stage: 'business-case', gateNumber: 1, financials: { ...project.financials, validationCost: 0 } });
+    expect(gateAsk(p, 3, TODAY)?.money).toBeNull();
+    p.financials.zeroCosts = ['validationCost'];
+    expect(gateAsk(p, 3, TODAY)?.money).toBe(600000);
+  });
+
   it('gives no figure for a stage with no cost entered, and no ask where a Go opens no stage', () => {
     expect(gateAsk({ ...project, stage: 'discovery', gateNumber: 1 }, 1, TODAY)).toMatchObject({ stages: ['scoping'], money: null, nextGate: 2 });
     expect(gateAsk({ ...project, processVariant: 'td' }, 4, TODAY)).toBeNull();
@@ -166,6 +187,16 @@ describe('recordedNumbers', () => {
     snapshot: gateSnapshot(flagship, '2026-12-24T10:00:00.000Z'),
     createdAt: '2026-12-24T10:00:00.000Z', updatedAt: '2026-12-24T10:00:00.000Z',
   };
+
+  it('prints only the input warnings known at the decision', () => {
+    const p = { ...project, financials: { ...project.financials, probabilityDevelopmentSuccess: 0.5 } };
+    const snapshot = gateSnapshot(p, record.createdAt);
+    expect(recordedNumbers({ ...record, snapshot })[0]!.value).toContain('Pd at 50% unconfirmed');
+    expect(recordedNumbers({ ...record, snapshot: { ...snapshot, confirmedChances: ['probabilityDevelopmentSuccess'] } })[0]!.value).not.toContain('unconfirmed');
+    const missing = recordedNumbers({ ...record, snapshot: { ...snapshot, missingCost: 'Testing cost not entered' } });
+    expect(missing[0]!.value).toContain('Testing cost not entered');
+    expect(missing[1]!.value).toBe('—');
+  });
 
   it('reads the original value and dollar unit from a Hold decision', () => {
     // S × Pc × Pv − C × Pv − V = 16,954,531 × 0.56 − 720,000 − 440,000 left = 8,334,537; PI = that ÷ 1,340,000.

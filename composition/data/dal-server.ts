@@ -32,7 +32,8 @@ import type { Scenario } from '@/modules/scenarios/model/scenario';
 import { byRecorded, type GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { IdeaModel } from '@/modules/ideas/model';
 import type { Portfolio } from '@/modules/portfolio/model';
-import { editRefusal, type PrismProject } from '@/modules/projects/model';
+import { canUndoReview, heldEditRefusal, holdDecisionRefusal } from '@/modules/gates/model/hold-policy';
+import { changesStanding, editRefusal, type PrismProject } from '@/modules/projects/model';
 import type { KeyResult, Objective, ScorecardRater, ScorecardRecord } from '@/modules/strategy/model';
 
 // ---------------------------------------------------------------------------
@@ -114,6 +115,7 @@ export interface ServerDAL extends DataAccessLayer {
     update(id: string, review: GateReviewRecord, base?: string): Promise<void>;
     /** Stores a gate decision with the project it moved, or neither: a 409 when the project changed since `base`. */
     record(review: GateReviewRecord, project: PrismProject, base?: string): Promise<void>;
+    undo(id: string, project: PrismProject, base?: string): Promise<void>;
   };
   ideas: DataAccessLayer['ideas'] & { update(id: string, idea: IdeaModel, base?: string): Promise<void> };
   postLaunchReviews: DataAccessLayer['postLaunchReviews'] & { update(id: string, review: PostLaunchReview, base?: string): Promise<void> };
@@ -309,6 +311,10 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
           if (!stored) throw new RefusedWrite(404, 'Not found');
           const fresh = Date.parse(stored.updatedAt) === Date.parse(base);
           if (scorer.mayEdit && fresh) {
+            if (stored.status === 'on-hold' && changesStanding(sent, stored)) {
+              const refusal = heldEditRefusal(stored, sent, await dal.gateReviews.listByProject(id));
+              if (refusal) throw new RefusedWrite(400, refusal);
+            }
             // One save can hold two edits: a change of process, then a move the new process opens no gate for.
             const refused =
               editRefusal(sent, stored) &&
@@ -326,20 +332,25 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
       async saveTogether(writes) {
         const { projects: table, scenarioProjects, scorecards, gateReviews, postLaunchReviews } = schema;
         await db.transaction(async (tx) => {
-          const { id: rowId, updatedAt, stage, processVariant } = table;
-          const rowsNow = await tx.select({ id: rowId, updatedAt, stage, processVariant }).from(table).where(inArray(rowId, writes.map(({ id }) => id)));
+          const { id: rowId, updatedAt, stage, processVariant, status, gateNumber } = table;
+          const rowsNow = await tx.select({ id: rowId, updatedAt, stage, processVariant, status, gateNumber }).from(table).where(inArray(rowId, writes.map(({ id }) => id)));
           const stored = new Map(rowsNow.map((row) => [row.id, row]));
           const isCurrent = ({ id, base }: ProjectWrite) => (base === null ? !stored.has(id) : stored.get(id)?.updatedAt === Date.parse(base));
           if (!writes.every(isCurrent)) throw new RefusedWrite(409, CHANGED);
 
           const moved = writes.flatMap(({ id, project }) => {
             const row = stored.get(id);
-            return project && row && (row.stage !== project.stage || row.processVariant !== project.processVariant) ? [project] : [];
+            return project && row && (row.stage !== project.stage || row.processVariant !== project.processVariant ||
+              (row.status === 'on-hold' && (row.status !== project.status || row.gateNumber !== project.gateNumber))) ? [project] : [];
           });
           if (moved.length > 0) {
             const before = new Map(decodeRows(projectCodec, await tx.select().from(table).where(inArray(rowId, moved.map(({ id }) => id)))).map((project) => [project.id, project]));
+            const held = [...before.values()].filter((p) => p.status === 'on-hold').map((p) => p.id);
+            const reviews = held.length ? decodeRows(gateReviewCodec, await tx.select().from(gateReviews).where(inArray(gateReviews.projectId, held))) : [];
             for (const project of moved) {
               const from = before.get(project.id);
+              const holdError = from && heldEditRefusal(from, project, reviews);
+              if (holdError) throw new RefusedWrite(400, holdError);
               const refused = from && editRefusal(project, from);
               // An update's Undo goes back the way the update came, through stages no gate closes.
               if (refused && editRefusal(from, project)) throw new RefusedWrite(400, refused);
@@ -564,9 +575,26 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
     gateReviews: {
       ...flatRecords(schema.gateReviews, gateReviewCodec),
       listByProject: async (projectId) => listByProject(schema.gateReviews, gateReviewCodec, projectId),
+      async undo(id: string, project: PrismProject, base?: string) {
+        await db.transaction(async (tx) => {
+          const dal = createDrizzleDAL(tx);
+          if (!canUndoReview(id, project, await dal.gateReviews.listByProject(project.id))) {
+            throw new RefusedWrite(409, 'Only the latest decision can be undone.');
+          }
+          await dal.projects.update(project.id, project, base);
+          await dal.gateReviews.delete(id);
+        });
+      },
       async record(review: GateReviewRecord, project: PrismProject, base?: string) {
         await db.transaction(async (tx) => {
           const dal = createDrizzleDAL(tx);
+          const stored = await dal.projects.get(project.id);
+          if (!stored) throw new RefusedWrite(404, 'Not found');
+          if (base && Date.parse(base) !== Date.parse(stored.updatedAt)) throw new RefusedWrite(409, CHANGED, stored);
+          if (review.decision === 'hold' || stored.status === 'on-hold' || project.status === 'on-hold') {
+            const refused = holdDecisionRefusal(stored, project, review, await dal.gateReviews.listByProject(project.id));
+            if (refused) throw new RefusedWrite(400, refused);
+          }
           await dal.projects.update(project.id, project, base);
           await dal.gateReviews.create(review);
         });

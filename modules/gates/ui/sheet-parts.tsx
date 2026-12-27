@@ -27,7 +27,7 @@ export function Sheet({ project, heading, review, children }: { project: PrismPr
           </Button>
         }
       />
-      <article className="mx-auto mt-6 flex max-w-[7.5in] flex-col gap-5 text-sm not-print:@container print:mt-0 print:gap-2 print:leading-tight">
+      <article className="mx-auto mt-6 flex max-w-[7.5in] flex-col gap-5 text-sm not-print:@container wrap-anywhere print:mt-0 print:gap-1.5 print:text-xs print:leading-tight">
         <header className="flex flex-col gap-1 print:gap-0.5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{heading}</p>
           {review && !recorded && <p className="text-xs text-muted-foreground">Current project details</p>}
@@ -47,7 +47,7 @@ export function Sheet({ project, heading, review, children }: { project: PrismPr
 export function SheetSection({ id, title, busy, children }: { id: string; title: string; busy?: boolean; children: ReactNode }) {
   return (
     <section aria-labelledby={id} aria-busy={busy} className="break-inside-avoid">
-      <SectionHeader id={id} title={title} className="print:mb-1" />
+      <SectionHeader id={id} title={title} className="print:mb-0.5 print:text-sm" />
       {children}
     </section>
   );
@@ -60,7 +60,7 @@ export function SheetNumbers({ numbers, className }: { numbers: readonly { term:
       {numbers.map(({ term, value }) => (
         <div key={term} className="print:flex print:flex-wrap print:items-baseline print:justify-between print:gap-x-2">
           <dt className="text-xs text-muted-foreground">{term}</dt>
-          <dd className="font-semibold tabular-nums sm:text-lg print:text-base">{value}</dd>
+          <dd className="font-semibold tabular-nums sm:text-lg print:text-sm">{value}</dd>
         </div>
       ))}
     </dl>

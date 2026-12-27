@@ -26,7 +26,8 @@ describe('gateSheet', () => {
 
   it("ticks this project's latest decision only when it was taken at this gate", () => {
     const hold = review('hold', { gateNumber: 4, decision: 'hold', createdAt: '2026-11-20T10:00:00.000Z' });
-    expect(sheet(project, [hold, review('g3')]).decided?.id).toBe('hold');
+    expect(sheet({ ...project, status: 'on-hold' }, [hold, review('g3')]).decided?.id).toBe('hold');
+    expect(sheet(project, [hold]).decided).toBeNull();
     expect(sheet(project, [review('g3')]).decided).toBeNull();
     expect(sheet(project, [{ ...hold, projectId: 'other' }]).decided).toBeNull();
     // A later decision at another gate leaves this gate's boxes blank.

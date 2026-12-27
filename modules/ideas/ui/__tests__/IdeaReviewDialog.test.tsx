@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { localStorageDAL } from '@/composition/data/dal-client';
 import { seedStore } from '@/composition/testing/seed-store';
 import { useStore } from '@/composition/store';
@@ -233,6 +233,13 @@ describe('IdeaReviewDialog decline', () => {
 });
 
 describe('IdeaReviewDialog score', () => {
+  beforeAll(() => {
+    // Radix Select calls the pointer capture API omitted by jsdom.
+    Element.prototype.hasPointerCapture = () => false;
+    Element.prototype.releasePointerCapture = () => undefined;
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     resetDALForTests();
@@ -241,20 +248,62 @@ describe('IdeaReviewDialog score', () => {
 
   afterEach(() => resetDALForTests());
 
-  it('shows an older decimal score as the nearest whole score, and saves what it shows', async () => {
-    const idea = { ...IDEA, score: 7.2 };
+  it('keeps an exact triage score through notes, Save Draft and promotion', async () => {
+    const idea = { ...IDEA, score: 6.9 };
     seedStore({ prismProjects: [], prismIdeas: [idea] });
     const user = userEvent.setup();
     render(<IdeaReviewDialog idea={idea} open onOpenChange={() => {}} onCloseAutoFocus={() => {}} />);
 
     const group = screen.getByRole('toolbar', { name: 'Score (0–10)' });
-    expect(within(group).getByRole('button', { name: 'Score 7 of 10' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/6\.9 of 10/)).toBeVisible();
+    expect(within(group).getByRole('button', { name: 'Score 7 of 10' })).toHaveAttribute('aria-pressed', 'false');
     // One Tab stop for the group, the shared ScoreButtonGroup.
     expect(within(group).getAllByRole('button').filter((button) => button.tabIndex === 0)).toHaveLength(1);
     expect(screen.queryByText('Score recommended before promoting')).not.toBeInTheDocument();
 
+    await user.type(screen.getByLabelText('Reviewer Notes'), 'Check both plants');
     await user.click(screen.getByRole('button', { name: 'Save Draft' }));
-    expect(useStore.getState().prismIdeas[0]?.score).toBe(7);
+    expect(useStore.getState().prismIdeas[0]).toMatchObject({ score: 6.9, reviewNotes: 'Check both plants' });
+    await user.click(screen.getByRole('button', { name: 'Promote to Project' }));
+    expect(useStore.getState().prismIdeas[0]).toMatchObject({ score: 6.9, status: 'promoted' });
+  });
+
+  it('keeps a project handoff through reload and promotes with the selected lead and process', async () => {
+    seedStore({ prismProjects: [], prismIdeas: [IDEA] });
+    const user = userEvent.setup();
+    const review = (idea: IdeaModel) => render(<IdeaReviewDialog idea={idea} open onOpenChange={() => {}} onCloseAutoFocus={() => {}} />);
+    const first = review(IDEA);
+    await user.clear(screen.getByLabelText('Project Lead'));
+    await user.type(screen.getByLabelText('Project Lead'), 'Gil Chen');
+    await user.click(screen.getByLabelText('Process Variant'));
+    await user.click(screen.getByRole('option', { name: 'Lite' }));
+    await user.click(screen.getByLabelText('Innovation Type'));
+    await user.click(screen.getByRole('option', { name: 'Adjacent' }));
+    await user.click(screen.getByRole('button', { name: 'Save Draft' }));
+    first.unmount();
+    const stored = (await localStorageDAL.ideas.list())[0]!;
+    const promotion = { lead: 'Gil Chen', processVariant: 'lite', innovationType: 'adjacent', trackType: 'commercial' };
+    expect(stored.promotion).toEqual(promotion);
+    review(stored);
+    expect(screen.getByLabelText('Project Lead')).toHaveValue('Gil Chen');
+    expect(screen.getByLabelText('Process Variant')).toHaveTextContent('Lite');
+    expect(screen.getByLabelText('Innovation Type')).toHaveTextContent('Adjacent');
+    await user.click(screen.getByRole('button', { name: 'Promote to Project' }));
+    expect(useStore.getState().prismProjects[0]).toMatchObject(promotion);
+  });
+
+  it('uses the AI Idea stage and RAPID for an AI adoption project', async () => {
+    seedStore({ prismProjects: [], prismIdeas: [IDEA] });
+    const user = userEvent.setup();
+    render(<IdeaReviewDialog idea={IDEA} open onOpenChange={() => {}} onCloseAutoFocus={() => {}} />);
+    await user.click(screen.getByLabelText('Track Type'));
+    await user.click(screen.getByRole('option', { name: 'AI Adoption' }));
+    expect(screen.getByLabelText('Process Variant')).toHaveTextContent('RAPID');
+    expect(screen.getByLabelText('Process Variant')).toBeDisabled();
+    expect(screen.getByText(/project in AI Idea/)).toBeVisible();
+    expect(screen.queryByLabelText('Innovation Type')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Promote to Project' }));
+    expect(useStore.getState().prismProjects[0]).toMatchObject({ trackType: 'ai-adoption', processVariant: 'rapid' });
   });
 
   it('clears the score when the pressed one is pressed again', async () => {

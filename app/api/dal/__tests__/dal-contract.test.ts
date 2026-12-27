@@ -38,6 +38,7 @@ import type { GateReviewRecord } from '@/modules/gates/model/gate-review';
 import { ScenarioSchema, type Scenario } from '@/modules/scenarios/model/scenario';
 import { PostLaunchReviewSchema, type PostLaunchReview } from '@/modules/gates/model/post-launch-review';
 import type { Portfolio } from '@/modules/portfolio/model/prism-portfolio';
+import { capturePortfolio } from '@/modules/portfolio/model/portfolio-snapshot';
 import type { Objective, ScorecardRecord } from '@/modules/strategy/model';
 import { GET as projectsGet, POST as projectsPost } from '@/app/api/dal/projects/route';
 import {
@@ -209,6 +210,10 @@ const portfolioA: Portfolio = {
   id: 'contract-portfolio-a',
   name: 'Contract Portfolio A',
   description: 'Portfolio used for DAL contract tests',
+  snapshots: [capturePortfolio([{
+    ...projectA, status: 'active',
+    financials: { ...projectA.financials, plannedCostByStage: { launch: 450000 }, actualCostByStage: { launch: 0 } },
+  }], 'Investment review', 'snapshot-a', '2026-04-10T00:00:00.000Z')],
   createdAt: '2026-04-10T00:00:00.000Z',
   updatedAt: '2026-04-10T00:00:00.000Z',
 };
@@ -334,6 +339,7 @@ const fullIdea: IdeaModel = {
   declineReason: 'Overlaps an open project',
   prismEvaluationId: 'eval-idea-1',
   reviewNotes: 'Revisit after the pilot',
+  promotion: { lead: 'Pat Lee', trackType: 'commercial', processVariant: 'lite', innovationType: 'adjacent' },
   reviewedAt: '2026-04-12T09:30:00.000Z',
   reviewedBy: 'Ana Ruiz',
   tags: ['film', 'recycled'],
@@ -426,6 +432,7 @@ function normalizePortfolio(portfolio: Portfolio | null) {
     description: portfolio.description,
     settings: portfolio.settings,
     strategicBuckets: portfolio.strategicBuckets,
+    snapshots: portfolio.snapshots,
   };
 }
 
@@ -902,7 +909,7 @@ describe.each(adapterFactories)('$name contract', ({ create }) => {
     expect((await dal.scenarios.get(scenarioA.id))?.includedProjectIds).toEqual([projectB.id]);
   });
 
-  contract('portfolio', 'round-trips the portfolio singleton', async () => {
+  contract('portfolio', 'round-trips the portfolio singleton and its budget history', async () => {
     const { dal } = harness;
 
     expect(await dal.portfolio.get()).toBeNull();

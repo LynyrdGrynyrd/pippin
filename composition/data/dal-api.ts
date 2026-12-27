@@ -324,6 +324,7 @@ export function createApiDAL(): DataAccessLayer {
 
     gateReviews: {
       ...gateReviews.records,
+      undo: (id, project) => projects.save(project, '/api/dal/gate-reviews', 'POST', { undo: id, project }, true),
       // A decision moves its project, so it is a save of that project.
       record: async (review, project) => {
         await projects.save(project, '/api/dal/gate-reviews', 'POST', { review, project }, true);

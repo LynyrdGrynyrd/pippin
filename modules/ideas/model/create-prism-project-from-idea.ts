@@ -1,10 +1,12 @@
 import { EVEN_PROBABILITIES, newFinancials, newProject, type PrismProject } from '@/modules/projects/model';
+import { initialPromotion, type IdeaPromotion } from './idea-model';
 
 interface CreatePrismProjectFromIdeaOptions {
   projectId: string;
   title: string;
   description: string;
   submittedBy: string;
+  promotion?: IdeaPromotion;
   tags: string[];
   portfolioId: string;
   /** The portfolio's default discount rate (0-1). */
@@ -14,12 +16,13 @@ interface CreatePrismProjectFromIdeaOptions {
   canvasDescription: string;
 }
 
-/** A promoted idea's project: discovery, Gate 1, led by the submitter. Who sponsors it, and its TRL, nobody has said yet. */
+/** A promoted idea's project: discovery, Gate 1, led by the submitter unless reassigned. Who sponsors it, and its TRL, nobody has said yet. */
 export function createPrismProjectFromIdea({
   projectId,
   title,
   description,
   submittedBy,
+  promotion = initialPromotion(submittedBy),
   tags,
   portfolioId,
   discountRate,
@@ -34,11 +37,8 @@ export function createPrismProjectFromIdea({
       description: description.trim(),
       stage: 'discovery',
       gateNumber: 1,
-      innovationType: 'incremental',
-      processVariant: 'full',
-      trackType: 'commercial',
+      ...promotion,
       sponsor: '',
-      lead: submittedBy,
       tags,
       financials: newFinancials(discountRate, EVEN_PROBABILITIES),
       ...(canvasDescription ? { canvas: { productDescription: canvasDescription.trim() } } : {}),

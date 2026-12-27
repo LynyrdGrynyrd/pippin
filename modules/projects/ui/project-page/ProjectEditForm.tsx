@@ -1,6 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useStore } from '@/composition/store';
+import { hasGateHold } from '@/modules/gates/model';
+import { useGateReviews } from '@/modules/gates/ui/GateConditions';
+import { useRef, type ReactNode } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { FieldError } from '@/shared/components/FieldError';
 import { SectionHeader } from '@/shared/components/SectionHeader';
@@ -142,7 +145,12 @@ export function ProjectEditForm({
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const actions = useRef<HTMLDivElement>(null);
   const { errors } = form.formState;
+  const { reviews, hydrated } = useGateReviews();
+  const failed = useStore((state) => state.loadFailures.includes('gateReviews'));
+  const held = hasGateHold(project, reviews);
+  const locked = held || (project.status === 'on-hold' && (!hydrated || failed));
   // Not the text fields, which keep their own value: typing in one renders nothing else.
   const [stage, status, killReason, processVariant, trackType, innovationType, technologyNewness, marketNewness, trl, mrl, scaleUpStage, teamMembers, stakeholders] =
     useWatch({
@@ -174,7 +182,24 @@ export function ProjectEditForm({
   const kept = (stored: string, message: string) => ({ validate: (value: string) => value.trim() !== '' || stored === '' || message });
 
   return (
-    <div data-editing className="flex flex-col gap-4">
+    <div
+      data-editing
+      className="flex flex-col gap-4"
+      onFocusCapture={({ target, currentTarget }) => {
+        // Browsers consider a field underneath a sticky element to be in view.
+        // Wait for their scroll, then check the actual overlap. Ignore portaled dialogs.
+        if (!currentTarget.contains(target)) return;
+        requestAnimationFrame(() => {
+          const bar = actions.current;
+          if (!bar || document.activeElement !== target || bar.contains(target)) return;
+          const field = target.getBoundingClientRect();
+          const footer = bar.getBoundingClientRect();
+          if (field.top < footer.bottom && field.bottom > footer.top) {
+            target.scrollIntoView({ block: 'center' });
+          }
+        });
+      }}
+    >
       <Section title="Project">
         <div className="flex flex-col gap-4">
           <Field id="edit-name" label="Project Name" error={errors.name?.message}>
@@ -201,7 +226,7 @@ export function ProjectEditForm({
             // The moves the stored stage allows, in a stage the draft variant has (RAPID has no scoping).
             options={choices(allowedStageMoves(project).filter((s) => stagesFor(processVariant).includes(s)), (s) => getStageLabel(s, processVariant))}
             onChange={(next) => next && set('stage', next)}
-            disabled={!active}
+            disabled={!active || locked}
           />
           <div>
             <p className="mb-1 text-xs text-muted-foreground">Status</p>
@@ -211,6 +236,7 @@ export function ProjectEditForm({
                 status={status}
                 stage={stage}
                 killedAt={project.killedAt}
+                gateHold={held ? 'recorded' : locked ? 'unknown' : 'none'}
                 onStatusChange={(next, reason) => {
                   set('status', next);
                   set('killReason', reason);
@@ -230,6 +256,7 @@ export function ProjectEditForm({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <SelectField
             id="edit-track"
+            disabled={locked}
             label="Track type"
             value={trackType}
             // A track is offered where its process has the project's stage: RAPID has no scoping.
@@ -256,7 +283,7 @@ export function ProjectEditForm({
               (v) => PROCESS_VARIANT_LABELS[v],
             )}
             onChange={(variant) => variant && set('processVariant', variant)}
-            disabled={!product}
+            disabled={!product || locked}
           />
           {product && (
             <>
@@ -405,8 +432,8 @@ export function ProjectEditForm({
         </Section>
       )}
 
-      {/* In view however long the form: it ends where the page does. */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t bg-background px-4 py-3 md:-mx-6 md:px-6">
+      {/* At short heights the full page is needed for the field and its label. */}
+      <div ref={actions} className="[@media(min-height:30rem)]:sticky bottom-0 z-10 -mx-4 flex flex-wrap gap-2 border-t bg-background px-4 py-3 md:-mx-6 md:px-6">
         <Button size="sm" onClick={onSave}>
           Save
         </Button>

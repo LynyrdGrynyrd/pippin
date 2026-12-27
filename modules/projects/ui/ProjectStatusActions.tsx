@@ -22,6 +22,7 @@ import { KillReasonField } from './KillReasonField';
 interface ProjectStatusActionsProps {
   status: PrismProject['status'];
   stage: PrismProject['stage'];
+  gateHold?: 'none' | 'recorded' | 'unknown';
   killedAt?: string | undefined;
   /** A Kill carries its reason. */
   onStatusChange: (status: PrismProject['status'], killReason?: KillReason) => void;
@@ -91,6 +92,7 @@ export function ProjectStatusActions({
   status,
   stage,
   killedAt,
+  gateHold = 'none',
   onStatusChange,
 }: ProjectStatusActionsProps) {
   const [mountedAt] = useState(() => Date.now());
@@ -106,6 +108,16 @@ export function ProjectStatusActions({
     refocus.current = true;
     onStatusChange(...next);
   };
+
+  if (gateHold === 'unknown') return <p className="text-sm">Load gate reviews before changing this Hold.</p>;
+  if (gateHold === 'recorded') {
+    return (
+      <p className="text-sm">
+        A gate review put this project on Hold. Close Edit and open Gate Reviews to record the decision.
+        Choose Recycle at this stage to resume without advancing.
+      </p>
+    );
+  }
 
   const closedAt = restoreClosedAt(killedAt, mountedAt);
 
@@ -145,6 +157,7 @@ export function ProjectStatusActions({
 
       {status === 'on-hold' && (
         <>
+          <p className="basis-full text-xs text-muted-foreground">Manual pause. You can reactivate this project here.</p>
           <Button variant="outline" size="sm" onClick={() => change('active')}>
             Reactivate
           </Button>

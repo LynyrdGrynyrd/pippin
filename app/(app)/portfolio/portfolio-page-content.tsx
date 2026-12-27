@@ -44,6 +44,7 @@ const SECTIONS = {
   decide: 'What to Decide',
   money: 'Where the Money Goes',
   results: 'How We Are Doing',
+  history: 'Portfolio History',
 } as const;
 
 function PortfolioSection({ id, children }: { id: keyof typeof SECTIONS; children: ReactNode }) {
@@ -55,6 +56,8 @@ function PortfolioSection({ id, children }: { id: keyof typeof SECTIONS; childre
     </section>
   );
 }
+
+const PortfolioHistory = dynamic(() => import('@/modules/portfolio/ui/PortfolioHistory').then((m) => m.PortfolioHistory));
 
 const StrategicBucketsChart = dynamic(
   () =>
@@ -210,6 +213,9 @@ export function PortfolioPageContent() {
         <StageRecordPanel />
         <ValueRealizationDashboard />
       </PortfolioSection>
+      <section aria-label={SECTIONS.history} id="history" tabIndex={-1} className="min-w-0 scroll-mt-20">
+        <PortfolioHistory />
+      </section>
     </div>
   );
 }

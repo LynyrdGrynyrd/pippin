@@ -4,6 +4,8 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
 import type { OptimizerSettings, Scenario } from '@/modules/scenarios/model/scenario';
+import { changedInputs, selectionDiffers } from '@/modules/scenarios/model/funding-analysis';
+import { FundingEvidence } from './FundingEvidence';
 import { calculateScenarioResult } from '@/modules/scenarios/model/scenario-engine';
 import { BudgetOptimizerCard, parseBudget } from './BudgetOptimizerCard';
 import { ScenarioDecisions } from './ScenarioDecisions';
@@ -30,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
-import { ArrowLeftRight, Save, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, FileText, Printer, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { isActiveProject } from '@/modules/projects/model';
 import { SaveScenarioCopy } from './SaveScenarioCopy';
@@ -59,6 +61,9 @@ function namedScenarios(scenarios: Scenario[]) {
 
 export function ScenarioPageContent() {
   const prismProjects = useStore((s) => s.prismProjects);
+  const reviews = useStore((s) => s.gateReviews);
+  const reviewsReady = useStore((s) => s.isGateReviewsHydrated);
+  const loadGateReviews = useStore((s) => s.loadGateReviews);
   const scenarios = useStore((s) => s.scenarios);
   const isScenariosHydrated = useStore((s) => s.isScenariosHydrated);
   const loadScenarios = useStore((s) => s.loadScenarios);
@@ -88,12 +93,19 @@ export function ScenarioPageContent() {
   const [optimizer, setOptimizer] = useState<OptimizerSettings>();
   const [draft, setDraft] = useState(0);
   const [running, setRunning] = useState(false);
+  const [brief, setBrief] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [legacyOverride, setLegacyOverride] = useState(false);
 
   useEffect(() => {
     if (!isScenariosHydrated) {
       void loadScenarios();
     }
   }, [isScenariosHydrated, loadScenarios]);
+
+  useEffect(() => {
+    if (!reviewsReady && prismProjects.some((p) => p.status === 'on-hold')) void loadGateReviews();
+  }, [reviewsReady, loadGateReviews, prismProjects]);
 
   const activeScenario = useMemo(
     () => scenarios.find((s) => s.id === activeScenarioId) ?? null,
@@ -103,6 +115,15 @@ export function ScenarioPageContent() {
     () => prismProjects.filter(isActiveProject),
     [prismProjects],
   );
+
+  const manualOverride = legacyOverride || (!!optimizer && selectionDiffers(optimizer, includedIds));
+  const stale = useMemo(() => !!optimizer && changedInputs(optimizer, activeProjects).length > 0, [optimizer, activeProjects]);
+  // Undo can put the manual draft that preceded a saved constrained run back on screen.
+  // Never let that action erase the saved rules, even if no run remains in the draft.
+  const prior = activeScenario?.optimizer;
+  const lostRules = !optimizer && !!(prior?.excludeOnHold || prior?.rules?.length);
+  const blocked = pending || manualOverride || stale || lostRules;
+  const currentRun = manualOverride ? undefined : optimizer;
 
   const saved = useMemo(() => namedScenarios(scenarios), [scenarios]);
   const references = useMemo<ComparisonOption[]>(() => [
@@ -120,13 +141,20 @@ export function ScenarioPageContent() {
 
   function select(ids: string[], settings?: OptimizerSettings) {
     // Only changing the selection replaces a run. A failed attempt leaves both sides alone.
-    if (optimizer) setPreviousRun({ key: 'previous', label: 'Previous run', includedProjectIds: includedIds, optimizer });
+    if (currentRun) setPreviousRun({ key: 'previous', label: 'Previous run', includedProjectIds: includedIds, optimizer: currentRun });
     setIncludedIds(ids);
     setOptimizer(settings);
+    setLegacyOverride(false);
+  }
+
+  function manualSelection(ids: string[]) {
+    if (currentRun) setPreviousRun({ key: 'previous', label: 'Previous run', includedProjectIds: includedIds, optimizer: currentRun });
+    if (optimizer && !optimizer.inputs) setLegacyOverride(true);
+    setIncludedIds(ids);
   }
 
   function handleToggle(projectId: string) {
-    select(includedIds.includes(projectId) ? includedIds.filter((id) => id !== projectId) : [...includedIds, projectId]);
+    manualSelection(includedIds.includes(projectId) ? includedIds.filter((id) => id !== projectId) : [...includedIds, projectId]);
   }
 
   function show(scenario?: Scenario) {
@@ -138,13 +166,16 @@ export function ScenarioPageContent() {
     if (compareWith === 'previous') setCompareWith(null);
     setIncludedIds(ids);
     setOptimizer(scenario?.optimizer);
+    setLegacyOverride(false);
+    setPending(false);
     setUntouchedIds(ids);
     setBudget(scenario?.optimizer ? String(scenario.optimizer.budget) : '');
     // An explicit load, including after a conflict, starts a fresh Undo history.
     setDraft((value) => value + 1);
   }
 
-  async function handleSave(copyName?: string) {
+  async function handleSave(copyName?: string, manual = false) {
+    if (running || (blocked && !(copyName && manual))) return;
     const name = copyName ?? (scenarioName.trim() || 'Untitled Scenario');
     // One deleted since it was ticked is no longer listed, and the server refuses its link.
     const existing = new Set(prismProjects.map(({ id }) => id));
@@ -167,7 +198,11 @@ export function ScenarioPageContent() {
         version.shown = version.saved;
       }
     } else {
-      const created = createScenario(name, included, (saved) => saved && toast.success(`Scenario "${name}" saved.`), optimizer);
+      const created = createScenario(name, included, (saved) => saved && toast.success(`Scenario "${name}" saved.`), manual ? undefined : optimizer);
+      if (manual) {
+        show(created);
+        return;
+      }
       setActiveScenarioId(created.id);
       versions.current = { shown: created.updatedAt, saved: created.updatedAt };
       setScenarioName(created.name);
@@ -195,102 +230,125 @@ export function ScenarioPageContent() {
   }
 
   return (
-    <div data-editing={activeScenario !== null || (canSave && (scenarioName !== NEW_NAME || includedIds !== untouchedIds))} className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        {canSave && (
-          <>
-            <Label htmlFor="scenario-name" className="sr-only">Scenario name</Label>
-            <Input
-              id="scenario-name"
-              value={scenarioName}
-              onChange={(e) => setScenarioName(e.target.value)}
-              placeholder="Scenario name"
-              maxLength={200}
-              className="h-9 w-52"
-            />
-            <Button size="sm" disabled={running} onClick={() => void handleSave()} className="h-9 gap-1.5">
-              <Save className="h-3.5 w-3.5" />
-              {activeScenario ? 'Update' : 'Save'}
-            </Button>
-            {activeScenario && <SaveScenarioCopy name={scenarioName} disabled={running} onSave={(name) => void handleSave(name)} />}
-          </>
-        )}
-        {scenarios.length > 0 && (
-          <Select
-            value={activeScenario ? `saved:${activeScenario.id}` : 'new'}
-            onValueChange={handleLoadScenario}
-          >
-            <SelectTrigger className="h-9 w-48 text-sm" aria-label="Load saved scenario">
-              <SelectValue placeholder="Load scenario…" />
-            </SelectTrigger>
-            <SelectContent className="max-w-[calc(100vw-2rem)]">
-              <SelectItem value="new">New scenario</SelectItem>
-              {saved.map(({ key, label }) => (
-                <SelectItem key={key} value={key} className="wrap-anywhere">
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {canSave && activeScenario && (
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 gap-1.5">
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete
+    <div data-editing={activeScenario !== null || pending || (canSave && (scenarioName !== NEW_NAME || includedIds !== untouchedIds))} className="space-y-4">
+      {brief && (
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <Button size="sm" variant="outline" onClick={() => setBrief(false)}>Back to scenario</Button>
+          <Button size="sm" onClick={() => window.print()}><Printer aria-hidden className="size-4" />Print brief</Button>
+        </div>
+      )}
+      {/* Keep the editor mounted so printing never discards unsaved work or Undo. */}
+      <div hidden={brief} className="print:hidden">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          {canSave && (
+            <>
+              <Label htmlFor="scenario-name" className="sr-only">Scenario name</Label>
+              <Input
+                id="scenario-name"
+                value={scenarioName}
+                onChange={(e) => setScenarioName(e.target.value)}
+                placeholder="Scenario name"
+                maxLength={200}
+                className="h-9 w-52"
+              />
+              <Button size="sm" disabled={running || blocked} onClick={() => void handleSave()} className="h-9 gap-1.5">
+                <Save className="h-3.5 w-3.5" />
+                {activeScenario ? 'Update' : 'Save'}
               </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent
-              onCloseAutoFocus={(event) => {
-                if (!deleting.current) return;
-                deleting.current = false;
-                event.preventDefault();
-                handleDeleted();
-              }}
+              {(activeScenario || blocked) && <SaveScenarioCopy name={scenarioName} manual={blocked} disabled={running}
+                onSave={(name) => void handleSave(name, blocked)} />}
+            </>
+          )}
+          {scenarios.length > 0 && (
+            <Select
+              value={activeScenario ? `saved:${activeScenario.id}` : 'new'}
+              onValueChange={handleLoadScenario}
             >
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete &ldquo;{activeScenario.name}&rdquo;?</AlertDialogTitle>
-                <AlertDialogDescription>The saved scenario is removed; its projects are not changed.</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={() => {
-                    deleting.current = true;
-                  }}
-                >
-                  Delete Scenario
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={toggleComparison}
-          className="h-9 gap-1.5 ml-auto"
-          aria-expanded={compareWith !== null}
-          aria-controls={compareWith === null ? undefined : 'scenario-comparison'}
-        >
-          <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
-          Compare scenarios
-        </Button>
-      </div>
+              <SelectTrigger className="h-9 w-48 text-sm" aria-label="Load saved scenario">
+                <SelectValue placeholder="Load scenario…" />
+              </SelectTrigger>
+              <SelectContent className="max-w-[calc(100vw-2rem)]">
+                <SelectItem value="new">New scenario</SelectItem>
+                {saved.map(({ key, label }) => (
+                  <SelectItem key={key} value={key} className="wrap-anywhere">
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {canSave && activeScenario && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 gap-1.5">
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                  if (!deleting.current) return;
+                  deleting.current = false;
+                  event.preventDefault();
+                  handleDeleted();
+                }}
+              >
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete &ldquo;{activeScenario.name}&rdquo;?</AlertDialogTitle>
+                  <AlertDialogDescription>The saved scenario is removed; its projects are not changed.</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    variant="destructive"
+                    onClick={() => {
+                      deleting.current = true;
+                    }}
+                  >
+                    Delete Scenario
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+          <Button variant="outline" size="sm" disabled={running} onClick={() => setBrief(true)}>
+            <FileText aria-hidden className="size-4" />Funding brief
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={toggleComparison}
+            className="h-9 gap-1.5 ml-auto"
+            aria-expanded={compareWith !== null}
+            aria-controls={compareWith === null ? undefined : 'scenario-comparison'}
+          >
+            <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
+            Compare scenarios
+          </Button>
+        </div>
 
-      <BudgetOptimizerCard
-        key={draft}
-        optimizer={optimizer}
-        onRunningChange={setRunning}
-        projects={activeProjects}
-        includedIds={includedIds}
-        budget={budget}
-        onBudgetChange={setBudget}
-        onSelect={select}
-      />
+        <BudgetOptimizerCard
+          key={draft}
+          optimizer={optimizer}
+          onRunningChange={setRunning}
+          onPendingChange={setPending}
+          manualOverride={manualOverride}
+          projects={activeProjects}
+          includedIds={includedIds}
+          budget={budget}
+          onBudgetChange={setBudget}
+          onSelect={select}
+        />
+      </div>
+      {blocked && (
+        <p role="alert" className="rounded-md border border-warning/40 p-3 text-sm">
+          {manualOverride || lostRules ? 'Manual override. The selection no longer represents the run.' :
+            pending ? 'Funding settings changed. The selection still reflects the previous settings.' :
+            'The saved run needs review.'}{' '}
+          Run again before saving{canSave && ' or save a manual copy without a budget or rules'}.
+        </p>
+      )}
+      <FundingEvidence projects={activeProjects} includedIds={includedIds} name={scenarioName} brief={brief} optimizer={currentRun} />
 
       {compareWith !== null && (
         <ScenarioComparison
@@ -300,17 +358,19 @@ export function ScenarioPageContent() {
           onChange={setCompareWith}
           projects={activeProjects}
           includedIds={includedIds}
-          optimizer={optimizer}
+          optimizer={currentRun}
+          brief={brief}
         />
       )}
 
       {/* Two-column layout */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
+      <div className={brief ? 'hidden' : 'grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr] print:hidden'}>
         <ScenarioProjectList
+          key={draft}
           activeProjects={activeProjects}
           includedIds={includedIds}
           onToggle={handleToggle}
-          onSetAll={select}
+          onSetAll={manualSelection}
         />
         <ScenarioMetrics
           includedProjectIds={includedIds}
@@ -320,7 +380,7 @@ export function ScenarioPageContent() {
         />
       </div>
 
-      <ScenarioDecisions projects={activeProjects} includedIds={includedIds} />
+      <ScenarioDecisions projects={activeProjects} includedIds={includedIds} reviews={reviews} brief={brief} />
     </div>
   );
 }

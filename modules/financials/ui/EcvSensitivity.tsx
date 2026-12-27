@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { NO_VALUE, formatCurrencyShort, formatDate, formatPercent, todayIso } from '@/shared/lib/format-utils';
-import { ecvSensitivity } from '@/modules/financials/model';
-import { daysBetween, ecvGate, type PrismProject } from '@/modules/projects/model';
+import { ecvSensitivity, probabilitySensitivity, unconfirmedEcvInputs } from '@/modules/financials/model';
+import { daysBetween, ecvGate, missingCosts, type PrismProject } from '@/modules/projects/model';
 
 const DAYS_PER_YEAR = 365.25;
 
@@ -23,7 +23,10 @@ function Row({ term, value, children }: { term: string; value: string; children:
 export function EcvSensitivity({ project }: { project: Pick<PrismProject, 'financials' | 'gateNumber' | 'stage' | 'targetLaunchDate' | 'actualLaunchDate'> }) {
   const { financials, targetLaunchDate, actualLaunchDate } = project;
   const { ecv } = financials;
-  const sensitivity = ecvSensitivity(financials, ecvGate(project));
+  const gate = ecvGate(project);
+  const pending = unconfirmedEcvInputs(financials, gate);
+  const sensitivity = ecvSensitivity(financials, gate);
+  if (missingCosts(project)) return null;
   if (sensitivity === null || ecv === null) return null;
   const { breakEvenPc, breakEvenPayoff, ecvAfterYearsWait } = sensitivity;
 
@@ -57,6 +60,19 @@ export function EcvSensitivity({ project }: { project: Pick<PrismProject, 'finan
               Payoff and launch cost discounted from that date. The ECV values them at launch and leaves out the wait.
             </Row>
           )}
+        </dl>
+        <h3 className="mt-5 font-medium">Sensitivity to each estimate</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Move one chance by five percentage points, within 0–100%. Keep every other input fixed.
+          {pending.length > 0 && ` Provisional until you confirm ${pending.join(', ')}.`}
+        </p>
+        <dl className="mt-3">
+          {probabilitySensitivity(financials, gate).map(({ symbol, current, low, high, breakEven, range }) => (
+            <Row key={symbol} term={`${symbol} · ${formatPercent(current * 100)}`} value={breakEven === null ? range : `Zero ECV at ${formatPercent(breakEven * 100, 2)}`}>
+              ECV at {formatPercent(Math.max(0, current * 100 - 5))} is {formatCurrencyShort(low)}.
+              {' '}At {formatPercent(Math.min(100, current * 100 + 5))} it is {formatCurrencyShort(high)}.
+            </Row>
+          ))}
         </dl>
       </CardContent>
     </Card>

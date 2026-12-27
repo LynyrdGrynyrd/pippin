@@ -450,6 +450,7 @@ describe('prism-project-slice — DB mode update persistence', () => {
       },
       gateReviews: {
         record: vi.fn(async () => undefined),
+        undo: vi.fn(async () => undefined),
         list: vi.fn(async () => []),
         listByProject: vi.fn(async () => []),
         get: vi.fn(async () => null),

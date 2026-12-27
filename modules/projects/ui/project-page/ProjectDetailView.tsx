@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { IdeaHandoff } from '@/modules/ideas/ui/IdeaHandoff';
 import { Pencil } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { DiscardDraftConfirm } from '@/shared/components/DiscardDraftConfirm';
@@ -36,7 +37,7 @@ export function ProjectDetailView({ projectId, agentChanges }: { projectId: stri
 
   const [postLaunchReviewOpen, setPostLaunchReviewOpen] = useState(false);
 
-  const { form, onSave, refused, isEditing, startEditing, stopEditing, editButtonRef, leaveTo, leave, stay } = useProjectEditForm(project, canEdit);
+  const { form, onSave, refused, hasDraft, isEditing, startEditing, stopEditing, editButtonRef, leaveTo, leave, stay } = useProjectEditForm(project, canEdit);
 
   if (!project) return <ProjectNotFound />;
 
@@ -60,6 +61,12 @@ export function ProjectDetailView({ projectId, agentChanges }: { projectId: stri
         }
       />
 
+      {hasDraft && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {isEditing ? 'Draft restored. Save to apply these changes or Cancel to discard them.' : 'Unsaved changes in this tab. Choose Edit to resume.'}
+        </p>
+      )}
+
       {isEditing ? (
         <>
           {refused && <RefusedEditAlert refused={refused} />}
@@ -69,6 +76,7 @@ export function ProjectDetailView({ projectId, agentChanges }: { projectId: stri
         // Its parts lay out by this width in rem, so enlarged text counts as a narrower screen.
         <div className="@container flex flex-col gap-4">
           {project.description && <p className="max-w-4xl text-sm text-muted-foreground">{project.description}</p>}
+          <IdeaHandoff projectId={project.id} />
           <ProjectBand project={project} onEdit={startEditing} onPostLaunchReview={() => setPostLaunchReviewOpen(true)} />
 
           {/* What happens on the project, beside what is known about it. */}

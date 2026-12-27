@@ -137,6 +137,7 @@ describe('GroupEstimateDialog', () => {
     const [patch] = onUpdateStored.mock.lastCall as [{ probabilitiesSetAt: string }];
     expect(patch).toEqual({
       probabilityCommercialSuccess: 0.467,
+      probabilityEntries: { probabilityCommercialSuccess: 0.467 },
       probabilitiesSetAt: expect.any(String),
       groupEstimates: [{
         id: expect.any(String),

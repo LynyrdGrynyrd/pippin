@@ -202,6 +202,8 @@ export const ideas = sqliteTable('ideas', {
   declineReason: text('declineReason'),
   prismEvaluationId: text('prismEvaluationId'),
   reviewNotes: text('reviewNotes'),
+  /** JSON: IdeaPromotion */
+  promotion: text('promotion'),
   /** ISO 8601 */
   reviewedAt: text('reviewedAt'),
   reviewedBy: text('reviewedBy'),
@@ -213,6 +215,7 @@ export const portfolios = sqliteTable('portfolios', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   description: text('description'),
+  snapshots: text('snapshots'),
   /** JSON: PortfolioSettings */
   settings: text('settings'),
   createdAt: integer('createdAt'),

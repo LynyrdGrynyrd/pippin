@@ -8,7 +8,8 @@
 import type { ReactNode } from 'react';
 import { Check, ListChecks, Pause, RefreshCw, X } from 'lucide-react';
 import { createElement } from 'react';
-import type { GateReviewDecision, GateReviewRecord } from '@/modules/gates/model/gate-review';
+import { formatDate } from '@/shared/lib/format-utils';
+import type { GateReviewDecision, GateReviewRecord, HoldFollowUp } from '@/modules/gates/model/gate-review';
 import { KILL_REASON_LABELS } from '@/modules/projects/model';
 
 export interface DecisionMeta {
@@ -60,6 +61,21 @@ export const GATE_REVIEW_DECISION_ORDER: GateReviewDecision[] = ['go', 'conditio
 export function decisionText({ decision, after }: Pick<GateReviewRecord, 'decision' | 'after'>): string {
   const { label } = GATE_REVIEW_DECISION_META[decision];
   return after?.killReason ? `${label}: ${KILL_REASON_LABELS[after.killReason].toLowerCase()}` : label;
+}
+
+export function holdText({ owner, reviewBy, reopenWhen }: HoldFollowUp): string {
+  return `Hold review by ${formatDate(reviewBy)} · ${owner} · Reopen when ${reopenWhen}`;
+}
+
+/** Link a later decision to the criteria the previous Hold set, even on a standalone printout. */
+export function handoffText(review: GateReviewRecord): string | null {
+  const hold = review.after?.hold;
+  if (review.decision === 'hold') return hold ? holdText(hold) : 'Hold recorded without follow-up details.';
+  const prior = review.before?.hold;
+  if (!prior) return null;
+  const result = review.decision === 'recycle' && review.before?.stage === review.after?.stage
+    ? 'Hold released at the same stage' : 'Hold resolved';
+  return `${result} · ${prior.owner} · Reopening test: ${prior.reopenWhen}`;
 }
 
 /** The printed page of one recorded review, gate or post-launch, beside the sheet for the coming gate. */

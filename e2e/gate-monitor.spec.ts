@@ -38,6 +38,9 @@ test.describe('Gate monitor', () => {
     await row.getByRole('button', { name: /^Record decision/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Gate 4 Review' });
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Hold until the converter runs the plant trial.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByText('Gate 4: Hold. Project on hold.')).toBeVisible();

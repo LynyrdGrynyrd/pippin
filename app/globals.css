@@ -359,3 +359,10 @@
   /* Browsers drop backgrounds on paper, which would leave the chosen answer the faintest one. */
   :is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) { print-color-adjust: exact; }
 }
+
+/* Sonner overlays even a modal. Keep earlier actions such as Start Fresh's
+   Undo out of the form's hit area. A failed save still shows its error. */
+body:has([data-new-project][data-state="open"]) [data-sonner-toast]:has([data-button]) {
+  visibility: hidden;
+  pointer-events: none;
+}

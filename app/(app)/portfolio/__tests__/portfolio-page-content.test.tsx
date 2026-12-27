@@ -47,7 +47,7 @@ describe('PortfolioPageContent', () => {
   it('links each question at the top to its section', () => {
     render(<PortfolioPageContent />);
     const links = within(screen.getByRole('navigation', { name: 'On this page' })).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(Object.keys(ANSWERS));
+    expect(links.map((link) => link.textContent)).toEqual([...Object.keys(ANSWERS), 'Portfolio History']);
     for (const link of links) {
       expect(document.querySelector(link.getAttribute('href')!)).toBe(screen.getByRole('region', { name: link.textContent! }));
     }

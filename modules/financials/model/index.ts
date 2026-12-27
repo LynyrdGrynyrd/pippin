@@ -1,3 +1,4 @@
+export { probabilityPatch, unconfirmedEcvInputs, probabilitySensitivity } from './assumptions';
 export { EcvSnapshotSchema } from './ecv';
 export type { EcvSnapshot } from './ecv';
 export { calculateAllFinancials, calculateEcvForGate, ecvInputs, calculateEcvStandard, calculateNpvi, calculateProductivityIndex, calculateTechProbability, derivedSuccess, piBand, GATE_2_PAYOFF_NOTE, GATE_ECV_FORMULA, PS_PC_PT_LABEL } from './financial-calculator';

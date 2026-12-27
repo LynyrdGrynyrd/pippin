@@ -2,6 +2,7 @@ import { current, produce, type Draft } from 'immer';
 import { toast } from 'sonner';
 import type { StoreApi } from 'zustand';
 import { settleProject } from '@/modules/projects/model/project-lifecycle';
+import { hasGateHold } from '@/modules/gates/model';
 import { editRefusal } from '@/modules/projects/model/project-edit';
 import type { PrismProject } from '@/modules/projects/model/prism-project';
 import type { AppStore } from '@/composition/store/index';
@@ -277,15 +278,21 @@ export function editProject(
   const before = current(state.prismProjects[index]!);
   // The block body drops whatever `edit` returns: Immer rejects a producer that returns a value.
   const edited = produce(before, (draft) => { edit(draft); });
-  if (edited === before) return undefined;
-  const refused = editRefusal(edited, before, { viaGateDecision });
+  // A renewed Hold changes its review alone. Still bump the project's version so a colleague
+  // cannot resolve it using the previous terms or undo it over another decision.
+  if (edited === before && !viaGateDecision) return undefined;
+  const heldByGate = before.status === 'on-hold' && (hasGateHold(before, state.gateReviews) || state.loadFailures.includes('gateReviews'));
+  const refused = editRefusal(edited, before, { viaGateDecision, heldByGate });
   if (refused) {
     console.error(`[prism-project-write] project ${projectId}: ${refused}`);
     toast.error(refused);
     return undefined;
   }
 
-  const settled = settleProject(edited, before, new Date().toISOString(), { gateEdited: viaGateDecision });
+  const now = Date.now();
+  const previous = Date.parse(before.updatedAt);
+  const stamp = viaGateDecision && previous >= now ? previous + 1 : now;
+  const settled = settleProject(edited, before, new Date(stamp).toISOString(), { gateEdited: viaGateDecision });
   state.prismProjects[index] = settled;
   return settled;
 }

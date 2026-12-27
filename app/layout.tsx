@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { headers } from 'next/headers';
 import { Inter, Playfair_Display } from 'next/font/google';
+import { RouteFocusManager } from '@/composition/shell/RouteFocusManager';
 import { ThemeProvider } from '@/composition/providers/ThemeProvider';
 import { siteUrl } from '@/platform/runtime/site-url';
 import './globals.css';
@@ -54,6 +55,7 @@ export default async function RootLayout({
           Skip to main content
         </a>
         <ThemeProvider nonce={nonce}>
+          <RouteFocusManager />
           {children}
         </ThemeProvider>
       </body>

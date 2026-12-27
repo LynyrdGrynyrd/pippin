@@ -34,6 +34,27 @@ describe('AddPrismProjectModal', () => {
     useStore.setState({ prismProjects: [], prismPortfolio: null });
   });
 
+  it('recovers new project fields after browser history navigation and clears on Cancel', async () => {
+    const user = userEvent.setup();
+    const first = render(<AddPrismProjectModal open onOpenChange={vi.fn()} trigger={TRIGGER} />);
+    await user.type(screen.getByRole('textbox', { name: 'Project Name' }), 'Pilot plant');
+    await user.type(screen.getByRole('textbox', { name: 'Sponsor' }), 'Alex');
+    const path = window.location.href;
+    // The Next router can unmount this page before the form's popstate handler runs.
+    window.history.replaceState(null, '', '/another-page');
+    first.unmount();
+    window.history.replaceState(null, '', path);
+    render(<Opener />);
+    const trigger = screen.getByRole('button', { name: 'New project' });
+    await user.click(trigger);
+    expect(screen.getByRole('textbox', { name: 'Project Name' })).toHaveValue('Pilot plant');
+    expect(screen.getByRole('textbox', { name: 'Sponsor' })).toHaveValue('Alex');
+    expect(useStore.getState().prismProjects).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(trigger);
+    expect(screen.getByRole('textbox', { name: 'Project Name' })).toHaveValue('');
+  });
+
   it('marks every required field, and the mark is not read aloud', async () => {
     render(<AddPrismProjectModal open onOpenChange={vi.fn()} trigger={TRIGGER} />);
 

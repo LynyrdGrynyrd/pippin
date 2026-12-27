@@ -116,6 +116,16 @@ describe('what a change of facts does to the money', () => {
     expect(chancesUntouched((await robo()).financials)).toBe(false);
   });
 
+  it('confirms one fifty-percent input at a time and restores its warning on Undo', async () => {
+    await editFinancials({ probabilityCommercialSuccess: 0.5, probabilityDevelopmentSuccess: 0.5, probabilitiesSetAt: '2026-01-01' });
+    const saved = await changed({ chances: { pc: 0.5 } });
+    expect(saved.changed).toEqual([{ field: 'chances.pc', before: null, after: 0.5 }]);
+    expect(saved.project).toMatchObject({ unconfirmedEcvInputs: ['Pd'] });
+    expect((await robo()).financials.probabilityEntries).toEqual({ probabilityCommercialSuccess: 0.5 });
+    expect(await undo(saved.changeId)).toEqual([200, []]);
+    expect((await robo()).financials.probabilityEntries).toBeUndefined();
+  });
+
   it('leaves person-days, which are typed and not derived, as they are', async () => {
     await editFinancials({ resourcesRemainingUnit: 'person-days', resourcesRemaining: 120 });
     expect((await changed({ costs: { development: 1 } })).project).toMatchObject({ resourcesRemaining: 120, resourcesRemainingUnit: 'person-days' });

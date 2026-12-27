@@ -4,7 +4,7 @@
  */
 
 import { enteredCost } from '@/modules/financials/model';
-import { chancesUntouched } from './new-project';
+import { missingCosts } from './pi-ranking';
 import { currentEvaluation } from './prism-evaluation';
 import { isProductProject } from './project-lifecycle';
 import { QualificationStageSchema } from './prism-project';
@@ -46,8 +46,10 @@ function furthestQualification(project: PrismProject): string | undefined {
   return (project.customerQualifications ?? []).map((q) => q.stage).toSorted((a, b) => order.indexOf(b) - order.indexOf(a))[0];
 }
 
-/** A chance as the template takes it, 0 to 1; blank while nobody has entered any, so an import does not make the 50% a new project starts with an estimate. */
-const chance = (project: PrismProject, value: number) => (chancesUntouched(project.financials) ? undefined : rounded(value, 4));
+/** Keep unconfirmed defaults blank so a round trip cannot certify them. */
+function chance({ financials }: PrismProject, field: keyof NonNullable<PrismProject['financials']['probabilityEntries']>) {
+  return financials[field] === 0.5 && financials.probabilityEntries?.[field] !== 0.5 ? undefined : rounded(financials[field], 4);
+}
 
 // ---------------------------------------------------------------------------
 // CSV export
@@ -70,10 +72,10 @@ const INPUTS: readonly [header: string, cell: (project: PrismProject) => Cell][]
   ['development_cost', (p) => rounded(enteredCost(p.financials, 'devCost'), 2)],
   ['validation_cost', (p) => rounded(enteredCost(p.financials, 'validationCost'), 2)],
   ['commercialization_cost', (p) => rounded(enteredCost(p.financials, 'commercializationCost'), 2)],
-  ['prob_feasibility', (p) => chance(p, p.financials.probabilityFeasibilitySuccess)],
-  ['prob_development', (p) => chance(p, p.financials.probabilityDevelopmentSuccess)],
-  ['prob_validation', (p) => chance(p, p.financials.probabilityValidationSuccess)],
-  ['prob_commercial_success', (p) => chance(p, p.financials.probabilityCommercialSuccess)],
+  ['prob_feasibility', (p) => chance(p, 'probabilityFeasibilitySuccess')],
+  ['prob_development', (p) => chance(p, 'probabilityDevelopmentSuccess')],
+  ['prob_validation', (p) => chance(p, 'probabilityValidationSuccess')],
+  ['prob_commercial_success', (p) => chance(p, 'probabilityCommercialSuccess')],
   ['start_date', (p) => p.startDate],
   ['next_gate_date', (p) => p.nextGateDate],
   ['target_launch_date', (p) => p.targetLaunchDate],
@@ -81,8 +83,8 @@ const INPUTS: readonly [header: string, cell: (project: PrismProject) => Cell][]
 
 /** The rest, which the import does not read. Numbers have the decimals the screens show. */
 const DERIVED: readonly [header: string, cell: (project: PrismProject) => Cell][] = [
-  ['ECV', (p) => rounded(p.financials.ecv, 0)],
-  ['PI', (p) => rounded(p.financials.productivityIndex, 2)],
+  ['ECV', (p) => missingCosts(p) ? undefined : rounded(p.financials.ecv, 0)],
+  ['PI', (p) => missingCosts(p) ? undefined : rounded(p.financials.productivityIndex, 2)],
   ['Cost still ahead', (p) => rounded(p.financials.resourcesRemaining, 0)],
   ['Cost still ahead in', (p) => p.financials.resourcesRemainingUnit],
   ['PRISM score', (p) => rounded(currentEvaluation(p)?.calculations.totalScore, 1)],

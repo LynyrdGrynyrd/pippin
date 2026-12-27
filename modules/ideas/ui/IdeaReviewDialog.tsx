@@ -21,6 +21,7 @@ import { createPrismProjectFromIdea } from '@/modules/ideas/model';
 import { DEFAULT_PORTFOLIO_ID } from '@/modules/portfolio/model';
 import type { IdeaModel } from '@/modules/ideas/model/idea-model';
 import { useIdeaReviewDraft, type ReviewErrors, type ReviewField } from './useIdeaReviewDraft';
+import { PromotionFields } from './PromotionFields';
 import { IdeaReviewTagEditor } from './IdeaReviewTagEditor';
 import { IdeaDeclinePanel } from './IdeaDeclinePanel';
 import { FieldError } from '@/shared/components/FieldError';
@@ -72,8 +73,8 @@ async function undoPromotion(idea: IdeaModel, projectId: string, promotedAt: str
   }
   // A refused delete has said why, and the idea stays the project's.
   if (project && !(await deletePrismProject(projectId))) return;
-  const { title, description, status, score, reviewNotes, reviewedAt, reviewedBy, tags } = idea;
-  await updatePrismIdea(idea.id, { title, description, status, score, reviewNotes, reviewedAt, reviewedBy, tags, promotedToProjectId: undefined });
+  const { title, description, status, score, reviewNotes, promotion, reviewedAt, reviewedBy, tags } = idea;
+  await updatePrismIdea(idea.id, { title, description, status, score, reviewNotes, promotion, reviewedAt, reviewedBy, tags, promotedToProjectId: undefined });
 }
 
 export function IdeaReviewDialog(props: IdeaReviewDialogProps) {
@@ -110,6 +111,8 @@ function ReviewDialog({ idea, open, onOpenChange, onCloseAutoFocus, signedInName
     setDescription,
     setReviewNotes,
     setScore,
+    promotion,
+    setPromotion,
     setTagInput,
     setTitle,
     tagInput,
@@ -127,6 +130,7 @@ function ReviewDialog({ idea, open, onOpenChange, onCloseAutoFocus, signedInName
         { title: was, description: described, score: scored, reviewNotes: notes, tags: tagged },
         { title: title.trim(), description: description.trim(), score, reviewNotes, tags },
       ),
+      promotion: { ...promotion, lead: promotion.lead.trim() },
       reviewedBy: signedInName ?? (reviewerName.trim() || undefined),
     };
   }
@@ -169,6 +173,7 @@ function ReviewDialog({ idea, open, onOpenChange, onCloseAutoFocus, signedInName
       title,
       description,
       submittedBy: idea.submittedBy,
+      promotion: { ...promotion, lead: promotion.lead.trim() },
       tags,
       portfolioId: prismPortfolio?.id ?? DEFAULT_PORTFOLIO_ID,
       discountRate: defaultDiscountRate,
@@ -289,10 +294,16 @@ function ReviewDialog({ idea, open, onOpenChange, onCloseAutoFocus, signedInName
           {/* Score: 0-10 discrete button group, the shared one */}
           <div className="space-y-1.5">
             <p className="text-sm font-medium">Score (0–10)</p>
+            {score !== undefined && !Number.isInteger(score) && (
+              <div className="flex flex-wrap items-center gap-x-2 text-sm">
+                <span>Current score {score} of 10</span>
+                <Button size="sm" variant="ghost" onClick={() => setScore(undefined)}>Clear score</Button>
+              </div>
+            )}
             <ScoreButtonGroup
               min={0}
               label="Score (0–10)"
-              value={score ?? null}
+              value={score !== undefined && Number.isInteger(score) ? score : null}
               // Pressing the score again clears it.
               onChange={(n) => setScore(score === n ? undefined : n)}
             />
@@ -319,6 +330,8 @@ function ReviewDialog({ idea, open, onOpenChange, onCloseAutoFocus, signedInName
             onTagInputChange={setTagInput}
             onTagRemove={removeTag}
           />
+
+          {!decliningMode && <PromotionFields value={promotion} onChange={setPromotion} />}
 
           {decliningMode && (
             <IdeaDeclinePanel
