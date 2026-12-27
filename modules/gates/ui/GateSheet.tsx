@@ -40,7 +40,7 @@ function askFacts({ stages, money, nextGate, until, days }: GateAsk, project: Pr
 /** Each customer in qualification with its latest trial. */
 function QualificationTable({ qualifications }: { qualifications: readonly CustomerQualification[] }) {
   return (
-    <table className="w-full text-left">
+    <table className="w-full text-left wrap-normal print:wrap-anywhere">
       <thead className="text-xs text-muted-foreground">
         <tr>
           <th scope="col" className="py-0.5 font-medium">Customer</th>
@@ -68,7 +68,7 @@ function QualificationTable({ qualifications }: { qualifications: readonly Custo
 
 function RiskTable({ risks }: { risks: readonly ProjectRisk[] }) {
   return (
-    <table className="w-full text-left">
+    <table className="w-full text-left wrap-normal print:wrap-anywhere">
       <thead className="text-xs text-muted-foreground">
         <tr>
           <th scope="col" className="py-0.5 font-medium">Risk</th>

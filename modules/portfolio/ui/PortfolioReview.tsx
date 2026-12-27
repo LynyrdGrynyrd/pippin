@@ -69,7 +69,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
   ];
 
   return (
-    <article data-wide className="mx-auto flex w-full max-w-[110rem] flex-col gap-6 text-sm xl:text-base 2xl:gap-8 2xl:text-lg print:gap-3">
+    <article data-wide className="mx-auto flex w-full max-w-[110rem] flex-col gap-6 text-sm xl:text-base 2xl:gap-8 2xl:text-lg print:gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link href="/portfolio">
@@ -117,7 +117,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
           <>
             {/* On a phone the table scrolls in its own region; focusable so the keyboard can scroll it. */}
             <div role="region" aria-label="Ranking table" tabIndex={0} className="overflow-x-auto rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:overflow-visible">
-              <table className="w-full text-left print:[&_td]:py-0.5 print:[&_th]:py-0.5">
+              <table className="w-full text-left print:text-[10pt] print:leading-tight print:[&_td]:py-px print:[&_th]:py-0.5">
                 <thead className="text-xs text-muted-foreground xl:text-sm">
                   <tr>
                     <th scope="col" className="py-1 pr-2 text-right font-medium">#</th>
@@ -179,7 +179,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
         )}
       </section>
 
-      <div className="grid gap-x-10 gap-y-6 xl:grid-cols-2 print:gap-3">
+      <div className="grid gap-x-10 gap-y-6 xl:grid-cols-2 print:gap-2">
         <section aria-labelledby="review-buckets" className={SECTION}>
           <SectionHeader id="review-buckets" title="Strategic Buckets" />
           {/* Compact rows: the pack prints on two Letter pages. */}
@@ -200,7 +200,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
           <section aria-labelledby="review-key-results" className="min-w-0 max-w-[7.5in]">
             <SectionHeader id="review-key-results" title="Key Results" className="break-after-avoid" />
             <div role="region" aria-label="Key results table" tabIndex={0} className="overflow-x-auto rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:overflow-visible">
-              <table className="w-full text-left print:[&_td]:py-0.5 print:[&_th]:py-0.5">
+              <table className="w-full text-left print:text-[10pt] print:leading-tight print:[&_td]:py-px print:[&_th]:py-0.5">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className={`${FROM_SM} py-1 pr-2 font-medium`}>Objective</th>
