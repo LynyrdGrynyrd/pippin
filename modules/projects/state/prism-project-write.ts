@@ -2,6 +2,7 @@ import { current, produce, type Draft } from 'immer';
 import { toast } from 'sonner';
 import type { StoreApi } from 'zustand';
 import { settleProject } from '@/modules/projects/model/project-lifecycle';
+import { hasGateHold } from '@/modules/gates/model';
 import { editRefusal } from '@/modules/projects/model/project-edit';
 import type { PrismProject } from '@/modules/projects/model/prism-project';
 import type { AppStore } from '@/composition/store/index';
@@ -278,7 +279,8 @@ export function editProject(
   // The block body drops whatever `edit` returns: Immer rejects a producer that returns a value.
   const edited = produce(before, (draft) => { edit(draft); });
   if (edited === before) return undefined;
-  const refused = editRefusal(edited, before, { viaGateDecision });
+  const heldByGate = before.status === 'on-hold' && (hasGateHold(before, state.gateReviews) || state.loadFailures.includes('gateReviews'));
+  const refused = editRefusal(edited, before, { viaGateDecision, heldByGate });
   if (refused) {
     console.error(`[prism-project-write] project ${projectId}: ${refused}`);
     toast.error(refused);

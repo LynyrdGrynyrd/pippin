@@ -1,5 +1,8 @@
 'use client';
 
+import { useStore } from '@/composition/store';
+import { hasGateHold } from '@/modules/gates/model';
+import { useGateReviews } from '@/modules/gates/ui/GateConditions';
 import type { ReactNode } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { FieldError } from '@/shared/components/FieldError';
@@ -143,6 +146,10 @@ export function ProjectEditForm({
   onCancel: () => void;
 }) {
   const { errors } = form.formState;
+  const { reviews, hydrated } = useGateReviews();
+  const failed = useStore((state) => state.loadFailures.includes('gateReviews'));
+  const held = hasGateHold(project, reviews);
+  const locked = held || (project.status === 'on-hold' && (!hydrated || failed));
   // Not the text fields, which keep their own value: typing in one renders nothing else.
   const [stage, status, killReason, processVariant, trackType, innovationType, technologyNewness, marketNewness, trl, mrl, scaleUpStage, teamMembers, stakeholders] =
     useWatch({
@@ -201,7 +208,7 @@ export function ProjectEditForm({
             // The moves the stored stage allows, in a stage the draft variant has (RAPID has no scoping).
             options={choices(allowedStageMoves(project).filter((s) => stagesFor(processVariant).includes(s)), (s) => getStageLabel(s, processVariant))}
             onChange={(next) => next && set('stage', next)}
-            disabled={!active}
+            disabled={!active || locked}
           />
           <div>
             <p className="mb-1 text-xs text-muted-foreground">Status</p>
@@ -211,6 +218,7 @@ export function ProjectEditForm({
                 status={status}
                 stage={stage}
                 killedAt={project.killedAt}
+                gateHold={held ? 'recorded' : locked ? 'unknown' : 'none'}
                 onStatusChange={(next, reason) => {
                   set('status', next);
                   set('killReason', reason);
@@ -230,6 +238,7 @@ export function ProjectEditForm({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <SelectField
             id="edit-track"
+            disabled={locked}
             label="Track type"
             value={trackType}
             // A track is offered where its process has the project's stage: RAPID has no scoping.
@@ -256,7 +265,7 @@ export function ProjectEditForm({
               (v) => PROCESS_VARIANT_LABELS[v],
             )}
             onChange={(variant) => variant && set('processVariant', variant)}
-            disabled={!product}
+            disabled={!product || locked}
           />
           {product && (
             <>
