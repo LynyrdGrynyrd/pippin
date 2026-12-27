@@ -1,5 +1,5 @@
 import type { IdeaPromotion } from '@/modules/ideas/model/idea-model';
-import { PrismProjectSchema, PROCESS_VARIANT_LABELS, TRACK_TYPE_LABELS, trackFitsVariant } from '@/modules/projects/model';
+import { getStageLabel, isProductProject, PrismProjectSchema, PROCESS_VARIANT_LABELS, TRACK_TYPE_LABELS, trackFitsVariant } from '@/modules/projects/model';
 import { labelize } from '@/shared/lib/format-utils';
 import { Label } from '@/shared/ui/label';
 import { Input } from '@/shared/ui/input';
@@ -16,7 +16,7 @@ function Choice<T extends string>({ id, label, value, options, describe, onChang
   return (
     <div className="min-w-0 space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={(next) => {
+      <Select value={value} disabled={options.length === 1} onValueChange={(next) => {
         // Radix may send an empty value as the track changes its list of processes.
         const allowed = options.find((option) => option === next);
         if (allowed) onChange(allowed);
@@ -40,7 +40,7 @@ export function PromotionFields({ value, onChange }: { value: IdeaPromotion; onC
     <fieldset className="min-w-0 space-y-2 rounded-lg border p-3">
       <legend className="px-1 text-sm font-semibold">Project handoff</legend>
       <p className="text-xs text-muted-foreground">
-        Save Draft keeps these choices. Promote creates a project in Discovery with the review notes attached.
+        Save Draft keeps these choices. Promote creates a project in {getStageLabel('discovery', processVariant)} with the review notes attached.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -62,11 +62,13 @@ export function PromotionFields({ value, onChange }: { value: IdeaPromotion; onC
           describe={(variant) => PROCESS_VARIANT_LABELS[variant]}
           onChange={(variant) => onChange({ ...value, processVariant: variant })}
         />
-        <Choice
-          id="promotion-innovation" label="Innovation Type" value={value.innovationType} options={types.options}
-          describe={(type) => labelize(type)}
-          onChange={(innovationType) => onChange({ ...value, innovationType })}
-        />
+        {isProductProject(value) && (
+          <Choice
+            id="promotion-innovation" label="Innovation Type" value={value.innovationType} options={types.options}
+            describe={(type) => labelize(type)}
+            onChange={(innovationType) => onChange({ ...value, innovationType })}
+          />
+        )}
       </div>
     </fieldset>
   );

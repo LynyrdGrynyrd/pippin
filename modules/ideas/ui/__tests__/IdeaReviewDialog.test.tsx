@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { localStorageDAL } from '@/composition/data/dal-client';
 import { seedStore } from '@/composition/testing/seed-store';
 import { useStore } from '@/composition/store';
@@ -233,6 +233,13 @@ describe('IdeaReviewDialog decline', () => {
 });
 
 describe('IdeaReviewDialog score', () => {
+  beforeAll(() => {
+    // Radix Select calls the pointer capture API omitted by jsdom.
+    Element.prototype.hasPointerCapture = () => false;
+    Element.prototype.releasePointerCapture = () => undefined;
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     resetDALForTests();
@@ -264,10 +271,6 @@ describe('IdeaReviewDialog score', () => {
   it('keeps a project handoff through reload and promotes with the selected lead and process', async () => {
     seedStore({ prismProjects: [], prismIdeas: [IDEA] });
     const user = userEvent.setup();
-    // Radix Select calls the pointer capture API omitted by jsdom.
-    Element.prototype.hasPointerCapture = () => false;
-    Element.prototype.releasePointerCapture = () => undefined;
-    Element.prototype.scrollIntoView = () => undefined;
     const review = (idea: IdeaModel) => render(<IdeaReviewDialog idea={idea} open onOpenChange={() => {}} onCloseAutoFocus={() => {}} />);
     const first = review(IDEA);
     await user.clear(screen.getByLabelText('Project Lead'));
@@ -287,6 +290,20 @@ describe('IdeaReviewDialog score', () => {
     expect(screen.getByLabelText('Innovation Type')).toHaveTextContent('Adjacent');
     await user.click(screen.getByRole('button', { name: 'Promote to Project' }));
     expect(useStore.getState().prismProjects[0]).toMatchObject(promotion);
+  });
+
+  it('uses the AI Idea stage and RAPID for an AI adoption project', async () => {
+    seedStore({ prismProjects: [], prismIdeas: [IDEA] });
+    const user = userEvent.setup();
+    render(<IdeaReviewDialog idea={IDEA} open onOpenChange={() => {}} onCloseAutoFocus={() => {}} />);
+    await user.click(screen.getByLabelText('Track Type'));
+    await user.click(screen.getByRole('option', { name: 'AI Adoption' }));
+    expect(screen.getByLabelText('Process Variant')).toHaveTextContent('RAPID');
+    expect(screen.getByLabelText('Process Variant')).toBeDisabled();
+    expect(screen.getByText(/project in AI Idea/)).toBeVisible();
+    expect(screen.queryByLabelText('Innovation Type')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Promote to Project' }));
+    expect(useStore.getState().prismProjects[0]).toMatchObject({ trackType: 'ai-adoption', processVariant: 'rapid' });
   });
 
   it('clears the score when the pressed one is pressed again', async () => {
