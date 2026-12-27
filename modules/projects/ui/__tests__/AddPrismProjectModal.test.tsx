@@ -39,8 +39,11 @@ describe('AddPrismProjectModal', () => {
     const first = render(<AddPrismProjectModal open onOpenChange={vi.fn()} trigger={TRIGGER} />);
     await user.type(screen.getByRole('textbox', { name: 'Project Name' }), 'Pilot plant');
     await user.type(screen.getByRole('textbox', { name: 'Sponsor' }), 'Alex');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    const path = window.location.href;
+    // The Next router can unmount this page before the form's popstate handler runs.
+    window.history.replaceState(null, '', '/another-page');
     first.unmount();
+    window.history.replaceState(null, '', path);
     render(<Opener />);
     const trigger = screen.getByRole('button', { name: 'New project' });
     await user.click(trigger);

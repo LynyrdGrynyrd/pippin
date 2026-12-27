@@ -197,6 +197,13 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
     return { reason: 'Not saved: someone else changed the same fields while you were editing. This is their version; save again to replace it with yours.', clash: { fields: clashes, theirs } };
   };
 
+  const isDirty = form.formState.isDirty;
+  useUnloadWarning(isEditing && isDirty);
+  const finishHistory = useProjectHistory(isEditing && canEdit, () => {
+    if (isDirty) drafts.set(draftKey, structuredClone({ base: openedWith(), values: form.getValues() }));
+    else drafts.delete(draftKey);
+  });
+
   const startEditing = (at = 'name') => {
     if (project) {
       const draft = drafts.get(draftKey);
@@ -208,6 +215,7 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
     setIsEditing(true);
   };
   const stopEditing = () => {
+    finishHistory();
     drafts.delete(draftKey);
     focusEditButton.current = true;
     setRefused(null);
@@ -291,12 +299,6 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
     control?.scrollIntoView?.({ block: 'center' });
   }, [isEditing, field]);
 
-  const isDirty = form.formState.isDirty;
-  useUnloadWarning(isEditing && isDirty);
-  useProjectHistory(isEditing && canEdit, () => {
-    if (isDirty) drafts.set(draftKey, structuredClone({ base: openedWith(), values: form.getValues() }));
-    else drafts.delete(draftKey);
-  });
   useEffect(() => {
     if (!isEditing || !isDirty) return;
     // In-app links (the project tabs, the sidebar) change the page without unloading it. Capture
@@ -318,6 +320,7 @@ export function useProjectEditForm(project: PrismProject | undefined, canEdit: b
   const leave = () => {
     if (leaveTo === null) return;
     setLeaveTo(null);
+    finishHistory();
     drafts.delete(draftKey);
     setIsEditing(false);
     router.push(leaveTo);

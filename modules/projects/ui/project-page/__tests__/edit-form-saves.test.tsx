@@ -62,8 +62,10 @@ afterEach(() => {
 it('resumes after Back and Forward without overwriting a conflicting newer record', async () => {
   const first = await openForm();
   type(evidence(), NOTES);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  const path = window.location.href;
+  window.history.replaceState(null, '', '/another-page');
   first.unmount();
+  window.history.replaceState(null, '', path);
   savedElsewhere({ vocEvidenceNotes: 'New interview' });
   await reloadSharedData();
   const second = await openForm();

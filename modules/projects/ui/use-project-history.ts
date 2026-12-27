@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { useStore } from '@/composition/store';
 import type { PrismProject } from '@/modules/projects/model';
 
@@ -9,13 +9,22 @@ export function useProjectDraftKey(project?: PrismProject) {
   return JSON.stringify([member, portfolio?.id, portfolio?.createdAt, project?.id, project?.createdAt]);
 }
 
-/** Back and Forward don't unload the document or click a link. Capture before the router unmounts the form. */
+/**
+ * Next may unmount the page from its own popstate handler before the form gets
+ * that event. By layout cleanup the destination is in the address bar, but the
+ * form still owns all of its values. Save and deliberate discard can also
+ * navigate, so they finish the draft before changing pages.
+ */
 export function useProjectHistory(active: boolean, capture: () => void) {
   const remember = useEffectEvent(capture);
-  useEffect(() => {
+  const finished = useRef(false);
+  useLayoutEffect(() => {
     if (!active) return;
-    const onHistory = () => remember();
-    window.addEventListener('popstate', onHistory, true);
-    return () => window.removeEventListener('popstate', onHistory, true);
+    finished.current = false;
+    const from = window.location.pathname;
+    return () => {
+      if (!finished.current && window.location.pathname !== from) remember();
+    };
   }, [active]);
+  return () => { finished.current = true; };
 }

@@ -115,7 +115,7 @@ export function AddPrismProjectModal({
 
   const dirty = form.formState.isDirty;
   useUnloadWarning(open && dirty);
-  useProjectHistory(open, () => {
+  const finishHistory = useProjectHistory(open, () => {
     if (dirty) newProjects.set(draftKey, structuredClone(form.getValues()));
     else newProjects.delete(draftKey);
   });
@@ -127,6 +127,7 @@ export function AddPrismProjectModal({
   }, [draftKey, form, open]);
 
   function close() {
+    finishHistory();
     newProjects.delete(draftKey);
     onOpenChange(false);
   }
@@ -149,6 +150,11 @@ export function AddPrismProjectModal({
       <DialogContent data-new-project className="sm:max-w-2xl" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>New Project</DialogTitle>
+          {newProjects.has(draftKey) && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Draft restored from this tab. Cancel discards it.
+            </p>
+          )}
         </DialogHeader>
 
         <Form {...form}>
