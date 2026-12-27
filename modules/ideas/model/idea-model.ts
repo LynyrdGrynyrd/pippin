@@ -8,6 +8,21 @@
  */
 
 import * as z from '@/shared/lib/zod';
+import { PrismProjectSchema, trackFitsVariant } from '@/modules/projects/model';
+
+/** Saved with the review, before there is a project to edit. */
+export const IdeaPromotionSchema = z.object({
+  lead: z.string(),
+  processVariant: PrismProjectSchema.shape.processVariant,
+  trackType: PrismProjectSchema.shape.trackType,
+  innovationType: PrismProjectSchema.shape.innovationType,
+}).refine(trackFitsVariant, { message: 'Only AI adoption projects use RAPID, and they require it.' });
+
+export type IdeaPromotion = z.output<typeof IdeaPromotionSchema>;
+
+export function initialPromotion(submittedBy: string): IdeaPromotion {
+  return { lead: submittedBy, processVariant: 'full', trackType: 'commercial', innovationType: 'incremental' };
+}
 
 // ---------------------------------------------------------------------------
 // Idea status
@@ -55,6 +70,7 @@ export const IdeaModelSchema = z.object({
   prismEvaluationId: z.string().exactOptional(),
   /** Free-form notes from the reviewer. */
   reviewNotes: z.string().exactOptional(),
+  promotion: IdeaPromotionSchema.exactOptional(),
   /** ISO 8601 timestamp of last status change. */
   reviewedAt: z.string().exactOptional(),
   /** Name/ID of reviewer who made the promotion or decline decision. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { IdeaModel } from '@/modules/ideas/model/idea-model';
+import { initialPromotion, type IdeaModel } from '@/modules/ideas/model/idea-model';
 import { REVIEWER_NAME_KEY } from '@/platform/storage/client-storage';
 
 /** A review field that can be invalid; the dialog shows its error under it. */
@@ -13,8 +13,8 @@ export function useIdeaReviewDraft(idea: IdeaModel) {
   const [title, setTitle] = useState(idea.title);
   const [description, setDescription] = useState(idea.description);
   const [reviewerName, setReviewerName] = useState(() => localStorage.getItem(REVIEWER_NAME_KEY) ?? '');
-  // The review scores in whole numbers; an older decimal score shows as the nearest one.
-  const [score, setScore] = useState<number | undefined>(idea.score === undefined ? undefined : Math.round(idea.score));
+  const [score, setScore] = useState(idea.score);
+  const [promotion, setPromotion] = useState(() => idea.promotion ?? initialPromotion(idea.submittedBy));
   const [reviewNotes, setReviewNotes] = useState(idea.reviewNotes ?? '');
   const [tags, setTags] = useState<string[]>(idea.tags ?? []);
   const [tagInput, setTagInput] = useState('');
@@ -71,6 +71,8 @@ export function useIdeaReviewDraft(idea: IdeaModel) {
     setDescription,
     setReviewNotes,
     setScore,
+    promotion,
+    setPromotion,
     setTagInput,
     setTitle,
     tagInput,

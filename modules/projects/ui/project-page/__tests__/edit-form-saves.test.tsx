@@ -59,6 +59,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('resumes after Back and Forward without overwriting a conflicting newer record', async () => {
+  const first = await openForm();
+  type(evidence(), NOTES);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  first.unmount();
+  savedElsewhere({ vocEvidenceNotes: 'New interview' });
+  await reloadSharedData();
+  const second = await openForm();
+  expect(evidence()).toHaveValue(NOTES);
+  await save();
+  expect(await screen.findByRole('alert')).toHaveTextContent('New interview');
+  expect(stored().vocEvidenceNotes).toBe('New interview');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  second.unmount();
+  await openForm();
+  expect(evidence()).toHaveValue('New interview');
+});
+
 // The form closed before its save, so a refused one took everything typed with it.
 describe('a project edit whose save is refused', () => {
   it.each([

@@ -53,6 +53,8 @@ import {
 } from '@/modules/projects/model/prism-project';
 import { EVEN_PROBABILITIES, newFinancials, newProject } from '@/modules/projects/model/new-project';
 import { DEFAULT_PORTFOLIO_ID } from '@/modules/portfolio/model';
+import { useUnloadWarning } from '@/shared/hooks/use-unload-warning';
+import { useProjectDraftKey, useProjectHistory } from './use-project-history';
 import { RequiredMark } from '@/shared/components/FieldError';
 
 /** Select items need a non-empty value; this one stands for a field nobody has filled in. */
@@ -79,6 +81,7 @@ const AddPrismProjectSchema = z
   .refine((v) => stagesFor(v.processVariant).includes(v.stage), { path: ['stage'], message: 'This process has no such stage' });
 
 type FormValues = z.infer<typeof AddPrismProjectSchema>;
+const newProjects = new Map<string, FormValues>();
 
 /** `trigger` opens the dialog as Radix's own trigger, so closing it gives focus back there. */
 export function AddPrismProjectModal({
@@ -95,6 +98,7 @@ export function AddPrismProjectModal({
   const prismPortfolio = useStore((s) => s.prismPortfolio);
   const defaultDiscountRate = useStore((s) => s.portfolioSettings.defaultDiscountRate);
 
+  const draftKey = useProjectDraftKey();
   const form = useForm<FormValues>({
     resolver: zodResolver(AddPrismProjectSchema),
     defaultValues: {
@@ -109,11 +113,23 @@ export function AddPrismProjectModal({
     },
   });
 
+  const dirty = form.formState.isDirty;
+  useUnloadWarning(open && dirty);
+  useProjectHistory(open, () => {
+    if (dirty) newProjects.set(draftKey, structuredClone(form.getValues()));
+    else newProjects.delete(draftKey);
+  });
+
   useEffect(() => {
-    if (!open) {
-      form.reset();
-    }
-  }, [form, open]);
+    const draft = open && newProjects.get(draftKey);
+    if (draft) form.reset(draft, { keepDefaultValues: true });
+    else form.reset();
+  }, [draftKey, form, open]);
+
+  function close() {
+    newProjects.delete(draftKey);
+    onOpenChange(false);
+  }
 
   const [trackType, processVariant] = useWatch({ control: form.control, name: ['trackType', 'processVariant'] });
   const aiAdoption = trackType === 'ai-adoption';
@@ -123,12 +139,12 @@ export function AddPrismProjectModal({
   function setVariant(value: string) {
     const variant = ProcessVariantSchema.safeParse(value);
     if (!variant.success) return;
-    form.setValue('processVariant', variant.data);
+    form.setValue('processVariant', variant.data, { shouldDirty: true });
     if (!stagesFor(variant.data).includes(form.getValues('stage'))) form.setValue('stage', 'discovery');
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => next ? onOpenChange(true) : close()}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-2xl" aria-describedby={undefined}>
         <DialogHeader>
@@ -165,7 +181,7 @@ export function AddPrismProjectModal({
               );
               // A refused save has said why; the form keeps the project.
               if (!(await addPrismProject(project))) return;
-              onOpenChange(false);
+              close();
               toast.success('Project added');
               router.push(`/pipeline/${project.id}`);
             })}
@@ -436,7 +452,7 @@ export function AddPrismProjectModal({
             </div>
 
             <DialogFooter className="flex-row justify-end">
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="ghost" onClick={close}>
                 Cancel
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
