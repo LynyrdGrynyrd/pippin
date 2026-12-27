@@ -107,3 +107,38 @@ describe('exact funding rules', () => {
     expect(optimizePortfolioExact(pool, 9, [rule])).toEqual([a.id]);
   });
 });
+
+describe('joint portfolio rules against enumeration', () => {
+  it('matches the best feasible value, including signed benefits and impossible runs', () => {
+    let seed = 117;
+    const next = (max: number) => (seed = (seed * 16807) % 2147483647) % max;
+    for (let round = 0; round < 35; round++) {
+      const pool = Array.from({ length: 7 }, (_, index) => ({
+        ...project(String(index), { ecv: next(70) + 1, resourcesRemaining: next(20) + 1 }),
+        innovationType: index < 4 ? 'adjacent' as const : 'radical' as const,
+      }));
+      const budget = next(70) + 1;
+      const cap = next(30) + 1;
+      const joint = next(120) - 60 || 1;
+      const ids = optimizePortfolioExact(pool, budget, [
+        { type: 'must', projectId: '0' },
+        { type: 'exclude', projectId: '6' },
+        { type: 'requires', projectId: '1', otherId: '2' },
+        { type: 'incompatible', projectId: '2', otherId: '3' },
+        { type: 'cap', lane: 'adjacent', amount: cap },
+        { type: 'joint', projectId: '4', otherId: '5', amount: joint, reason: 'Shared production' },
+      ]);
+      const value = (set: string[]) => set.reduce((sum, id) => sum + pool[Number(id)]!.financials.ecv!, 0) +
+        (set.includes('4') && set.includes('5') ? joint : 0);
+      let best = -Infinity;
+      for (let mask = 0; mask < 128; mask++) {
+        const has = (id: number) => Boolean(mask & (1 << id));
+        if (!has(0) || has(6) || (has(1) && !has(2)) || (has(2) && has(3))) continue;
+        const cost = (last: number) => pool.slice(0, last).reduce((sum, p, i) => sum + (has(i) ? p.financials.resourcesRemaining : 0), 0);
+        if (cost(7) > budget || cost(4) > cap) continue;
+        best = Math.max(best, value(pool.filter((_, i) => has(i)).map((p) => p.id)));
+      }
+      expect(ids === null ? -Infinity : value(ids), 'round ' + round).toBe(best);
+    }
+  });
+});

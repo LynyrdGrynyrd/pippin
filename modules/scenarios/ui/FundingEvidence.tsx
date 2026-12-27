@@ -98,7 +98,8 @@ export function FundingEvidence({ projects, includedIds, optimizer, brief, name 
       {outside.count > 0 && (
         <div className="rounded-md border p-3">
           <p className="font-medium">Outside this selection · {outside.count} not valued yet</p>
-          <p>{dollars(outside.dollars)} in entered costs{outside.days > 0 && ' · ' + outside.days.toLocaleString() + ' person-days separately'}.
+          <p>{outside.dollars === null ? 'No dollar estimate available' : dollars(outside.dollars) + ' in entered costs'}
+            {outside.days > 0 && ' · ' + outside.days.toLocaleString() + ' person-days separately'}.
             {outside.incomplete > 0 && ' ' + outside.incomplete + ' with incomplete costs.'} This work needs a separate review.</p>
         </div>
       )}

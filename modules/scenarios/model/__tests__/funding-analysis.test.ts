@@ -49,3 +49,10 @@ describe('funding evidence', () => {
     expect(unvaluedExposure([early, blank, days], ['a'])).toMatchObject({ dollars: 1_200_000, count: 2 });
   });
 });
+
+it('never labels projects counted only in days, or entirely blank estimates, as free', () => {
+  const days = { ...a, financials: { ...a.financials, resourcesRemaining: 40, resourcesRemainingUnit: 'person-days' as const } };
+  const blank = { ...b, financials: { ...b.financials, resourcesRemaining: 0, devCost: 0, commercializationCost: 0, validationCost: 0 } };
+  expect(unvaluedExposure([days], [])).toMatchObject({ dollars: null, days: 40 });
+  expect(unvaluedExposure([blank], [])).toMatchObject({ dollars: null, incomplete: 1 });
+});

@@ -49,7 +49,7 @@ export function appliedAdjustments(rules: readonly FundingRule[], projects: read
 
 export function unvaluedExposure(projects: readonly PrismProject[], ids: readonly string[]) {
   const outside = scenarioDecisions(projects, ids).filter((row) => row.decision === 'not-valued');
-  let cost = 0;
+  let cost: number | null = null;
   let days = 0;
   let incomplete = 0;
   for (const { project } of outside) {
@@ -57,10 +57,13 @@ export function unvaluedExposure(projects: readonly PrismProject[], ids: readonl
       days += project.financials.resourcesRemaining;
       continue;
     }
-    if (missingCosts(project)) incomplete++;
-    cost += cents(project.financials.resourcesRemaining);
+    const missing = missingCosts(project);
+    if (missing) incomplete++;
+    if (!missing || project.financials.resourcesRemaining > 0) {
+      cost = (cost ?? 0) + cents(project.financials.resourcesRemaining);
+    }
   }
-  return { count: outside.length, dollars: cost / 100, days, incomplete };
+  return { count: outside.length, dollars: cost === null ? null : cost / 100, days, incomplete };
 }
 
 /**
