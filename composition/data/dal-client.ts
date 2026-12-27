@@ -509,10 +509,14 @@ function recordStore<T extends StoredRecord>(key: string, read: () => T[], asPro
     return records;
   }
 
-  function replaced(id: string, record: T): T[] {
+  function replaced(id: string, record: T, check?: (stored: T) => void): T[] {
     const records = readForWrite(id);
     if (!records) throw new DalHttpError(`"${id}" is no longer in "${key}"`, 404);
-    return records.map((other) => (other.id === id ? record : other));
+    return records.map((other) => {
+      if (other.id !== id) return other;
+      check?.(other);
+      return record;
+    });
   }
 
   const methods = {
@@ -596,13 +600,14 @@ export const localStorageDAL = {
   projects: {
     ...projectStore.methods,
     update: async (id, project) => {
-      const before = readProjects().find((p) => p.id === id);
-      if (before?.status === 'on-hold' && changesStanding(project, before)) {
+      const projects = projectStore.replaced(id, project, (before) => {
+        if (before.status !== 'on-hold' || !changesStanding(project, before)) return;
         const refused = heldEditRefusal(before, project, readGateReviews());
         assertRead(STORAGE_KEYS.gateReviews);
         if (refused) throw new DalHttpError(refused, 400);
-      }
-      return projectStore.methods.update(id, project);
+      });
+      writeArray(STORAGE_KEYS.projects, projects);
+      projectStore.note(project);
     },
     /** Also deletes what the DB cascades (db/schema.ts): gate reviews, post-launch reviews, scorecards and scenario links. */
     delete: async (id: string) => {
@@ -692,11 +697,11 @@ export const localStorageDAL = {
     },
     listByProject: byProject(readGateReviews),
     record: async (review: GateReviewRecord, project: PrismProject) => {
-      const projects = projectStore.replaced(project.id, project);
-      const stored = readProjects().find((p) => p.id === project.id)!;
       const prior = readGateReviews();
-      const refused = holdDecisionRefusal(stored, project, review, prior);
-      if (refused) throw new DalHttpError(refused, 400);
+      const projects = projectStore.replaced(project.id, project, (stored) => {
+        const refused = holdDecisionRefusal(stored, project, review, prior);
+        if (refused) throw new DalHttpError(refused, 400);
+      });
       const reviews = [...prior, review];
       assertWritable(STORAGE_KEYS.gateReviews, STORAGE_KEYS.projects);
       writeTogether([

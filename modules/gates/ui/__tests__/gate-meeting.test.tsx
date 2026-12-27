@@ -52,6 +52,32 @@ const nextGate = async () => fill(screen.getByLabelText(/^Next gate date/), '202
 const record = () => userEvent.click(screen.getByRole('button', { name: 'Record Review' }));
 const recorded = () => useStore.getState().gateReviews;
 
+it('links a teammate to the Hold and drops the link when that name is replaced', async () => {
+  const person = { id: 'owner', name: 'Bea' };
+  const { viewer, viewerRole } = useStore.getState();
+  useStore.setState({ viewer: { id: 'director', name: 'Ari' }, viewerRole: 'director' });
+  const roster = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([person]));
+  onTestFinished(() => {
+    roster.mockRestore();
+    useStore.setState({ viewer, viewerRole });
+  });
+  show();
+  await decide('Hold');
+  const choose = await screen.findByRole('combobox', { name: 'Assign to a teammate' });
+  choose.focus();
+  await userEvent.keyboard('{Enter}');
+  await userEvent.click(await screen.findByRole('option', { name: 'Bea' }));
+  expect(screen.getByLabelText(/^Hold owner/)).toHaveValue('Bea');
+  fill(screen.getByLabelText(/^Hold owner/), 'Kai');
+  await explain();
+  fill(screen.getByLabelText(/^Review by/), '2099-01-01');
+  fill(screen.getByLabelText(/^Reopen when/), 'Pilot approval received');
+  await record();
+  const terms = recorded()[0]?.after?.hold;
+  expect(terms?.owner).toBe('Kai');
+  expect(terms).not.toHaveProperty('ownerId');
+});
+
 describe('the gate criteria', () => {
   // The whole form with every part open and every error shown: slow in jsdom.
   it('has no accessibility violations', { timeout: 30_000 }, async () => {

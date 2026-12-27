@@ -130,8 +130,9 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
                 if (lcaStatus !== undefined) p.lcaStatus = lcaStatus;
               },
               { viaGateDecision: true },
-            ) ?? project;
-          const now = new Date().toISOString();
+            );
+          if (!settled) return;
+          const now = settled.updatedAt;
           recorded = {
             ...input,
             id: `gr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,

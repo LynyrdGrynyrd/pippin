@@ -11,7 +11,7 @@ export interface UpcomingGate {
 
 /**
  * The gate reviews planned from `today` through `days` days on, soonest first. A project's date is its
- * next gate date, else the planned date of the gate that closes its stage. One already missed is the
+ * Hold deadline, then its next gate date, else the planned date of the closing gate. One already missed is the
  * gate monitor's to flag. `today` is YYYY-MM-DD.
  */
 export function upcomingGates(projects: readonly PrismProject[], today: string, days: number, reviews: readonly GateReviewRecord[] = []): UpcomingGate[] {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localStorageDAL, resetStorageFailuresForTests } from '@/composition/data/dal-client';
 import { DalHttpError, resetDALForTests, setDAL } from '@/composition/store/dal-provider';
 import { useStore } from '@/composition/store/index';
-import type { GateReviewRecord } from '@/modules/gates/model/gate-review';
+import { currentHold, type GateReviewRecord } from '@/modules/gates/model/gate-review';
 import { reviewGate } from '@/modules/gates/model/decision-outcome';
 import type { GateDecisionInput } from '@/modules/gates/state/gate-review-slice';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
@@ -96,6 +96,26 @@ describe('gate-review-slice', () => {
       expect(recordGateDecision({ ...release, rationale: '   ' })).toBeUndefined();
       expect(recordGateDecision(release)?.after).toMatchObject({ status: 'active', stage: PROJECT.stage, gateNumber: PROJECT.gateNumber });
       expect(useStore.getState().gateReviews.map((r) => r.decision)).toEqual(['hold', 'recycle']);
+    });
+
+    it('renews a Hold at the same stage with its own project version, then undoes it without losing the first review', async () => {
+      const { recordGateDecision, deleteGateReview } = useStore.getState();
+      const input = makeReviewInput({ decision: 'hold' });
+      const record = (decision: GateDecisionInput) => new Promise<boolean>((resolve) => {
+        expect(recordGateDecision(decision, resolve)).toBeDefined();
+      });
+      expect(await record(input)).toBe(true);
+      const version = project().updatedAt;
+      const later = { ...holdTerms, owner: 'Priya', reviewBy: '2027-01-01' };
+      expect(await record({ ...input, hold: later })).toBe(true);
+      const reviews = useStore.getState().gateReviews;
+      expect(reviews[1]?.before?.hold).toEqual(holdTerms);
+      expect(currentHold(project(), reviews)).toEqual(later);
+      expect(project().updatedAt).not.toBe(version);
+      expect(await new Promise((resolve) => deleteGateReview(reviews[1]!.id, resolve))).toBe(true);
+      expect(currentHold(project(), await localStorageDAL.gateReviews.list())).toEqual(holdTerms);
+      expect((await localStorageDAL.projects.get(project().id))?.status).toBe('on-hold');
+      expect(project()).not.toHaveProperty('hold');
     });
 
     it('still allows reactivation of a manual pause', () => {
