@@ -19,6 +19,7 @@ import {
   MAX_ROUNDS,
   MIN_PEOPLE,
   groupAverage,
+  probabilityPatch,
   lowToHigh,
   type EstimatedProbability,
   type GroupEstimate,
@@ -181,8 +182,7 @@ export function GroupEstimateDialog({ project, onUse, onClose, returnFocus }: {
       ...(usedBy === undefined ? {} : { usedBy }),
     };
     const stored = await onUse({
-      [field]: value,
-      probabilitiesSetAt: now,
+      ...probabilityPatch(project.financials, { [field]: value }, now),
       groupEstimates: [...(project.financials.groupEstimates ?? []), record],
     });
     setSaving(false);

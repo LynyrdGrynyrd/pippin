@@ -262,7 +262,7 @@ describe('FinancialsForm', () => {
         await user.tab();
       };
       await retype();
-      expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ probabilityCommercialSuccess: 0.5, probabilitiesSetAt: expect.any(String) });
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ probabilityCommercialSuccess: 0.5, probabilityEntries: { probabilityCommercialSuccess: 0.5 }, probabilitiesSetAt: expect.any(String) });
       await retype();
       expect(onUpdate).toHaveBeenCalledOnce();
     });
@@ -324,7 +324,7 @@ describe('FinancialsForm', () => {
       await user.click(within(dialog).getByRole('radio', { name: 'Moderate Leverage, Somewhat Familiar' }));
       await user.click(within(dialog).getByRole('button', { name: 'Use 36.9%' }));
 
-      expect(onUpdate).toHaveBeenLastCalledWith({ probabilityCommercialSuccess: 0.369, probabilitiesSetAt: expect.any(String) });
+      expect(onUpdate).toHaveBeenLastCalledWith({ probabilityCommercialSuccess: 0.369, probabilityEntries: { probabilityCommercialSuccess: 0.369 }, probabilitiesSetAt: expect.any(String) });
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 

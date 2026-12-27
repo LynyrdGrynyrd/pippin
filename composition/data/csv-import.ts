@@ -6,7 +6,7 @@
  * No external dependencies: a hand-rolled RFC 4180 parser.
  */
 
-import { withCost } from '@/modules/financials/model';
+import { probabilityPatch, withCost } from '@/modules/financials/model';
 import { EVEN_PROBABILITIES, PROJECT_NAME_MAX, PROCESS_VARIANT_LABELS, capProjectName, chancesUntouched, deriveFinancials, isActiveProject, isProductProject, missingCosts, newFinancials, newProject, noEcvReason, statusRefusal, type PrismProject } from '@/modules/projects/model';
 import {
   StageGateStageSchema,
@@ -478,7 +478,12 @@ export function importProjectsFromCsv(csvText: string, portfolioId: string, disc
         // One sum, so it takes the place of whatever the project's yearly cash flows were.
         ...(payoff !== null && { cashFlows: payoff === 0 && !stored ? [] : [{ year: 0, amount: payoff }], pv: payoff }),
         // Probabilities the file gives are entered estimates; blank ones are the defaults.
-        ...(PROBABILITY_COLUMNS.some((column) => cell(column)) ? { probabilitiesSetAt: now } : {}),
+        ...(PROBABILITY_COLUMNS.some((column) => cell(column)) ? probabilityPatch(base, {
+          ...(cell('prob_development') && { probabilityDevelopmentSuccess: probabilities.probabilityDevelopmentSuccess }),
+          ...(cell('prob_commercial_success') && { probabilityCommercialSuccess: probabilities.probabilityCommercialSuccess }),
+          ...(cell('prob_feasibility') && { probabilityFeasibilitySuccess: probabilities.probabilityFeasibilitySuccess }),
+          ...(cell('prob_validation') && { probabilityValidationSuccess: probabilities.probabilityValidationSuccess }),
+        }, now) : {}),
       },
     };
     const project = before

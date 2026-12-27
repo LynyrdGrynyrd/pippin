@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { STATUS_TONE } from '@/shared/components/status-tone';
 import { NO_VALUE, formatCurrency, formatCurrencyShort } from '@/shared/lib/format-utils';
-import { chanceOfGain, ecvOutcomes, formatChance } from '@/modules/financials/model';
+import { chanceOfGain, ecvOutcomes, unconfirmedEcvInputs, formatChance } from '@/modules/financials/model';
 import { chancesUntouched, ecvGate, missingCosts, noEcvReason, type PrismProject } from '@/modules/projects/model';
 
 type EcvProject = Pick<PrismProject, 'financials' | 'gateNumber' | 'stage' | 'trackType'>;
@@ -48,8 +48,10 @@ export function EcvDashboard({ project }: { project: EcvProject }) {
   const inDays = resourcesRemainingUnit === 'person-days';
   const missing = missingCosts(project);
   // Why the figures cannot be relied on, or ranked against another project's (`noRank`).
+  const pending = unconfirmedEcvInputs(financials, gate);
   const warnings = [
     ...(missing ? [`${missing}: counted as $0.`] : []),
+    ...(pending.length ? [`Provisional ECV and PI. Confirm ${pending.join(', ')} at 50% or enter your estimate.`] : []),
     ...(chancesUntouched(financials) ? ['The chances of success are still the 50% a new project starts with.'] : []),
   ];
   const divisor = inDays ? `${resourcesRemaining.toLocaleString()} person-days` : formatCurrency(resourcesRemaining);
@@ -73,8 +75,8 @@ export function EcvDashboard({ project }: { project: EcvProject }) {
             </p>
             <dl className="grid gap-4 @sm:grid-cols-2">
               <Figure term="ECV" value={formatCurrency(ecv)}>Gate {gate} formula</Figure>
-              <Figure term="Productivity index (PI)" value={productivityIndex === undefined ? NO_VALUE : productivityIndex.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}>
-                {resourcesRemaining === 0 ? (inDays ? 'Needs the person-days still ahead' : missing ? 'Needs the costs still ahead' : 'Nothing left to spend') : `ECV ÷ ${divisor} still ahead`}
+              <Figure term="Productivity index (PI)" value={missing || productivityIndex === undefined ? NO_VALUE : productivityIndex.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}>
+                {missing ? 'Needs the costs still ahead' : resourcesRemaining === 0 ? (inDays ? 'Needs the person-days still ahead' : 'Nothing left to spend') : `ECV ÷ ${divisor} still ahead`}
               </Figure>
             </dl>
             {warnings.map((warning) => (

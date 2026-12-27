@@ -51,6 +51,7 @@ function enteredChance(snapshot: GateSnapshot | undefined, chance: keyof NewProj
   if (!snapshot) return null;
   const { inputs, probabilitiesSetAt } = snapshot;
   const fromIdea = probabilitiesSetAt === undefined && Object.entries(OLD_IDEA_PROBABILITIES).every(([key, start]) => inputs[key as keyof NewProjectProbabilities] === start);
+  if (snapshot.confirmedChances?.includes(chance)) return inputs[chance];
   return fromIdea || inputs[chance] === EVEN_PROBABILITIES[chance] ? null : inputs[chance];
 }
 

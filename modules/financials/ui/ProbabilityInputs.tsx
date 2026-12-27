@@ -6,7 +6,7 @@ import { SectionHeader } from '@/shared/components/SectionHeader';
 import { Button } from '@/shared/ui/button';
 import { Label } from '@/shared/ui/label';
 import { formatDate, formatPercent, fractionToPercent } from '@/shared/lib/format-utils';
-import { PS_PC_PT_LABEL, derivedSuccess, estimateSource, type GroupEstimate, type ProjectFinancials } from '@/modules/financials/model';
+import { PS_PC_PT_LABEL, probabilityPatch, derivedSuccess, estimateSource, type GroupEstimate, type ProjectFinancials } from '@/modules/financials/model';
 import { isProductProject } from '@/modules/projects/model';
 import type { EstimatedProject } from './GroupEstimateDialog';
 import { EstimatePcDialog, EstimatePtDialog } from './ProbabilityEstimators';
@@ -48,7 +48,7 @@ export const ProbabilityInputs = memo(function ProbabilityInputs({ project, onUp
   const [estimating, setEstimating] = useState<'pc' | 'pt' | 'group' | null>(null);
   const groupButton = useRef<HTMLButtonElement>(null);
   /** Records when an estimate was entered, so a later check can tell one from a new project's default. */
-  const enter = (probabilities: Probabilities) => onUpdate({ ...probabilities, probabilitiesSetAt: new Date().toISOString() });
+  const enter = (probabilities: Probabilities) => onUpdate(probabilityPatch(financials, probabilities));
 
   const { pt, ps } = derivedSuccess(
     financials.probabilityCommercialSuccess,
@@ -79,12 +79,18 @@ export const ProbabilityInputs = memo(function ProbabilityInputs({ project, onUp
         <div className="grid gap-4 @sm:grid-cols-2">
           {PROBABILITIES.map(({ name, id, label }) => {
             const source = estimateSource(financials, id);
+            const pending = financials[name] === 0.5 && financials.probabilityEntries?.[name] !== 0.5;
             return (
               <div key={name} className="flex flex-col gap-1.5">
                 <Label htmlFor={id}>{label}</Label>
                 <div>
-                  <PercentField id={id} value={financials[name]} isDefault={financials.probabilitiesSetAt === undefined} onSave={(probability) => enter({ [name]: probability })} className="tabular-nums" />
+                  <PercentField id={id} value={financials[name]} isDefault={pending} onSave={(probability) => enter({ [name]: probability })} className="tabular-nums" />
                 </div>
+                {pending && (
+                  <Button type="button" className="self-start" size="sm" variant="outline" onClick={() => enter({ [name]: 0.5 })}>
+                    Confirm {label.slice(0, 2)} at 50%
+                  </Button>
+                )}
                 {source && <p className="text-xs text-muted-foreground">{groupEstimateText(source)}</p>}
               </div>
             );

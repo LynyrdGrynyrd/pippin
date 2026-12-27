@@ -88,6 +88,13 @@ export const ProjectFinancialsSchema = z.object({
    * later check of the estimates can tell an estimate from a default.
    */
   probabilitiesSetAt: z.string().exactOptional(),
+  /** A legacy shared timestamp cannot identify which probability a person entered. */
+  probabilityEntries: z.object({
+    probabilityFeasibilitySuccess: z.number().min(0).max(1).exactOptional(),
+    probabilityDevelopmentSuccess: z.number().min(0).max(1).exactOptional(),
+    probabilityValidationSuccess: z.number().min(0).max(1).exactOptional(),
+    probabilityCommercialSuccess: z.number().min(0).max(1).exactOptional(),
+  }).exactOptional(),
   /** The group estimates put in the probabilities, oldest first. `estimateSource` says which a value still rests on. */
   groupEstimates: z.array(GroupEstimateSchema).exactOptional(),
 

@@ -2,6 +2,7 @@ import {
   closingGate,
   currentEvaluation,
   ecvGate,
+  missingCosts,
   noEcvReason,
   isActiveProject,
   isPrismComplete,
@@ -74,6 +75,10 @@ export function gateSnapshot(project: PrismProject, capturedAt: string, psModel?
   // The numbers the ECV was made of: a cost already spent, or a stage already passed, is 0.
   const gate = ecvGate(project);
   const used = ecvInputs(financials, gate);
+  const missing = missingCosts(project, gate);
+  const confirmedChances = Object.entries(financials.probabilityEntries ?? {})
+    .filter(([field, value]) => financials[field as keyof typeof financials] === value)
+    .map(([field]) => field);
   return {
     projectHeader: { name, description, sponsor, lead },
     financialContext: { gate, trackType, resourcesRemainingUnit: financials.resourcesRemainingUnit, noEcvReason: noEcvReason(project, gate) },
@@ -94,7 +99,9 @@ export function gateSnapshot(project: PrismProject, capturedAt: string, psModel?
     },
     ps: prism ? prism.ps / 100 : null,
     prismScore: prism ? prism.totalScore : null,
-    pi: financials.productivityIndex ?? null,
+    pi: missing ? null : financials.productivityIndex ?? null,
+    ...(missing ? { missingCost: missing } : {}),
+    ...(confirmedChances.length ? { confirmedChances } : {}),
     resourcesRemaining: financials.resourcesRemaining,
     ...(prism ? { mainScores: prism.mainScores, criteriaVersion: evaluation?.criteriaVersion ?? 1 } : {}),
     ...(prism && psModel ? { psModel } : {}),
