@@ -181,6 +181,26 @@ describe('POST /gate-reviews', () => {
     expect(await dal.gateReviews.list()).toEqual([]);
   };
 
+  it('enforces a recorded Hold on ordinary and bulk writes, and undoes both halves together', async () => {
+    const before = { stage: project.stage, status: project.status, gateNumber: project.gateNumber };
+    const after = { ...before, status: 'on-hold' as const };
+    const held = { ...project, ...after, updatedAt: moved.updatedAt };
+    const hold = { owner: 'Bea', reviewBy: '2026-06-01', reopenWhen: 'Audit signed' };
+    const draft = { ...review, decision: 'hold', gateNumber: 4, reviewDate: '2026-04-01', before, after, rationale: 'Waiting on our customer audit.' };
+    expect((await record({ review: draft, project: held })).status).toBe(400);
+    await unchanged();
+    const decision = { ...draft, after: { ...after, hold } };
+    expect((await record({ review: decision, project: held })).status).toBe(201);
+    expect((await stored())?.after?.hold).toEqual(hold);
+    const editor = { mayEdit: true, userId: '1', name: session.name };
+    await expect(dal.projects.save(project.id, project, held.updatedAt, editor)).rejects.toThrow('Record a gate review');
+    await expect(dal.projects.saveTogether([{ id: project.id, base: held.updatedAt, project }])).rejects.toThrow('Record a gate review');
+    expect((await record({ undo: review.id, project: moved }, held.updatedAt)).status).toBe(409);
+    expect((await dal.projects.get(project.id))?.status).toBe('on-hold');
+    expect((await record({ undo: review.id, project }, held.updatedAt)).status).toBe(200);
+    await unchanged();
+  });
+
   it('stores a decision with the project it moved, and names the signed-in user as its recorder', async () => {
     const response = await record({ review: { ...review, recordedBy: 'Someone else' }, project: moved });
 

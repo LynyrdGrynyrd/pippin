@@ -10,6 +10,7 @@ import { csvSnapshot, demoSnapshot, emptySnapshot, jsonSnapshot, type ReplaceAll
 import { useStore } from '@/composition/store';
 import { reloadSharedData } from '@/composition/store/reload-shared-data';
 import { DEFAULT_PORTFOLIO_ID, DEFAULT_PORTFOLIO_SETTINGS, type PortfolioSettings } from '@/modules/portfolio/model';
+import { heldEditRefusal } from '@/modules/gates/model/hold-policy';
 import type { PrismProject } from '@/modules/projects/model';
 import { isAuthEnabled } from '@/platform/runtime/auth-flag';
 
@@ -200,6 +201,11 @@ export async function csvUpdateRequest(file: File): Promise<CsvUpdate | ImportPr
   if ('error' in result) return result;
   if ('problems' in result) return { title: `${file.name} was not imported`, problems: result.problems };
   const { projects: added, changes, unchanged, notes } = result;
+  const { gateReviews } = useStore.getState();
+  for (const { before, after } of changes) {
+    const refused = heldEditRefusal(before, after, gateReviews);
+    if (refused) return { error: `${file.name} was not imported. ${before.name} is on Hold. ${refused}` };
+  }
   const sample = added.length > 0 && shownDemoSet(prismPortfolio?.id, prismProjects);
   const kept = added.length + changes.length > 0 ? getPreviousDataInfo() : null;
   return {

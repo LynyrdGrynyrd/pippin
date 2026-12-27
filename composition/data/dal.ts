@@ -62,6 +62,8 @@ export interface DataAccessLayer {
     create(review: GateReviewRecord): Promise<GateReviewRecord>;
     /** Stores a gate decision: the review and the project it moved, both or neither. */
     record(review: GateReviewRecord, project: PrismProject): Promise<void>;
+    /** Undo a decision and restore its project's standing in one write. */
+    undo(id: string, project: PrismProject): Promise<void>;
     update(id: string, review: GateReviewRecord): Promise<void>;
     delete(id: string): Promise<void>;
   };

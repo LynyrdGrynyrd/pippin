@@ -215,11 +215,18 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
       );
 
       void (async () => {
-        // The project first: its save is the one that can be refused, and the review must outlive that.
         const back = restored;
-        const isBack = !back || (await saveProjectNow(back, (dal) => dal.projects.update(back.id, back)));
-        if (!isBack) show(id, review);
-        onSettled?.(isBack && (await writer.remove(review, (dal) => dal.gateReviews.delete(id))));
+        if (!back) {
+          const removed = await writer.remove(review, (dal) => dal.gateReviews.delete(id));
+          onSettled?.(removed);
+          return;
+        }
+        const saved = await saveProjectNow(back, (dal) => dal.gateReviews.undo(id, back));
+        if (!saved) {
+          show(id, review);
+          void get().loadGateReviews();
+        }
+        onSettled?.(saved);
       })();
       return true;
     },

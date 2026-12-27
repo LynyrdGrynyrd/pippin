@@ -440,7 +440,7 @@ describe('gate-review-slice', () => {
       await useStore.getState().loadPrismData();
       const review = useStore.getState().recordGateDecision(makeReviewInput())!;
       await vi.waitFor(() => expect(JSON.parse(lsMock.getItem(STORAGE_KEY) ?? '[]')).toHaveLength(1));
-      setDAL({ ...localStorageDAL, projects: { ...localStorageDAL.projects, update: vi.fn().mockRejectedValue(new Error('offline')) } });
+      setDAL({ ...localStorageDAL, gateReviews: { ...localStorageDAL.gateReviews, undo: vi.fn().mockRejectedValue(new Error('offline')) } });
       const onSettled = vi.fn();
 
       expect(useStore.getState().deleteGateReview(review.id, onSettled)).toBe(true);

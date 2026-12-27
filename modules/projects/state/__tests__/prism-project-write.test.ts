@@ -239,6 +239,7 @@ describe('prism-project-write', () => {
       },
       gateReviews: {
         record: vi.fn(async () => undefined),
+        undo: vi.fn(async () => undefined),
         list: vi.fn(),
         listByProject: vi.fn(),
         get: vi.fn(),

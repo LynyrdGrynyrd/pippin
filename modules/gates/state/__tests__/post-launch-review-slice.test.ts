@@ -69,6 +69,7 @@ function makeMockDal() {
     },
     gateReviews: {
       record: vi.fn(async () => undefined),
+      undo: vi.fn(async () => undefined),
       list: vi.fn(async () => []),
       listByProject: vi.fn(async () => []),
       get: vi.fn(async () => null),
