@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import { importProjectsFromCsv } from '@/composition/data/csv-import';
-import { exportProjectsToCsv } from '@/modules/projects/model/project-csv';
-import { probabilityPatch, probabilitySensitivity, unconfirmedEcvInputs } from '../assumptions';
-import { ProjectFinancialsSchema } from '../project-financials';
+import { exportProjectsToCsv } from '../project-csv';
+import { probabilityPatch, probabilitySensitivity, unconfirmedEcvInputs } from '@/modules/financials/model';
+import { ProjectFinancialsSchema } from '@/modules/financials/model';
 
 describe('financial evidence', () => {
   const f = { ...makeProject().financials, probabilityDevelopmentSuccess: 0.5, probabilityValidationSuccess: 0.5 };

@@ -47,7 +47,7 @@ const OLD_IDEA_PROBABILITIES: NewProjectProbabilities = {
  * all four, so a chance still at the 50% a project starts with may be nobody's: calling it an estimate would
  * blame a team for one it never made.
  */
-function enteredChance(snapshot: GateSnapshot | undefined, chance: keyof NewProjectProbabilities): number | null {
+export function enteredChance(snapshot: GateSnapshot | undefined, chance: keyof NewProjectProbabilities): number | null {
   if (!snapshot) return null;
   const { inputs, probabilitiesSetAt } = snapshot;
   const fromIdea = probabilitiesSetAt === undefined && Object.entries(OLD_IDEA_PROBABILITIES).every(([key, start]) => inputs[key as keyof NewProjectProbabilities] === start);
