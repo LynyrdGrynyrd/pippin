@@ -334,6 +334,7 @@ const fullIdea: IdeaModel = {
   declineReason: 'Overlaps an open project',
   prismEvaluationId: 'eval-idea-1',
   reviewNotes: 'Revisit after the pilot',
+  promotion: { lead: 'Pat Lee', trackType: 'commercial', processVariant: 'lite', innovationType: 'adjacent' },
   reviewedAt: '2026-04-12T09:30:00.000Z',
   reviewedBy: 'Ana Ruiz',
   tags: ['film', 'recycled'],

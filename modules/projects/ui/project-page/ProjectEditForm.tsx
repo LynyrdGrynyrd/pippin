@@ -3,7 +3,7 @@
 import { useStore } from '@/composition/store';
 import { hasGateHold } from '@/modules/gates/model';
 import { useGateReviews } from '@/modules/gates/ui/GateConditions';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { FieldError } from '@/shared/components/FieldError';
 import { SectionHeader } from '@/shared/components/SectionHeader';
@@ -145,6 +145,7 @@ export function ProjectEditForm({
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const actions = useRef<HTMLDivElement>(null);
   const { errors } = form.formState;
   const { reviews, hydrated } = useGateReviews();
   const failed = useStore((state) => state.loadFailures.includes('gateReviews'));
@@ -181,7 +182,24 @@ export function ProjectEditForm({
   const kept = (stored: string, message: string) => ({ validate: (value: string) => value.trim() !== '' || stored === '' || message });
 
   return (
-    <div data-editing className="flex flex-col gap-4">
+    <div
+      data-editing
+      className="flex flex-col gap-4"
+      onFocusCapture={({ target, currentTarget }) => {
+        // Browsers consider a field underneath a sticky element to be in view.
+        // Wait for their scroll, then check the actual overlap. Ignore portaled dialogs.
+        if (!currentTarget.contains(target)) return;
+        requestAnimationFrame(() => {
+          const bar = actions.current;
+          if (!bar || document.activeElement !== target || bar.contains(target)) return;
+          const field = target.getBoundingClientRect();
+          const footer = bar.getBoundingClientRect();
+          if (field.top < footer.bottom && field.bottom > footer.top) {
+            target.scrollIntoView({ block: 'center' });
+          }
+        });
+      }}
+    >
       <Section title="Project">
         <div className="flex flex-col gap-4">
           <Field id="edit-name" label="Project Name" error={errors.name?.message}>
@@ -414,8 +432,8 @@ export function ProjectEditForm({
         </Section>
       )}
 
-      {/* In view however long the form: it ends where the page does. */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t bg-background px-4 py-3 md:-mx-6 md:px-6">
+      {/* At short heights the full page is needed for the field and its label. */}
+      <div ref={actions} className="[@media(min-height:30rem)]:sticky bottom-0 z-10 -mx-4 flex flex-wrap gap-2 border-t bg-background px-4 py-3 md:-mx-6 md:px-6">
         <Button size="sm" onClick={onSave}>
           Save
         </Button>

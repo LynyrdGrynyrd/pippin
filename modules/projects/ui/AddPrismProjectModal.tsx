@@ -146,7 +146,7 @@ export function AddPrismProjectModal({
   return (
     <Dialog open={open} onOpenChange={(next) => next ? onOpenChange(true) : close()}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-2xl" aria-describedby={undefined}>
+      <DialogContent data-new-project className="sm:max-w-2xl" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>New Project</DialogTitle>
         </DialogHeader>

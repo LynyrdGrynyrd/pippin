@@ -3,7 +3,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
-import { useProjectDraftKey, useProjectHistory } from '../use-project-history';
+import { useProjectDraftKey, useProjectHistory } from '@/modules/projects/ui/use-project-history';
 import { useUnloadWarning } from '@/shared/hooks/use-unload-warning';
 import { changesBetween, mergeEdits, type Patch } from '@/shared/lib/patch';
 import {
