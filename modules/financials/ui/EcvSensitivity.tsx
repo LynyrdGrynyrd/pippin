@@ -68,7 +68,8 @@ export function EcvSensitivity({ project }: { project: Pick<PrismProject, 'finan
         </p>
         <dl className="mt-3">
           {probabilitySensitivity(financials, gate).map(({ symbol, current, low, high, breakEven, range }) => (
-            <Row key={symbol} term={`${symbol} · ${formatPercent(current * 100)}`} value={breakEven === null ? range : `Zero ECV at ${formatPercent(breakEven * 100, 2)}`}>
+            <Row key={symbol} term={`${symbol} at zero ECV`} value={breakEven === null ? NO_VALUE : formatPercent(breakEven * 100, 2)}>
+              {symbol} is {formatPercent(current * 100)} now. {breakEven === null && `${range}. `}
               ECV at {formatPercent(Math.max(0, current * 100 - 5))} is {formatCurrencyShort(low)}.
               {' '}At {formatPercent(Math.min(100, current * 100 + 5))} it is {formatCurrencyShort(high)}.
             </Row>
