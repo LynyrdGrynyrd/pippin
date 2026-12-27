@@ -9,7 +9,7 @@ import type { PrismProject } from '@/modules/projects/model';
 import { todayIso } from '@/shared/lib/format-utils';
 import { useGateReviews } from './GateConditions';
 
-/** Dashboard and meeting pack use the same signals and order, most signals first. */
+/** Dashboard and meeting pack use the same signals and order, due Hold dates first. */
 export function useGateAgenda(projects: PrismProject[], incomplete: boolean) {
   const { reviews, hydrated } = useGateReviews();
   // A failed refresh leaves the last successful read in the store.
@@ -24,7 +24,8 @@ export function useGateAgenda(projects: PrismProject[], incomplete: boolean) {
         const gate = reviewGate(project);
         if (gate === null) return [];
         const signals = monitorProject(project, reviews, today, scorecards)?.signals ?? [];
-        return signals.length > 0 ? [{ project, gate, signals, hold: currentHold(project, reviews) }] : [];
+        const hold = currentHold(project, reviews);
+        return signals.length > 0 ? [{ project, gate, signals, ...(hold && { hold }) }] : [];
       })
       .toSorted((a, b) => {
         const aDue = a.hold && a.hold.reviewBy <= today ? a.hold.reviewBy : '';
