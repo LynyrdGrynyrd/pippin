@@ -4,7 +4,7 @@ import { useStore } from '@/composition/store';
 import { axe } from 'vitest-axe';
 import 'vitest-axe/extend-expect';
 import type { IdeaModel } from '@/modules/ideas/model/idea-model';
-import { PrismIdeaCard } from '../PrismIdeaCard';
+import { ideaCardId, PrismIdeaCard } from '../PrismIdeaCard';
 
 const STAMP = '2026-12-01T10:00:00.000Z';
 const IDEA: IdeaModel = {
@@ -23,6 +23,16 @@ function renderCard(idea: IdeaModel) {
 }
 
 describe('PrismIdeaCard', () => {
+  it('lands on the source idea when following a project handoff through hydration', () => {
+    const idea = { ...IDEA, id: 'old id / 1' };
+    const before = location.href;
+    window.history.replaceState(null, '', '/ideas#' + encodeURIComponent(ideaCardId(idea.id)));
+    onTestFinished(() => window.history.replaceState(null, '', before));
+    renderCard(IDEA);
+    renderCard(idea);
+    expect(document.getElementById(ideaCardId(idea.id))).toHaveFocus();
+  });
+
   it('shows a declined idea’s reason, notes and reviewer', async () => {
     const { container } = renderCard({
       ...IDEA,

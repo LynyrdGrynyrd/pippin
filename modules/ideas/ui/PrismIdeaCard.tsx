@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import {
   ArrowRight,
   Clock,
@@ -67,6 +68,14 @@ export function PrismIdeaCard({
   onReview,
   onReopen,
 }: PrismIdeaCardProps) {
+  // A project links to this card by fragment. It may still be waiting for the store
+  // when the browser first looks for it, particularly on reload.
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (location.hash !== '#' + encodeURIComponent(ideaCardId(idea.id))) return;
+    card.current?.focus();
+  }, [idea.id]);
+
   const submittedDate = new Date(idea.submittedAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
@@ -84,6 +93,8 @@ export function PrismIdeaCard({
 
   return (
     <Card
+      ref={card}
+      tabIndex={-1}
       id={ideaCardId(idea.id)}
       className={[
         // A long word in a title, tag or reason wraps instead of widening the page.

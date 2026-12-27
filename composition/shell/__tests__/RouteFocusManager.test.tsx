@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouteFocusManager } from '../RouteFocusManager';
 
 const route = vi.hoisted(() => ({ pathname: '/pipeline' }));
@@ -31,6 +31,17 @@ describe('RouteFocusManager', () => {
 
     screen.getByRole('button', { name: 'Elsewhere' }).focus();
     expect(h1).not.toHaveAttribute('tabindex');
+  });
+
+  it.each(['#idea-card-1', '?edit=name'])('keeps focus on the requested destination for %s', (destination) => {
+    const { rerender } = render(page());
+    const previous = location.href;
+    onTestFinished(() => window.history.replaceState(null, '', previous));
+    screen.getByRole('button').focus();
+    route.pathname = '/ideas';
+    window.history.replaceState(null, '', route.pathname + destination);
+    rerender(page());
+    expect(screen.getByRole('button')).toHaveFocus();
   });
 
   it('leaves no tabindex on an h1 that does not take focus', () => {
