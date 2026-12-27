@@ -22,8 +22,9 @@ import {
   TooltipTrigger,
 } from '@/shared/ui/tooltip';
 import type { PrismProject } from '@/modules/projects/model/prism-project';
-import { compareNullLast, piStanding, type NoRank } from '@/modules/projects/model/pi-ranking';
-import { isProductProject } from '@/modules/projects/model/project-lifecycle';
+import { unconfirmedEcvInputs } from '@/modules/financials/model';
+import { compareNullLast, missingCosts, piStanding, type NoRank } from '@/modules/projects/model/pi-ranking';
+import { ecvGate, isProductProject } from '@/modules/projects/model/project-lifecycle';
 import { getStageLabel } from '@/modules/projects/model/stage-gate-linker';
 import { STAGES } from '@/modules/projects/model/stage-gate-map';
 import { Badge } from '@/shared/ui/badge';
@@ -78,7 +79,9 @@ function AboutColumn({ label, text }: { label: string; text: string }) {
  * The ECV to show: null at Gate 1 and for AI adoption, and while nothing is modelled (no costs and
  * no cash flows), when its $0 is not a value.
  */
-function shownEcv({ financials: f }: PrismProject): number | null {
+function shownEcv(project: PrismProject): number | null {
+  const { financials: f } = project;
+  if (missingCosts(project)) return null;
   const modelled = f.cashFlows.length > 0 || f.devCost + f.commercializationCost + f.validationCost + f.feasibilityCost > 0;
   return modelled ? f.ecv : null;
 }
@@ -170,7 +173,7 @@ const PI_NOTES: Record<NoRank['kind'], string | null> = {
 function PiValue({ project }: { project: PrismProject }) {
   const { pi, order, noRank } = piStanding(project);
   if (order === Infinity) return 'Fully paid';
-  if (pi === null) return NO_VALUE;
+  if (pi === null || missingCosts(project)) return NO_VALUE;
   const note = noRank && PI_NOTES[noRank.kind];
   return (
     <>
@@ -195,6 +198,8 @@ const ProjectRow = memo(function ProjectRow({ project }: { project: PrismProject
 
   const calc = currentEvaluation(project)?.calculations;
   const ecv = shownEcv(project);
+  const missing = project.financials.ecv === null ? null : missingCosts(project);
+  const pending = ecv === null ? [] : unconfirmedEcvInputs(project.financials, ecvGate(project));
   const stage = getStageLabel(project.stage, project.processVariant);
 
   return (
@@ -213,6 +218,10 @@ const ProjectRow = memo(function ProjectRow({ project }: { project: PrismProject
             <span>{stage}</span>
             <ProjectStatusBadge status={project.status} killReason={project.killReason} />
           </div>
+          {missing && <span className="text-xs text-muted-foreground">{missing}</span>}
+          {pending.length > 0 && (
+            <span className="text-xs text-muted-foreground">Provisional ECV and PI · {pending.join(', ')} at 50% unconfirmed</span>
+          )}
           <MrlLagFlag project={project} />
           <ConditionsBadge project={project} />
           {project.processVariant === 'rapid' && (

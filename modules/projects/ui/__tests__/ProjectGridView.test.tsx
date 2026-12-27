@@ -220,6 +220,18 @@ describe('ProjectGridView', () => {
     expect(ecv('Beta Project').querySelector('svg')).not.toBeNull();
   });
 
+  it('names unconfirmed estimates and withholds values with a missing cost', () => {
+    const alpha = mockProjects[0]!;
+    const financials = { ...alpha.financials, probabilityDevelopmentSuccess: 0.5 };
+    const { rerender } = render(<Grid projects={[{ ...alpha, financials }]} />);
+    expect(screen.getByText(/Pd at 50% unconfirmed/)).toBeInTheDocument();
+    rerender(<Grid projects={[{ ...alpha, financials: { ...financials, validationCost: 0 } }]} />);
+    expect(screen.getByText('Testing cost not entered')).toBeInTheDocument();
+    const cells = within(rowOf(alpha.name)).getAllByRole('cell');
+    expect(cells[7]).toHaveTextContent('—');
+    expect(cells[8]).toHaveTextContent('—');
+  });
+
   it('shows — for ECV and PI at Gate 1, with no trend icon', () => {
     mockProjects.push({
       ...mockProjects[0]!,
