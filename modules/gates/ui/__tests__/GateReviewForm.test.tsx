@@ -19,6 +19,11 @@ vi.mock('sonner', () => ({
 }));
 
 /** Puts the text in at once; a keystroke at a time is slow in jsdom. */
+const followUp = () => {
+  fill(screen.getByLabelText(/^Hold owner/), 'Bea');
+  fill(screen.getByLabelText(/^Review by/), '2099-01-01');
+  fill(screen.getByLabelText(/^Reopen when/), 'Pilot approval received');
+};
 const fill = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 /** Every must-meet at Yes, as a Go needs. */
 const allMet = () => userEvent.click(screen.getByRole('button', { name: 'All met' }));
@@ -396,6 +401,7 @@ describe('GateReviewForm decision', () => {
   it('records one decision when Record Review is clicked twice', async () => {
     render(<GateReviewForm projectId="p1" gateNumber={3} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Hold' }));
+    followUp();
     await fillRationale();
 
     await userEvent.dblClick(screen.getByRole('button', { name: 'Record Review' }));
@@ -436,6 +442,7 @@ describe('GateReviewForm supply and vulnerability check', () => {
     fill(screen.getByLabelText('Regional sourcing note'), '  Single supplier in Asia ');
 
     await userEvent.click(screen.getByRole('radio', { name: 'Hold' }));
+    followUp();
     fill(screen.getByLabelText(/Rationale/), 'Hold until the second source is qualified.');
     await userEvent.click(screen.getByRole('button', { name: 'Record Review' }));
 
@@ -474,6 +481,7 @@ describe('GateReviewForm supply and vulnerability check', () => {
   it('stores no supply check when nothing is answered', async () => {
     render(<GateReviewForm projectId="p1" gateNumber={3} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Hold' }));
+    followUp();
     fill(screen.getByLabelText(/Rationale/), 'Hold until the second source is qualified.');
     await userEvent.click(screen.getByRole('button', { name: 'Record Review' }));
     expect(useStore.getState().gateReviews[0]).not.toHaveProperty('supplyCheck');
@@ -490,6 +498,7 @@ describe('GateReviewForm eco-design check', () => {
   const group = (name: string) => screen.getByRole('radiogroup', { name });
   const hold = async () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Hold' }));
+    followUp();
     fill(screen.getByLabelText(/Rationale/), 'Hold until the recycled grade passes.');
     await userEvent.click(screen.getByRole('button', { name: 'Record Review' }));
   };

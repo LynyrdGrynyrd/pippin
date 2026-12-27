@@ -36,6 +36,11 @@ beforeEach(() => {
 afterEach(() => resetPrismProjectWriteQueueForTests());
 
 /** Puts the text in at once; a keystroke at a time is slow in jsdom. */
+const followUp = () => {
+  fill(screen.getByLabelText(/^Hold owner/), 'Bea');
+  fill(screen.getByLabelText(/^Review by/), '2099-01-01');
+  fill(screen.getByLabelText(/^Reopen when/), 'Pilot approval received');
+};
 const fill = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 const show = () => render(<GateReviewForm projectId={project.id} gateNumber={4} />);
 const answer = (criterion: string, value: 'Yes' | 'No') =>
@@ -122,6 +127,7 @@ describe('the gate criteria', () => {
     expect(screen.getByRole('radio', { name: 'Go' })).toBeDisabled();
     expect(bulk).toHaveAttribute('aria-disabled', 'true');
     await decide('Hold');
+    followUp();
     fill(screen.getByLabelText(/^Rationale/), 'Waiting for another pilot batch.');
     await record();
     expect(recorded()[0]?.mustMeet).toEqual([
@@ -210,6 +216,7 @@ describe('an attendee nobody pressed Add for', () => {
   it('is recorded when typed in full, and opens its section when it is not', async () => {
     show();
     await decide('Hold');
+    followUp();
     await explain();
     const name = screen.getByLabelText('Name');
     fill(name, 'B. Gatekeeper');
@@ -235,6 +242,7 @@ describe('recording with errors', () => {
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Choose a decision', 'Rationale is required']);
 
     await decide('Hold');
+    followUp();
     expect(screen.queryByText('Choose a decision')).toBeNull();
     await record();
     expect(screen.getByLabelText(/^Rationale/)).toHaveFocus();
@@ -301,6 +309,7 @@ it('offers the printed page of the decision just recorded', async () => {
   const onClose = vi.fn();
   render(<GateReviewForm projectId={project.id} gateNumber={4} onClose={onClose} />);
   await decide('Hold');
+  followUp();
   await explain();
   await record();
 
@@ -425,6 +434,7 @@ describe('a review begun before the meeting', () => {
     });
     const first = show();
     await decide('Hold');
+    followUp();
     await explain();
     first.unmount();
     // A colleague updates the LCA status and clears the MRL, so nothing measures that one now.

@@ -27,7 +27,7 @@ import { byRecorded, withSignOff, type GateProjectState, type GateReviewRecord }
 import { getStageLabel, type PrismProject, type ProcessVariant } from '@/modules/projects/model';
 import { allows } from '@/platform/auth/permissions';
 import { CriteriaAnswers } from './recorded-answers';
-import { GATE_REVIEW_DECISION_META, decisionText, reviewSheetPath } from './gate-review-meta';
+import { GATE_REVIEW_DECISION_META, handoffText, decisionText, reviewSheetPath } from './gate-review-meta';
 import { ConditionStatusLabel, ConditionText, useGateReviews } from './GateConditions';
 
 interface Props {
@@ -231,6 +231,7 @@ function ReviewCard({
               <p className="text-sm text-muted-foreground">
                 {expanded ? review.rationale : rationaleExcerpt}
               </p>
+              {handoffText(review) && <p className="text-sm wrap-anywhere">{handoffText(review)}</p>}
               {review.conditions && review.conditions.length > 0 && (
                 <ReviewConditions review={review} project={project} homes={homes} />
               )}
@@ -343,7 +344,8 @@ export function GateReviewHistory({ projectId, disabled = false, onFocusLost }: 
     () =>
       allReviews
         .filter((r) => r.projectId === projectId)
-        .toSorted((a, b) => new Date(b.reviewDate).getTime() - new Date(a.reviewDate).getTime()),
+        .toSorted(byRecorded)
+        .reverse(),
     [allReviews, projectId],
   );
   const project = useStore((s) => s.prismProjects.find((p) => p.id === projectId)) ?? {};
@@ -353,7 +355,7 @@ export function GateReviewHistory({ projectId, disabled = false, onFocusLost }: 
     [allReviews, projectId],
   );
   // The latest by when it was recorded, from the store's order, as deleteGateReview decides it.
-  const latestId = allReviews.filter((r) => r.projectId === projectId).toSorted(byRecorded).at(-1)?.id;
+  const latestId = reviews[0]?.id;
 
   if (!hydrated || reviews.length === 0) {
     return (

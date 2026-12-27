@@ -15,7 +15,7 @@ import { okrLabels } from '@/modules/strategy/model';
 import { NO_VALUE, formatCurrencyShort, formatDate, formatSigned, labelize, todayIso } from '@/shared/lib/format-utils';
 import { ChecklistAnswers } from './recorded-answers';
 import { ConditionStatusLabel, ConditionText, useGateReviews } from './GateConditions';
-import { decisionText } from './gate-review-meta';
+import { decisionText, handoffText } from './gate-review-meta';
 import { Lessons } from './Lessons';
 import { Box, Sheet, SheetFacts, SheetNumbers, SheetSection } from './sheet-parts';
 import { SignalList } from './SignalList';
@@ -218,6 +218,7 @@ export function GateSheet({ project }: { project: PrismProject }) {
       )}
 
       <SheetSection id="one-pager-decision" title="Decision" busy={!hydrated}>
+        <p className="hidden print:block print:text-xs print:font-medium">{project.name} · Gate {gate}</p>
         {hydrated && (
           <ul className="mb-3 flex flex-wrap gap-x-6 gap-y-2 print:mb-1.5">
             {GateReviewDecisionSchema.options.map((decision) => {
@@ -234,6 +235,10 @@ export function GateSheet({ project }: { project: PrismProject }) {
         )}
         <SheetFacts
           facts={[
+            ...(hydrated && decided ? [
+              { term: 'Rationale', value: decided.rationale },
+              ...(handoffText(decided) ? [{ term: 'Follow-up', value: handoffText(decided) }] : []),
+            ] : []),
             {
               term: 'Conditions',
               value:

@@ -22,6 +22,7 @@ import {
   GateDeliverableSchema,
   GateReviewAttendeeSchema,
   GateReviewDecisionSchema,
+  HoldFollowUpSchema,
   isGoDecision,
   type GateCondition,
   type GateDeliverable,
@@ -86,6 +87,8 @@ export function restatedDraft(condition: GateCondition, linkOptions: readonly Co
   };
 }
 
+const blankHold = { owner: '', reviewBy: '', reopenWhen: '' };
+
 /** Everything the review form holds until it is recorded; the browser keeps it, so it is a schema. */
 export const ReviewDraftSchema = z.object({
   mustMeet: z.partialRecord(z.string(), z.boolean()),
@@ -96,6 +99,7 @@ export const ReviewDraftSchema = z.object({
   /** Kill only. A draft kept before it was asked has none. */
   killReason: KillReasonSchema.nullable().default(null),
   rationale: z.string(),
+  hold: z.object({ owner: z.string(), ownerId: z.string().exactOptional(), reviewBy: z.string(), reopenWhen: z.string() }).default(blankHold),
   conditions: z.array(GateConditionSchema),
   conditionDraft: ConditionDraftSchema,
   nextGateDate: z.string(),
@@ -130,6 +134,7 @@ export function newReviewDraft(
     returnStage: project.stage,
     killReason: null,
     rationale: '',
+    hold: blankHold,
     conditions: [],
     conditionDraft: EMPTY_CONDITION_DRAFT,
     nextGateDate: '',
@@ -227,6 +232,9 @@ export type ReviewField =
   | 'decision'
   | 'kill-reason'
   | 'rationale'
+  | 'hold-owner'
+  | 'hold-review-by'
+  | 'hold-reopen-when'
   | 'carried'
   | 'condition-text'
   | 'condition-owner'
@@ -261,6 +269,13 @@ export function reviewErrors(draft: ReviewDraft, { project, gate, criteria, carr
     rationale.length >= RATIONALE_MIN,
     rationale === '' ? 'Rationale is required' : `Rationale must be at least ${RATIONALE_MIN} characters`,
   );
+  if (decision === 'hold') {
+    const { owner, reviewBy, reopenWhen } = draft.hold;
+    need('hold-owner', owner.trim() !== '', 'Name the person responsible for the Hold');
+    if (!hasLikelyYear(reviewBy)) errors.set('hold-review-by', YEAR_ERROR);
+    else need('hold-review-by', z.iso.date().safeParse(reviewBy).success && reviewBy >= draft.reviewDate, 'Set a review date on or after this meeting');
+    need('hold-reopen-when', reopenWhen.trim() !== '', 'Say what would let the project reopen');
+  }
   if (passes) {
     // One being restated has its own errors until it is typed in full.
     const restated = decision === 'conditional-go' ? [conditionDraft.restatingId, ...conditions.map((c) => c.id)] : [];
@@ -301,6 +316,7 @@ export function reviewDecision(draft: ReviewDraft, decision: GateReviewDecision,
     rationale: draft.rationale.trim(),
     ...(minutes ? { minutesSummary: minutes } : {}),
     ...(asksNextGateDate(project.processVariant, gate, decision) ? { nextGateDate: draft.nextGateDate } : {}),
+    ...(decision === 'hold' ? { hold: HoldFollowUpSchema.parse(draft.hold) } : {}),
     ...(decision === 'recycle' ? { returnStage: draft.returnStage } : {}),
     ...(decision === 'kill' && draft.killReason !== null ? { killReason: draft.killReason } : {}),
     ...(decision === 'conditional-go' ? { conditions } : {}),

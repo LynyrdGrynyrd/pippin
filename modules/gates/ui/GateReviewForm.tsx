@@ -9,7 +9,7 @@ import { recycleStages, reviewGate } from '@/modules/gates/model/decision-outcom
 import { conditionStatus, heldConditions, projectConditions } from '@/modules/gates/model/gate-conditions';
 import { gateCriteria, goBlockedBy, mustMeetGaps } from '@/modules/gates/model/gate-criteria';
 import { measuredAnswers } from '@/modules/gates/model/gate-numbers';
-import { byRecorded, isGoDecision } from '@/modules/gates/model/gate-review';
+import { byRecorded, gateHoldReview, isGoDecision } from '@/modules/gates/model/gate-review';
 import {
   asksNextGateDate,
   conditionLinkOptions,
@@ -43,7 +43,8 @@ import { DecisionField } from './DecisionField';
 import { focusFirstError } from './focus-first-error';
 import { GateCriteriaFields } from './GateCriteriaFields';
 import { GateFacts } from './GateFacts';
-import { GATE_REVIEW_DECISION_META, reviewSheetPath } from './gate-review-meta';
+import { HoldOwner } from './HoldOwner';
+import { GATE_REVIEW_DECISION_META, handoffText, reviewSheetPath } from './gate-review-meta';
 import { keepDraft, keptDraft } from './kept-draft';
 import { OpenConditions } from './OpenConditions';
 import { ReviewLists } from './ReviewLists';
@@ -99,6 +100,7 @@ function ReviewForm({ project, gateNumber: gate, onClose, onCancel = onClose, on
   // A second person at the meeting, or another tab, may decide first. Recorded now, this one would
   // carry this gate's answers to the next.
   const latest = allReviews.filter((review) => review.projectId === project.id).toSorted(byRecorded).at(-1);
+  const held = gateHoldReview(project, allReviews);
   const [latestAtOpen] = useState(latest);
   const after = latestAtOpen?.id ?? null;
   const member = useStore((s) => s.viewer?.id ?? null);
@@ -142,7 +144,7 @@ function ReviewForm({ project, gateNumber: gate, onClose, onCancel = onClose, on
 
   // From the click until the decision is stored or refused: one review per click.
   const [recording, setRecording] = useState(false);
-  const decidedMeanwhile = latest && latest.id !== latestAtOpen?.id && (!latestAtOpen || byRecorded(latest, latestAtOpen) > 0) ? latest : undefined;
+  const decidedMeanwhile = latest && latest.id !== latestAtOpen?.id ? latest : undefined;
   const overtaken = !recording && (decidedMeanwhile !== undefined || reviewGate(project) !== gate);
   const record = (event: FormEvent) => {
     event.preventDefault();
@@ -211,6 +213,14 @@ function ReviewForm({ project, gateNumber: gate, onClose, onCancel = onClose, on
           </div>
 
           <div className="flex min-w-0 flex-col gap-5">
+            {held && (
+              <div className="space-y-1 rounded-md border p-3 text-sm wrap-anywhere">
+                <p className="font-medium">Current Hold</p>
+                <p>{held.rationale}</p>
+                <p>{handoffText(held)}</p>
+                <p>Explain the outcome in Rationale. To resume without advancing, choose Recycle and keep {getStageLabel(project.stage, processVariant)}.</p>
+              </div>
+            )}
             <DecisionField
               value={decision}
               onChange={(next) => set({ decision: next })}
@@ -248,6 +258,27 @@ function ReviewForm({ project, gateNumber: gate, onClose, onCancel = onClose, on
                 onChange={(event) => set({ rationale: event.target.value })}
               />
             </RequiredField>
+
+            {decision === 'hold' && (
+              <fieldset className="flex min-w-0 flex-col gap-3">
+                <legend className="mb-2 text-sm font-medium">Hold follow-up</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <RequiredField id="hold-owner" label="Hold owner" error={errors.get('hold-owner')}>
+                    <Input {...required('hold-owner')} value={draft.hold.owner}
+                      onChange={(event) => set({ hold: { owner: event.target.value, reviewBy: draft.hold.reviewBy, reopenWhen: draft.hold.reopenWhen } })} />
+                    <HoldOwner hold={draft.hold} onChange={(hold) => set({ hold })} />
+                  </RequiredField>
+                  <RequiredField id="hold-review-by" label="Review by" error={errors.get('hold-review-by')}>
+                    <Input {...required('hold-review-by')} type="date" min={draft.reviewDate} value={draft.hold.reviewBy}
+                      onChange={(event) => set({ hold: { ...draft.hold, reviewBy: event.target.value } })} />
+                  </RequiredField>
+                </div>
+                <RequiredField id="hold-reopen-when" label="Reopen when" error={errors.get('hold-reopen-when')}>
+                  <Textarea {...required('hold-reopen-when')} rows={2} placeholder="What evidence would allow the work to resume?"
+                    value={draft.hold.reopenWhen} onChange={(event) => set({ hold: { ...draft.hold, reopenWhen: event.target.value } })} />
+                </RequiredField>
+              </fieldset>
+            )}
 
             {passes && carried.length > 0 && (
               <OpenConditions

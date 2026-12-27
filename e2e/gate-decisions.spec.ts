@@ -124,6 +124,9 @@ test.describe('Gate decisions', () => {
     await page.getByRole('button', { name: 'New Review' }).click();
     const dialog = page.getByRole('dialog', { name: 'Gate 5 Review' });
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Wait for the customer audit.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -145,6 +148,9 @@ test.describe('Gate decisions', () => {
     await supply.getByRole('radiogroup', { name: 'Regional sourcing' }).getByRole('radio', { name: 'No', exact: true }).click();
     await supply.getByLabel('Regional sourcing note').fill('Pyrolysis oil from one EU plant');
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Hold until a second oil source is qualified.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -167,6 +173,9 @@ test.describe('Gate decisions', () => {
     await eco.getByRole('combobox', { name: 'LCA status' }).click();
     await page.getByRole('option', { name: 'Full', exact: true }).click();
     await dialog.getByRole('radio', { name: 'Hold' }).click();
+    await dialog.getByLabel(/^Hold owner/).fill('Priya');
+    await dialog.getByLabel(/^Review by/).fill('2099-01-08');
+    await dialog.getByLabel(/^Reopen when/).fill('Trial report arrives');
     await dialog.getByLabel(/Rationale/).fill('Hold until the recycled grade passes the seal test.');
     await dialog.getByRole('button', { name: 'Record Review' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

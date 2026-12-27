@@ -74,17 +74,18 @@ export function gateSheet(
   const own = reviews.filter((r) => r.projectId === project.id).toSorted(byRecorded);
   const latest = own.at(-1);
   const prism = currentEvaluation(project)?.calculations;
-  // Go records a new next gate date; any other decision leaves the old one, which may have passed.
+  // A pending Hold replaces the old gate appointment. A historical Hold must never imply an active project is paused.
+  const held = latest?.decision === 'hold' && project.status === 'on-hold';
   const upcoming = active && project.nextGateDate !== undefined && project.nextGateDate >= today;
   return {
     gate,
     criteria: gateCriteria(project.processVariant, gate, templates),
-    decided: latest?.gateNumber === gate ? latest : null,
+    decided: latest?.gateNumber === gate && (latest.decision !== 'hold' || held) ? latest : null,
     // As the conditions badge does: a killed or completed project has no conditions left to meet.
     conditions: active ? heldConditions(own, project, today).filter(({ status }) => status !== 'met') : [],
     supplyReview: own.findLast((r) => (r.supplyCheck?.length ?? 0) > 0) ?? null,
     ecoReview: own.findLast((r) => (r.ecoCheck?.length ?? 0) > 0) ?? null,
-    nextReview: upcoming ? project.nextGateDate! : null,
+    nextReview: held ? latest.after?.hold?.reviewBy ?? null : upcoming ? project.nextGateDate! : null,
     topRisks: openRisksBySeverity(project.risks ?? []).slice(0, 3),
     impact: prism && isPrismComplete(prism) ? rankCriteriaByImpact(prism.mainScores) : null,
     scorecards: scorecardNumbers(project, gate, scorecards),

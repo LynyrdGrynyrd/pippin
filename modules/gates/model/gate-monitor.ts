@@ -37,6 +37,7 @@ export type GateSignal =
   | { kind: 'next-gate-date-passed'; date: string }
   | { kind: 'gate-date-passed'; gate: number; date: string }
   | { kind: 'conditions-overdue'; count: number }
+  | { kind: 'hold-due'; date: string; overdue: boolean }
   | { kind: 'hold-age'; since: string }
   | { kind: 'mrl-lag'; lag: number }
   /** Assumptions proved wrong since the latest decision: the plan it agreed rests on them. */
@@ -157,17 +158,19 @@ export function monitorProject(
     const spark = latestSparkResult(scorecards, project.id, gate);
     if (spark && !sparkPositive(spark.total)) signals.push({ kind: 'spark-below', score: spark.total });
   }
-  if (project.nextGateDate !== undefined && project.nextGateDate < today) {
+  const latest = own.at(-1);
+  const hold = project.status === 'on-hold' && latest?.decision === 'hold' ? latest.after?.hold : undefined;
+  if (hold && hold.reviewBy <= today) signals.unshift({ kind: 'hold-due', date: hold.reviewBy, overdue: hold.reviewBy < today });
+  if (!hold && project.nextGateDate !== undefined && project.nextGateDate < today) {
     signals.push({ kind: 'next-gate-date-passed', date: project.nextGateDate });
   }
   const projected = project.projectedGateDates?.[String(gate)];
-  if (projected !== undefined && projected < today) signals.push({ kind: 'gate-date-passed', gate, date: projected });
+  if (!hold && projected !== undefined && projected < today) signals.push({ kind: 'gate-date-passed', gate, date: projected });
   const overdue = projectConditions(reviews, project.id).filter(
     ({ condition }) => conditionStatus(condition, project, today) === 'overdue',
   ).length;
   if (overdue > 0) signals.push({ kind: 'conditions-overdue', count: overdue });
-  const latest = own.at(-1);
-  if (project.status === 'on-hold' && latest?.decision === 'hold' && monthsAfter(latest.reviewDate, HOLD_LIMIT_MONTHS) < today) {
+  if (!hold && project.status === 'on-hold' && latest?.decision === 'hold' && monthsAfter(latest.reviewDate, HOLD_LIMIT_MONTHS) < today) {
     signals.push({ kind: 'hold-age', since: latest.reviewDate });
   }
   const lag = mrlLag(project);

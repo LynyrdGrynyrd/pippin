@@ -16,6 +16,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import { GateReviewDialog } from './GateReviewDialog';
 import { SignalList } from './SignalList';
+import { holdText } from './gate-review-meta';
 import { useGateAgenda, useGateMonitor } from './use-gate-monitor';
 import { allows } from '@/platform/auth/permissions';
 
@@ -100,7 +101,7 @@ export function GateMonitorCard({ projects, incomplete = false }: { projects: Pr
       {count > 0 && (
         <CardContent>
           <ul aria-label="Projects to review" className="divide-y divide-border">
-            {listed.map(({ project, gate, signals }) => (
+            {listed.map(({ project, gate, signals, hold }) => (
               <li
                 key={project.id}
                 className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
@@ -109,6 +110,7 @@ export function GateMonitorCard({ projects, incomplete = false }: { projects: Pr
                   <Link href={`/pipeline/${project.id}`} className="font-medium hover:underline">
                     {project.name}
                   </Link>
+                  {hold && <p className="text-sm wrap-anywhere">{holdText(hold)}</p>}
                   <SignalList items={signals} label={`Signals for ${project.name}`} />
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-3">

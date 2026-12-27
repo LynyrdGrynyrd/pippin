@@ -71,9 +71,9 @@ describe('GateReviewHistory', () => {
     expect(screen.queryByText('Theirs')).toBeNull();
   });
 
-  it('sorts reviews newest-first by reviewDate', () => {
+  it('sorts reviews newest recorded first even for the same meeting', () => {
     setReviews([
-      review({ id: 'old', reviewDate: '2026-01-01', rationale: 'Older review entry.' }),
+      review({ id: 'old', reviewDate: '2026-04-01', rationale: 'Older review entry.' }),
       review({ id: 'new', reviewDate: '2026-04-01', rationale: 'Newer review entry.' }),
     ]);
     render(<GateReviewHistory projectId="p1" />);

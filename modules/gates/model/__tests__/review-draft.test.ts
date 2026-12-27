@@ -37,12 +37,26 @@ const draft = (overrides: Partial<ReviewDraft> = {}): ReviewDraft => ({
   mustMeet: ALL_MET,
   rationale: RATIONALE,
   nextGateDate: '2027-06-01',
+  hold: { owner: '  Bea ', reviewBy: '2026-12-31', reopenWhen: ' Trial approved ' },
   ...overrides,
 });
 const typed = { ...EMPTY_CONDITION_DRAFT, text: 'Feedstock contract signed', owner: 'Ingrid', due: '2027-01-31' };
 const errors = (d: ReviewDraft, c: Partial<ReviewContext> = {}) => [...reviewErrors(d, { ...context, ...c })];
 
 describe('reviewErrors', () => {
+  it('requires a named Hold owner, a real review day from the meeting on and a reopening test', () => {
+    const missing = draft({ decision: 'hold', hold: { owner: '  ', reviewBy: '', reopenWhen: '' } });
+    expect(errors(missing).map(([field]) => field)).toEqual(['hold-owner', 'hold-review-by', 'hold-reopen-when']);
+    const held = draft({ decision: 'hold' });
+    for (const reviewBy of ['2026-12-23', '2027-02-30', '0027-01-01']) {
+      expect(errors({ ...held, hold: { ...held.hold, reviewBy } })[0]?.[0]).toBe('hold-review-by');
+    }
+    expect(reviewDecision(held, 'hold', context, () => '')).toMatchObject({
+      hold: { owner: 'Bea', reviewBy: '2026-12-31', reopenWhen: 'Trial approved' },
+    });
+    expect(reviewDecision(held, 'recycle', context, () => '')).not.toHaveProperty('hold');
+  });
+
   it('passes a Go with every must-meet at Yes, and a should-meet left blank', () => {
     expect(errors(draft())).toEqual([]);
   });

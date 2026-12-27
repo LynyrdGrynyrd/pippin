@@ -9,7 +9,7 @@ import { current, produce } from 'immer';
 import { toast } from 'sonner';
 import type { StateCreator } from 'zustand';
 import { assumptionsAtGate, decisionOutcome, gateSnapshot, reviewGate } from '@/modules/gates/model/decision-outcome';
-import { byRecorded, isGoDecision, type GateProjectState, type GateReviewRecord } from '@/modules/gates/model/gate-review';
+import { byRecorded, currentHold, hasGateHold, isGoDecision, validHold, type HoldFollowUp, type GateProjectState, type GateReviewRecord } from '@/modules/gates/model/gate-review';
 import { getStageLabel, stagesFor, type KillReason, type LcaStatus, type PrismProject, type StageGateStage } from '@/modules/projects/model';
 import type { AppStore } from '@/composition/store/index';
 import { loadShared, recordWriter, withStored } from '@/composition/store/shared-records';
@@ -20,6 +20,7 @@ export type GateDecisionInput = Omit<
   GateReviewRecord,
   'id' | 'before' | 'after' | 'snapshot' | 'createdAt' | 'updatedAt'
 > & {
+  hold?: HoldFollowUp;
   /** Recycle only: the stage to go back to (the current one when absent). */
   returnStage?: StageGateStage;
   /** Kill only: why. */
@@ -96,7 +97,7 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
         return { gateReviews, isGateReviewsHydrated: true };
       }),
 
-    recordGateDecision: ({ returnStage, killReason, lcaStatus, ...input }, onSettled) => {
+    recordGateDecision: ({ returnStage, killReason, lcaStatus, hold, ...input }, onSettled) => {
       let recorded: GateReviewRecord | undefined;
       let settled: PrismProject | undefined;
       // The Ps conversion in force, frozen with the decision.
@@ -108,6 +109,11 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
           const project = current(draft);
           const gate = reviewGate(project);
           if (gate === null || gate !== input.gateNumber) return;
+          if (input.decision === 'hold' && !validHold(hold, input.reviewDate)) return;
+          if (input.decision === 'conditional-go' && !input.conditions?.length) return;
+          const held = hasGateHold(project, state.gateReviews);
+          if (held && input.rationale.trim().length < 20) return;
+          const prior = currentHold(project, state.gateReviews);
           const after = decisionOutcome(project, input.decision, returnStage);
           // A decision that changes nothing on the project (a Hold on one on hold) is still stored with it.
           settled =
@@ -116,6 +122,7 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
               project.id,
               (p) => {
                 Object.assign(p, after);
+                if (input.decision === 'hold' || held) delete p.nextGateDate;
                 if (killReason !== undefined) p.killReason = killReason;
                 if (isGoDecision(input.decision) && input.nextGateDate !== undefined) p.nextGateDate = input.nextGateDate;
                 // The decision answers a requested review.
@@ -128,8 +135,8 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
           recorded = {
             ...input,
             id: `gr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            before: stateOf(project),
-            after: stateOf(settled),
+            before: { ...stateOf(project), ...(prior && { hold: prior }) },
+            after: { ...stateOf(settled), ...(input.decision === 'hold' && hold && { hold }) },
             // Due by the gate the meeting decided, not by the one the decision moves the project to.
             snapshot: { ...gateSnapshot(settled, now, psModel), ...assumptionsAtGate(project, gate) },
             createdAt: now,
@@ -188,7 +195,7 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
               state,
               review.projectId,
               (p) => {
-                const { nextGateDate, gateReviewRequestedAt, lcaStatus, ...where } = before;
+                const { nextGateDate, gateReviewRequestedAt, lcaStatus, hold: _hold, ...where } = before;
                 Object.assign(p, where);
                 // Reviews recorded before Undo did not keep the date: leave it.
                 if (nextGateDate === null) delete p.nextGateDate;

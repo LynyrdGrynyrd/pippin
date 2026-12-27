@@ -37,6 +37,8 @@ const PROJECTS_KEY = 'prismos-prism-projects';
 /** Full process, in development: its next review is Gate 4. */
 const PROJECT = makeProject({ id: 'p-test', stage: 'development', gateNumber: 3 });
 
+const holdTerms = { owner: 'Bea', reviewBy: '2026-12-31', reopenWhen: 'Trial approved' };
+
 function makeReviewInput(overrides: Partial<GateDecisionInput> = {}): GateDecisionInput {
   return {
     projectId: 'p-test',
@@ -48,6 +50,7 @@ function makeReviewInput(overrides: Partial<GateDecisionInput> = {}): GateDecisi
     shouldMeet: [],
     decision: 'go',
     rationale: 'Solid business case, on plan, resourced.',
+    ...(overrides.decision === 'hold' ? { hold: holdTerms } : {}),
     ...overrides,
   };
 }
@@ -79,6 +82,31 @@ describe('gate-review-slice', () => {
   });
 
   describe('recordGateDecision', () => {
+    it('will not record a new Hold without follow-up or let an ordinary edit release it', () => {
+      const { recordGateDecision, updatePrismProject } = useStore.getState();
+      const input = makeReviewInput({ decision: 'hold' });
+      const { hold, ...missing } = input;
+      expect(recordGateDecision(missing)).toBeUndefined();
+      const review = recordGateDecision(input);
+      expect(review?.after?.hold).toEqual(hold);
+      updatePrismProject(PROJECT.id, { status: 'active' });
+      expect(project().status).toBe('on-hold');
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('gate review'));
+      const release = makeReviewInput({ decision: 'recycle', rationale: 'Approval came through. Run a larger trial.' });
+      expect(recordGateDecision({ ...release, rationale: '   ' })).toBeUndefined();
+      expect(recordGateDecision(release)?.after).toMatchObject({ status: 'active', stage: PROJECT.stage, gateNumber: PROJECT.gateNumber });
+      expect(useStore.getState().gateReviews.map((r) => r.decision)).toEqual(['hold', 'recycle']);
+    });
+
+    it('still allows reactivation of a manual pause', () => {
+      useStore.setState({ isGateReviewsHydrated: true });
+      const { updatePrismProject } = useStore.getState();
+      updatePrismProject(PROJECT.id, { status: 'on-hold' });
+      expect(project().status).toBe('on-hold');
+      updatePrismProject(PROJECT.id, { status: 'active' });
+      expect(project().status).toBe('active');
+    });
+
     it('appends a review at the gate that closes the stage, with id and timestamps', () => {
       const recorded = useStore.getState().recordGateDecision(makeReviewInput());
 

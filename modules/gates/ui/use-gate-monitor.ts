@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useStore } from '@/composition/store';
+import { currentHold } from '@/modules/gates/model/gate-review';
 import { reviewGate } from '@/modules/gates/model/decision-outcome';
 import { monitorProject, type GateMonitorReading } from '@/modules/gates/model/gate-monitor';
 import type { PrismProject } from '@/modules/projects/model';
@@ -23,9 +24,14 @@ export function useGateAgenda(projects: PrismProject[], incomplete: boolean) {
         const gate = reviewGate(project);
         if (gate === null) return [];
         const signals = monitorProject(project, reviews, today, scorecards)?.signals ?? [];
-        return signals.length > 0 ? [{ project, gate, signals }] : [];
+        return signals.length > 0 ? [{ project, gate, signals, hold: currentHold(project, reviews) }] : [];
       })
-      .toSorted((a, b) => b.signals.length - a.signals.length);
+      .toSorted((a, b) => {
+        const aDue = a.hold && a.hold.reviewBy <= today ? a.hold.reviewBy : '';
+        const bDue = b.hold && b.hold.reviewBy <= today ? b.hold.reviewBy : '';
+        if (aDue && bDue) return aDue.localeCompare(bDue);
+        return aDue ? -1 : bDue ? 1 : b.signals.length - a.signals.length;
+      });
   }, [ready, projects, reviews, scorecards, today]);
   return { flagged, ready, unavailable: failed || incomplete };
 }

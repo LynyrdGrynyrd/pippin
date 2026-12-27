@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { holdText } from '@/modules/gates/ui/gate-review-meta';
 import { SignalList } from '@/modules/gates/ui/SignalList';
 import { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
 import { PS_DISCLAIMER } from '@/modules/prism/model';
@@ -12,7 +13,7 @@ import { Button } from '@/shared/ui/button';
 const SHORT_LIST = 4;
 type Entries = ReturnType<typeof useGateAgenda>['flagged'];
 
-function ReviewItem({ project, signals, gate }: Entries[number]) {
+function ReviewItem({ project, signals, gate, hold }: Entries[number]) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? signals : signals.slice(0, 1);
   const more = signals.length - 1;
@@ -25,6 +26,7 @@ function ReviewItem({ project, signals, gate }: Entries[number]) {
       </Link>
       <span className="text-muted-foreground"><span className="sr-only max-md:not-print:not-sr-only">Lead </span>{project.lead || NO_VALUE}</span>
       <div className="flex flex-wrap items-start justify-between gap-x-2">
+        {hold && <p className="basis-full">{holdText(hold)}</p>}
         <SignalList items={visible} label={`Signals for ${project.name}`} className="min-w-0 print:text-xs" />
         {more > 0 && (
           <>
