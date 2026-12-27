@@ -14,7 +14,7 @@ import { unconfirmedEcvInputs } from '@/modules/financials/model';
 import { ecvGate, missingCosts, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
 import { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
 import { ReviewAgenda } from './ReviewAgenda';
-import { ecvCoverage } from './PortfolioKpiCards';
+import { ecvCoverage, ecvWarnings } from './PortfolioKpiCards';
 import { formatCurrencyShort, formatDate, labelize, NO_VALUE, todayIso } from '@/shared/lib/format-utils';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { PageHeader } from '@/shared/components/PageHeader';
@@ -58,7 +58,6 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
     const project = byId.get(r.projectId);
     return project ? [{ ...r, project }] : [];
   });
-  const incomplete = ranked.filter(({ project }) => project.financials.ecv !== null && missingCosts(project) !== null).length;
   const numbers = [
     { term: 'Open projects', value: String(kpis.activeProjects) },
     {
@@ -105,7 +104,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
         <p className="-mt-4 text-sm text-muted-foreground print:-mt-2 print:text-xs">
           <span>{ecvCoverage(kpis)}</span>
           {kpis.unranked.projects > 0 && <span> · {kpis.unranked.projects} unranked ({minus(formatCurrencyShort(kpis.unranked.value))})</span>}
-          {incomplete > 0 && <span className="font-medium text-foreground"> · {incomplete} valued {incomplete === 1 ? 'project has' : 'projects have'} incomplete costs</span>}
+          <span className="font-medium text-foreground">{ecvWarnings(kpis)}</span>
         </p>
       )}
       {ready ? <ReviewAgenda entries={flagged} /> : (

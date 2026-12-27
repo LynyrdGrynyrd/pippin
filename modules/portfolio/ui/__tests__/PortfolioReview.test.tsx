@@ -76,7 +76,8 @@ describe('PortfolioReview', () => {
     partial.financials.validationCost = 0;
     useStore.setState({ prismProjects: [partial, project('unvalued', 'active', null)] });
     render(<PortfolioReview />);
-    expect(screen.getByText(/1 valued project has incomplete costs/)).toBeVisible();
+    expect(screen.getByText(/1 excluded for incomplete costs/)).toBeVisible();
+    expect(value('Pipeline ECV')).toBe('—');
   });
 
   it('explains the PRISM estimate whenever a drop is visible in the agenda', async () => {

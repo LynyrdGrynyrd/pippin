@@ -12,9 +12,9 @@
  */
 
 import type { EndMarket, PrismProject } from '@/modules/projects/model';
-import { currentEvaluation, ecvGate, isActiveProject, isPrismComplete, isProductProject, compareNullLast, piStanding, type NoRank, LIKELY_PS, noRank } from '@/modules/projects/model';
+import { currentEvaluation, ecvGate, missingCosts, isActiveProject, isPrismComplete, isProductProject, compareNullLast, piStanding, type NoRank, LIKELY_PS, noRank } from '@/modules/projects/model';
 import { psBand } from '@/modules/prism/model';
-import { costsAhead } from '@/modules/financials/model';
+import { costsAhead, unconfirmedEcvInputs } from '@/modules/financials/model';
 import type { IdeaModel } from '@/modules/ideas/model';
 import type { GateReviewRecord } from '@/modules/gates/model';
 
@@ -118,7 +118,7 @@ export function generateBubbleChartData(
     .flatMap((p) => {
       const ecv = p.financials.ecv;
       const calculations = currentEvaluation(p)?.calculations;
-      if (ecv === null || !calculations || !isPrismComplete(calculations)) return [];
+      if (ecv === null || missingCosts(p) || !calculations || !isPrismComplete(calculations)) return [];
 
       return [{
         id: p.id,
@@ -196,6 +196,8 @@ export function generatePortfolioKpis(
   scoredProjects: number;
   lowPsCount: number;
   valuedProjects: number;
+  unconfirmed: number;
+  incomplete: number;
   unranked: { projects: number; value: number };
   redFlags: number;
   onHold: number;
@@ -206,7 +208,9 @@ export function generatePortfolioKpis(
   const aiAdoptionProjects = allActive.length - allActive.filter(isProductProject).length;
 
   const activeProjects = allActive.length;
-  const totalPipelineValue = allActive.reduce((s, p) => s + (p.financials.ecv ?? 0), 0);
+  const modelled = allActive.filter((p) => p.financials.ecv !== null);
+  const valued = modelled.filter((p) => missingCosts(p) === null);
+  const totalPipelineValue = valued.reduce((s, p) => s + (p.financials.ecv ?? 0), 0);
 
   // Ps (0-100) from each complete current evaluation; null means not 7 of 7. PRISM predicts
   // product success, so AI-adoption projects stay out.
@@ -227,7 +231,6 @@ export function generatePortfolioKpis(
     (i) => i.status === 'submitted' || i.status === 'under-review',
   ).length;
 
-  const valued = allActive.filter((p) => p.financials.ecv !== null);
   const unranked = valued.filter((p) => noRank(p) !== null);
 
   return {
@@ -237,6 +240,8 @@ export function generatePortfolioKpis(
     scoredProjects: psValues.length,
     lowPsCount,
     valuedProjects: valued.length,
+    unconfirmed: valued.filter((p) => unconfirmedEcvInputs(p.financials, ecvGate(p)).length > 0).length,
+    incomplete: modelled.length - valued.length,
     unranked: { projects: unranked.length, value: unranked.reduce((sum, p) => sum + (p.financials.ecv ?? 0), 0) },
     redFlags: allActive.filter((p) => p.status === 'red-flag').length,
     onHold: allActive.filter((p) => p.status === 'on-hold').length,
@@ -260,7 +265,7 @@ export function calculateEcvByEndMarket(projects: PrismProject[]): {
   for (const project of projects.filter((p) => isActiveProject(p) && isProductProject(p))) {
     const { ecv } = project.financials;
     const markets = project.endMarkets ?? [];
-    if (ecv === null || markets.length === 0) {
+    if (ecv === null || missingCosts(project) || markets.length === 0) {
       excluded += 1;
       continue;
     }

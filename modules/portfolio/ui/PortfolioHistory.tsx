@@ -8,8 +8,8 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { formatCurrency, formatDate, labelize, NO_VALUE } from '@/shared/lib/format-utils';
 import { SectionHeader } from '@/shared/components/SectionHeader';
-import { capturePortfolio, comparePortfolios, snapshotTotals } from '../model/portfolio-snapshot';
-import type { PortfolioSnapshot } from '../model/snapshot-schema';
+import { capturePortfolio, comparePortfolios, snapshotTotals } from '@/modules/portfolio/model/portfolio-snapshot';
+import type { PortfolioSnapshot } from '@/modules/portfolio/model/snapshot-schema';
 
 const money = (n: number | null) => n === null ? NO_VALUE : formatCurrency(n);
 const signed = (n: number | null) => n !== null && n > 0 ? '+' + money(n) : money(n);
@@ -80,13 +80,13 @@ export function PortfolioHistory() {
   const after = later.find((s) => s.id === to) ?? live;
 
   return (
-    <section id="history" className="min-w-0 scroll-mt-20 space-y-4 rounded-lg border bg-card p-4" tabIndex={-1}>
+    <div className="space-y-4 rounded-lg border bg-card p-4">
       <SectionHeader title="Portfolio History" className="mb-1" />
       <p className="text-sm text-muted-foreground">Snapshots cover all open projects, including those on hold, regardless of page filters.</p>
       {!ready ? <p role="status">History unavailable until the portfolio and projects load.</p> : (
         <>
           {canEdit && (
-            <form className="flex flex-wrap items-end gap-2 print:hidden" onSubmit={async (event) => {
+            <form data-editing={!!label || busy} className="flex flex-wrap items-end gap-2 print:hidden" onSubmit={async (event) => {
               event.preventDefault();
               if (busy || !label.trim()) return;
               setBusy(true);
@@ -147,6 +147,6 @@ export function PortfolioHistory() {
           ) : <p className="text-sm">No snapshots yet. Save one to compare budgets and expected value over time.</p>}
         </>
       )}
-    </section>
+    </div>
   );
 }

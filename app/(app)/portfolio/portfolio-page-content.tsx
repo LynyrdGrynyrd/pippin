@@ -44,6 +44,7 @@ const SECTIONS = {
   decide: 'What to Decide',
   money: 'Where the Money Goes',
   results: 'How We Are Doing',
+  history: 'Portfolio History',
 } as const;
 
 function PortfolioSection({ id, children }: { id: keyof typeof SECTIONS; children: ReactNode }) {
@@ -144,7 +145,6 @@ export function PortfolioPageContent() {
               <a href={`#${id}`}>{title}</a>
             </Button>
           ))}
-          <Button asChild variant="secondary" size="sm"><a href="#history">Portfolio History</a></Button>
         </nav>
         <div role="group" aria-label="Filter by innovation type" className="flex flex-wrap items-center gap-2">
           <FilterChip active={typeFilter === null} onClick={() => setTypeFilter(null)}>
@@ -213,7 +213,9 @@ export function PortfolioPageContent() {
         <StageRecordPanel />
         <ValueRealizationDashboard />
       </PortfolioSection>
-      <PortfolioHistory />
+      <section aria-label={SECTIONS.history} id="history" tabIndex={-1} className="min-w-0 scroll-mt-20">
+        <PortfolioHistory />
+      </section>
     </div>
   );
 }
