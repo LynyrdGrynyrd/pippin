@@ -79,3 +79,31 @@ describe('optimizePortfolioExact', () => {
     }
   });
 });
+
+describe('exact funding rules', () => {
+  const [a, b, c] = GREEDY_COUNTEREXAMPLE_PROJECTS as [PrismProject, PrismProject, PrismProject];
+  const pool = [a, b, c];
+  it('enforces must fund, dependency and exclusion together, and refuses impossible sets', () => {
+    const rules = [
+      { type: 'must', projectId: b.id },
+      { type: 'requires', projectId: b.id, otherId: a.id },
+      { type: 'exclude', projectId: c.id },
+    ] as const;
+    expect(optimizePortfolioExact(pool, 17, rules)?.toSorted()).toEqual([a.id, b.id]);
+    expect(optimizePortfolioExact(pool, 11.99, rules)).toBeNull();
+    expect(optimizePortfolioExact([b, c], 50, rules)).toBeNull();
+    expect(optimizePortfolioExact([a, c], 50, rules)).toBeNull();
+    expect(optimizePortfolioExact(pool, 50, [...rules, { type: 'incompatible', projectId: a.id, otherId: b.id }])).toBeNull();
+  });
+
+  it('enforces lane caps to the cent', () => {
+    expect(optimizePortfolioExact(pool, 30, [{ type: 'cap', lane: a.innovationType, amount: 9.99 }])).toEqual([a.id]);
+  });
+
+  it('accounts for either sign of a joint adjustment, only when both are funded', () => {
+    const rule = { type: 'joint', projectId: b.id, otherId: c.id, amount: 10, reason: 'Shared tooling' } as const;
+    expect(optimizePortfolioExact(pool, 12, [rule])?.toSorted()).toEqual([b.id, c.id]);
+    expect(optimizePortfolioExact(pool, 10, [{ ...rule, amount: -5 }])).toEqual([a.id]);
+    expect(optimizePortfolioExact(pool, 9, [rule])).toEqual([a.id]);
+  });
+});
