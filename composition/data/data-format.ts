@@ -10,9 +10,10 @@
  * 1.6.0 why a project was killed, 1.7.0 the group estimates behind a project's probabilities, its
  * assumptions, those a gate decided on, the token an AI agent added a risk or an idea with, and AI runs
  * an agent sent (a new `source`, which the test cannot see), 1.8.0 the project and financial context
- * at a gate decision and the budget and method that selected a scenario's projects.
+ * at a gate decision and the budget and method that selected a scenario's projects. 1.9.0 adds
+ * portfolio snapshots, per-field estimates, Hold terms, promotion choices and funding rules.
  */
-export const DATA_FORMAT = '1.8.0';
+export const DATA_FORMAT = '1.9.0';
 
 /** Whether a version has parts this build does not know: a later major or minor number. */
 export function isNewerFormat(version: string): boolean {

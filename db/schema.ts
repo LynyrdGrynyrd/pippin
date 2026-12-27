@@ -215,6 +215,7 @@ export const portfolios = sqliteTable('portfolios', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   description: text('description'),
+  snapshots: text('snapshots'),
   /** JSON: PortfolioSettings */
   settings: text('settings'),
   createdAt: integer('createdAt'),

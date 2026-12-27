@@ -10,6 +10,7 @@ export const portfolioCodec: EntityCodec<Portfolio, typeof portfolios> = {
     id: { column: 'id', encoding: 'value' },
     name: { column: 'name', encoding: 'value' },
     description: { column: 'description', encoding: 'value', ifNull: () => '' },
+    snapshots: { column: 'snapshots', encoding: 'json' },
     settings: { column: 'settings', encoding: 'json', ifNull: () => ({}) },
     createdAt: { column: 'createdAt', encoding: 'epochMs', ifNull: nowIso },
     updatedAt: { column: 'updatedAt', encoding: 'epochMs', ifNull: nowIso },

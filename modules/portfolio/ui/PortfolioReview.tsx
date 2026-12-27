@@ -82,6 +82,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
           <Printer className="mr-1 h-4 w-4" aria-hidden="true" />
           Print
         </Button>
+        <Button size="sm" variant="outline" asChild><Link href="/portfolio#history">Portfolio History</Link></Button>
       </div>
 
       <header>

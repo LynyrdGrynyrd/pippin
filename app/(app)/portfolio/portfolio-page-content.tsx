@@ -56,6 +56,8 @@ function PortfolioSection({ id, children }: { id: keyof typeof SECTIONS; childre
   );
 }
 
+const PortfolioHistory = dynamic(() => import('@/modules/portfolio/ui/PortfolioHistory').then((m) => m.PortfolioHistory));
+
 const StrategicBucketsChart = dynamic(
   () =>
     import('@/modules/strategy/ui/StrategicBucketsChart').then(
@@ -142,6 +144,7 @@ export function PortfolioPageContent() {
               <a href={`#${id}`}>{title}</a>
             </Button>
           ))}
+          <Button asChild variant="secondary" size="sm"><a href="#history">Portfolio History</a></Button>
         </nav>
         <div role="group" aria-label="Filter by innovation type" className="flex flex-wrap items-center gap-2">
           <FilterChip active={typeFilter === null} onClick={() => setTypeFilter(null)}>
@@ -210,6 +213,7 @@ export function PortfolioPageContent() {
         <StageRecordPanel />
         <ValueRealizationDashboard />
       </PortfolioSection>
+      <PortfolioHistory />
     </div>
   );
 }
