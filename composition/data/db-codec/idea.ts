@@ -20,6 +20,7 @@ export const ideaCodec: EntityCodec<IdeaModel, typeof ideas> = {
     declineReason: { column: 'declineReason', encoding: 'value' },
     prismEvaluationId: { column: 'prismEvaluationId', encoding: 'value' },
     reviewNotes: { column: 'reviewNotes', encoding: 'value' },
+    promotion: { column: 'promotion', encoding: 'json' },
     reviewedAt: { column: 'reviewedAt', encoding: 'value' },
     reviewedBy: { column: 'reviewedBy', encoding: 'value' },
     createdAt: { column: 'createdAt', encoding: 'epochMs', ifNull: nowIso },
