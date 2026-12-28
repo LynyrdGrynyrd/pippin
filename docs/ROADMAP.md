@@ -1,6 +1,8 @@
 # Pippin roadmap
 
-Updated 2026-12-11. Tier 0 and waves 1 to 5 are built and merged, and every merge to `main` deploys. Backlog items marked (done) are merged. Each item's evidence, change and checks are in its spec under `docs/specs/`; this page sets the order. The specs cite files at their paths before the module move (X-01); `docs/architecture/adr-0001-module-map.tsv` maps each to its new path. It replaces the phase plan for v0.1 to v2.0 (`git show 80889d4:docs/plans/roadmap-phases-v0.1-v2.0.md`).
+Tier 0 and waves 1 to 5 are built and merged. This page records the original sequence and decisions. See the [changelog](../CHANGELOG.md) for later work, including team mode, the API, funding decisions and portfolio history. Netlify deploys application changes from `main` and skips documentation, tests and CI changes alone.
+
+Backlog items marked (done) are merged. Each item's evidence, change and checks are in its spec under `docs/specs/`. The specs cite files at their paths before the module move (X-01). [The module map](architecture/adr-0001-module-map.tsv) gives each new path. The earlier phase plan is in `git show 80889d4:docs/plans/roadmap-phases-v0.1-v2.0.md`.
 
 | Spec | Ids | Items |
 |-|-|-|
@@ -9,7 +11,7 @@ Updated 2026-12-11. Tier 0 and waves 1 to 5 are built and merged, and every merg
 | [PRISM and AI](specs/prism-ai.md): the 7-of-7 rule, AI jury, audit trail, prompt pack | P- | 14 |
 | [Strategy](specs/strategy.md): objectives and key results, bucket shares, Value-Based Scorecard, AI-adoption track | S- | 12 |
 | [UX and showcase](specs/ux-showcase.md): keyboard, states, print, charts, case study, deploy checklist | U- | 39 |
-| [API](specs/api.md): a read-only public API for DB mode, tokens, rate limit, OpenAPI (design note, not built) | API- | 4 |
+| [API design](specs/api.md). The [team API and MCP](mcp.md) shipped with member tokens, read access and optional writes. The original design differs from the shipped interface. | API- | 4 |
 
 Architecture: [ADR 0001](architecture/adr-0001-modular-monolith.md) and its [module map](architecture/adr-0001-module-map.tsv). Findings behind the specs: the 2026-12-09 review (`git show 80889d4:docs/architecture/review-2026-12-09/README.md`).
 
@@ -122,7 +124,7 @@ Merged into `main` with pull requests #11 and #12.
 | [X-11](specs/platform.md) | Public demo build and hosting: errors, images, licences, indexing, hygiene, start | M |
 | [U-35](specs/ux-showcase.md) | Deploy-ready localStorage build checklist | S |
 
-Deploy follows wave 5, with the owner's sign-off.
+The browser demo is live. The [deploy checklist](showcase/deploy-checklist.md) separates production checks and owner sign-off from publishing Docker images and MCP files.
 
 ## Backlog: tiers 2 and 3
 

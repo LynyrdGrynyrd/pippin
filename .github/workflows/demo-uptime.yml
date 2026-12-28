@@ -1,0 +1,38 @@
+name: Demo uptime
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+
+permissions: {}
+
+concurrency:
+  group: demo-uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: >-
+      github.repository == 'LynyrdGrynyrd/prismos' &&
+      (github.event_name == 'workflow_dispatch' || vars.PIPPIN_DEMO_MONITOR == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check the public browser app
+        shell: bash
+        run: |
+          url=https://prism-os.netlify.app/api/health
+          response="$RUNNER_TEMP/pippin-health.json"
+          for attempt in 1 2 3; do
+            if status=$(curl --silent --show-error --max-time 12 --output "$response" --write-out '%{http_code}' "$url") &&
+               [[ "$status" == 200 ]] &&
+               jq -e '.app == "pippin" and .status == "ok" and .mode == "localStorage" and .authEnabled == false' "$response" >/dev/null; then
+              echo "Public demo healthy on attempt $attempt."
+              exit 0
+            fi
+            echo "Attempt $attempt failed (HTTP ${status:-unavailable})."
+            if [[ "$attempt" != 3 ]]; then sleep 10; fi
+          done
+          echo "::error::The public demo did not return healthy browser mode after three attempts. Check Netlify and the latest deployment."
+          exit 1
