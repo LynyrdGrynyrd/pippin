@@ -27,6 +27,7 @@ vi.mock('@/app/api/dal/_helpers', () => ({
 
 import type { DataAccessLayer } from '@/composition/data/dal';
 import { localStorageDAL } from '@/composition/data/dal-client';
+import { migrateLocalStorageToDb } from '@/composition/data/migrate-localstorage';
 import { COMPLETE_CANVAS } from '@/composition/testing/fixtures/canvas-fixtures';
 import { createApiDAL } from '@/composition/data/dal-api';
 import { createDrizzleDAL } from '@/composition/data/dal-server';
@@ -1300,5 +1301,80 @@ describe('localStorage DAL commercialization fields', () => {
       okrIds: ['okr-1'],
     });
     expect((await localStorageDAL.portfolio.get())?.settings.okrs).toEqual(portfolio.settings.okrs);
+  });
+});
+describe('large team portfolio history', () => {
+  const api = adapterFactories[2];
+  let harness: AdapterHarness;
+  beforeEach(async () => { harness = await api.create(); });
+  afterEach(async () => { await harness.cleanup?.(); });
+
+  it('copies a compressed browser portfolio over 2 MiB only into an empty team', async () => {
+    const { dal } = harness;
+    window.localStorage.clear();
+    const first = portfolioA.snapshots![0]!;
+    const items = Array.from({ length: 300 }, (_, i) => ({ ...first.items[0]!, id: 'project-' + i }));
+    const snapshots = Array.from({ length: 12 }, (_, i) => ({ ...first, id: 'capture-' + i, items }));
+    const portfolio = { ...portfolioA, snapshots };
+    try {
+      await localStorageDAL.portfolio.upsert(portfolio);
+      expect(window.localStorage.getItem('prismos-prism-portfolio')).toContain('zlib:');
+      await expect(dal.portfolio.upsert(portfolio)).rejects.toMatchObject({ status: 413 });
+      expect(await migrateLocalStorageToDb(dal)).toMatchObject({ migrated: 1, failed: 0 });
+      expect((await dal.portfolio.get())?.snapshots).toEqual(snapshots);
+      // Another director can finish setup between the existence check and the copy.
+      await expect(dal.portfolio.createFromBrowser!({ ...portfolioA, name: 'Replacement' })).rejects.toMatchObject({ status: 409 });
+      expect((await dal.portfolio.overview!())?.snapshotIndex).toHaveLength(12);
+      expect(await migrateLocalStorageToDb(dal)).toMatchObject({ migrated: 0, failed: 0 });
+    } finally {
+      window.localStorage.clear();
+    }
+  }, 30_000);
+
+  it('saves 25 monthly captures of 300 projects, changes settings and restores a complete backup', async () => {
+    const { dal } = harness;
+    const { snapshots: seed, ...portfolio } = clone(portfolioA);
+    const first = seed![0]!;
+    const items = Array.from({ length: 300 }, (_, i) => ({ ...first.items[0]!, id: 'project-' + i }));
+    const snapshots = Array.from({ length: 25 }, (_, i) => ({
+      ...first, id: 'm-' + i, capturedAt: new Date(Date.UTC(2027, i, 1)).toISOString(), items,
+    }));
+    await dal.portfolio.upsert(portfolio);
+    for (const add of snapshots) {
+      portfolio.updatedAt = add.capturedAt;
+      await dal.portfolio.changeHistory!(portfolio, { add });
+    }
+    const index = await dal.portfolio.overview!();
+    expect(index?.snapshotIndex).toHaveLength(25);
+    expect(JSON.stringify(index)).not.toContain('"items"');
+    expect(await dal.portfolio.snapshot!(first.id)).toBeNull();
+    expect(await dal.portfolio.snapshot!('m-0')).toEqual(snapshots[0]);
+    expect(await dal.portfolio.snapshot!('m-24')).toEqual(snapshots[24]);
+    const updated = { ...portfolio, name: 'Changed', updatedAt: '2030-01-01T00:00:00.000Z' };
+    await dal.portfolio.upsert(updated);
+    const backup = await dal.portfolio.get();
+    expect(backup?.name).toBe(updated.name);
+    expect(backup?.snapshots).toEqual(snapshots);
+    const empty = { projects: [], ideas: [], scenarios: [], objectives: [], scorecards: [], gateReviews: [], postLaunchReviews: [] };
+    await dal.replaceAll({ ...empty, portfolio });
+    expect(await dal.portfolio.snapshot!('m-0')).toBeNull();
+    await dal.replaceAll({ ...empty, portfolio: backup! });
+    expect((await dal.portfolio.get())?.snapshots).toEqual(snapshots);
+  }, 30_000);
+
+  it('keeps snapshots and settings together on a conflict or rejected removal', async () => {
+    const { dal } = harness;
+    await dal.portfolio.upsert(clone(portfolioA));
+    const stale = createApiDAL();
+    const previous = await stale.portfolio.overview!();
+    const { snapshots, ...settings } = portfolioA;
+    const updated = { ...settings, updatedAt: '2027-01-01T00:00:00.000Z' };
+    await dal.portfolio.upsert(updated);
+    const remove = { remove: snapshots![0]!.id };
+    await expect(stale.portfolio.changeHistory!(previous!, remove)).rejects.toMatchObject({ status: 409 });
+    await expect(dal.portfolio.changeHistory!({ ...updated, name: 'Rejected' }, { remove: 'missing' })).rejects.toMatchObject({ status: 409 });
+    expect(await dal.portfolio.get()).toMatchObject({ ...updated, snapshots });
+    await dal.portfolio.changeHistory!({ ...updated, updatedAt: '2028-01-01T00:00:00.000Z' }, remove);
+    expect((await dal.portfolio.get())?.snapshots).toEqual([]);
   });
 });

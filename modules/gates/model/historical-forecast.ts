@@ -1,4 +1,4 @@
-import { type PrismProject, PRISM_CRITERIA_VERSION } from '@/modules/projects/model';
+import { isActiveProject, type PrismProject, PRISM_CRITERIA_VERSION } from '@/modules/projects/model';
 import { PRISM_CRITERIA } from '@/modules/prism/model';
 import { localDay } from '@/shared/lib/format-utils';
 import { type GateReviewRecord, byRecorded, isGoDecision } from './gate-review';
@@ -16,6 +16,8 @@ function asDay(stamp: string) {
 export function historyAtGate(projects: readonly PrismProject[], decisions: readonly GateReviewRecord[],
   reviews: readonly PostLaunchReview[], gate: number, today: string) {
   const excluded: { id: string; name: string; reason: string }[] = [];
+  const pending: { id: string; name: string; initial: boolean }[] = [];
+  const initial = new Set<string>();
   const approvals = new Map<string, GateReviewRecord>();
   const outcomes = new Map<string, PostLaunchReview>();
   for (const d of decisions.toSorted(byRecorded)) {
@@ -23,6 +25,7 @@ export function historyAtGate(projects: readonly PrismProject[], decisions: read
   }
   for (const r of reviews.toSorted(byReviewed)) {
     if (r.reviewType === 'final') outcomes.set(r.projectId, r);
+    else initial.add(r.projectId);
   }
   const rows = projects.flatMap((project) => {
     const { id, name } = project;
@@ -31,7 +34,14 @@ export function historyAtGate(projects: readonly PrismProject[], decisions: read
       return [];
     }
     const final = outcomes.get(id);
-    if (!final) return [];
+    if (!final) {
+      // Collect misses as well as successes, even for a launch whose approval can't be scored.
+      if (project.stage === 'post-launch' && project.trackType === 'commercial') {
+        if (project.status === 'completed') return skip('Completed without a Final review');
+        if (isActiveProject(project)) pending.push({ id, name, initial: initial.has(id) });
+      }
+      return [];
+    }
     const approval = approvals.get(id);
     const snapshot = approval?.snapshot;
     if (!approval || !snapshot || snapshot.gateNumber !== gate) return skip('Missing approval snapshot');
@@ -41,8 +51,8 @@ export function historyAtGate(projects: readonly PrismProject[], decisions: read
     if (![...dates, ...answers].every((d) => d && d <= today)) return skip('Invalid or future date');
     const day = dates.toSorted().at(-1)!;
     const known = answers.toSorted().at(-1)!;
-    const launch = project.actualLaunchDate === undefined ? null : asDay(project.actualLaunchDate);
-    if (day >= answers.toSorted()[0]! || (launch !== null && (day >= launch || launch > answers[0]!))) {
+    const launches = [project.actualLaunchDate, final.actualLaunchDate].flatMap((stamp) => stamp === undefined ? [] : [asDay(stamp)]);
+    if (day >= answers.toSorted()[0]! || launches.some((launch) => day >= launch || launch > answers[0]!)) {
       return skip('Approval must precede launch and outcome');
     }
     const { mainScores, criteriaVersion } = snapshot;
@@ -55,7 +65,7 @@ export function historyAtGate(projects: readonly PrismProject[], decisions: read
       mainScores: scored ? mainScores : null,
     }];
   });
-  return { rows, excluded };
+  return { rows, excluded, pending };
 }
 
 export interface HistoricalForecast {
@@ -67,35 +77,45 @@ export interface HistoricalForecast {
 
 export const MIN_HISTORY = 30;
 
+const tally = () => ({ matched: 0, eligible: 0, tested: 0, hits: 0, forecastLoss: 0, baseLoss: 0 });
+
+function scores({ matched, eligible, tested, hits, forecastLoss, baseLoss }: ReturnType<typeof tally>) {
+  return {
+    matched, eligible, tested, hits,
+    forecastBrier: tested >= MIN_HISTORY ? forecastLoss / tested : null,
+    baselineBrier: tested >= MIN_HISTORY ? baseLoss / tested : null,
+  };
+}
+
 /** Compare Pc with only verdicts available strictly before each approval day.
+ * Split the results by approval year without restarting the earlier history each January.
  * The mean squared probability error (Brier score) is zero for a perfect forecast.
  */
 export function checkForecasts(rows: readonly HistoricalForecast[]) {
   const outcomes = rows.toSorted((a, b) => a.known.localeCompare(b.known));
   let known = 0;
   let successes = 0;
-  let eligible = 0;
-  let tested = 0;
-  let hits = 0;
-  let forecastLoss = 0;
-  let baseLoss = 0;
+  const total = tally();
+  const years = new Map<string, ReturnType<typeof tally>>();
   for (const row of rows.toSorted((a, b) => a.day.localeCompare(b.day))) {
-    if (row.pc === null) continue;
-    eligible++;
+    const year = row.day.slice(0, 4);
+    const group = years.get(year) ?? tally();
+    years.set(year, group);
     while (known < outcomes.length && outcomes[known]!.known < row.day) {
       successes += Number(outcomes[known]!.met);
       known++;
     }
-    if (known < MIN_HISTORY) continue;
-    const actual = Number(row.met);
-    tested++;
-    hits += actual;
-    forecastLoss += (row.pc - actual) ** 2;
-    baseLoss += (successes / known - actual) ** 2;
+    for (const counts of [group, total]) {
+      counts.matched++;
+      if (row.pc === null) continue;
+      counts.eligible++;
+      if (known < MIN_HISTORY) continue;
+      const actual = Number(row.met);
+      counts.tested++;
+      counts.hits += actual;
+      counts.forecastLoss += (row.pc - actual) ** 2;
+      counts.baseLoss += (successes / known - actual) ** 2;
+    }
   }
-  return {
-    eligible, tested, hits,
-    forecastBrier: tested >= MIN_HISTORY ? forecastLoss / tested : null,
-    baselineBrier: tested >= MIN_HISTORY ? baseLoss / tested : null,
-  };
+  return { ...scores(total), years: Array.from(years, ([year, counts]) => ({ year, ...scores(counts) })) };
 }

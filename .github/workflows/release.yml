@@ -36,6 +36,7 @@ jobs:
           fi
           docker run -d --name smoke -p 3000:3000 $settings "$IMAGE:$TAG"
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/api/ready
+          docker exec smoke sh -c 'test -r /app/team-admin.mjs && test -r /app/public/sw.js'
           curl -sf http://localhost:3000/api/health | tee health.json
           grep -q '"mode":"${{ matrix.mode == 'team' && 'db' || 'localStorage' }}"' health.json
       - name: Container logs

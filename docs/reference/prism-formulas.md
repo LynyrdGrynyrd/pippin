@@ -69,7 +69,17 @@ A 50% starting chance is provisional until a person confirms that particular inp
 
 With all other inputs fixed, gate ECV is linear in each probability. The sensitivity view evaluates changes of five percentage points, bounded by zero and one. A break-even probability solves for zero ECV, or equality of two fixed selections on the comparison page. A point outside the interval cannot be reached by moving that chance alone. Changing the selection requires a new optimization.
 
-The historical check uses the last approval at the chosen gate, its recorded Pc and the Final review verdict. Only outcomes known strictly before an approval can enter its baseline. The Brier score is the average of (forecast probability − actual outcome)², with a met objective scored as 1 and a miss as 0. Pippin requires 30 earlier outcomes and 30 test forecasts before displaying the comparison. It describes the observed launches only.
+### Following forecasts through to outcomes
+
+1. Before a Go or Conditional Go, agree on the financial objective and when to judge it. Record the objective in the project brief and confirm the commercial success estimate (Pc) in Financials. The last approval at the selected gate supplies the forecast, including when a later approval has no usable estimate. A current estimate cannot fill that gap.
+2. In Settings → PRISM Recalibration, expand **Awaiting a Final review**. The list includes open commercial projects at Post-Launch across all gates, even without an approval snapshot. An Initial review leaves the project on the list. Record a Final review when the agreed period ends, including misses. Anyone who can edit the project can record the review. A Final review completes the project.
+3. Check **Review evidence** for excluded projects. A completion flag alone supplies no verdict. The approval must precede both the outcome and any recorded launch date. The check uses the latest Final review and treats its verdict as known only once the review and any corrections have been recorded.
+
+The earlier success rate for each test uses all matched outcomes at the selected gate known strictly before that approval day, including outcomes without a confirmed Pc. Each test needs at least 30 earlier outcomes and a confirmed Pc of its own. The Brier score is the average of (forecast probability − actual outcome)², with a met objective scored as 1 and a miss as 0. Both methods are scored on the same tests.
+
+Pippin displays overall scores after 30 tests and a year's scores after 30 tests from that approval year. The earlier history carries across years. Every test has equal weight in the overall comparison, including tests from years too small to display scores. Check whether a lower score holds up in later years and how many reviews are missing. These counts are reporting thresholds. They establish neither statistical significance nor performance on projects that never launched.
+
+### Weights
 
 For each current-version PRISM criterion, compare scores of at least 7 with scores of at most 4. Within each approval year, weight the difference in success rates by high count × low count ÷ total in the two groups. The smaller count gives the available pairs in that year. Withhold suggestions with fewer than 10 pairs, no shared year, a reversal or fewer than two eligible criteria. Apply half the adjusted difference proportionally and normalize only the supported weights to their original total. These thresholds and the adjustment are Pippin conventions. No weight changes automatically.
 

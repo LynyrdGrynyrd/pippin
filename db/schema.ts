@@ -222,6 +222,14 @@ export const portfolios = sqliteTable('portfolios', {
   updatedAt: integer('updatedAt'),
 });
 
+/** Immutable captures, in insertion order. The index view reads only the summary column. */
+export const portfolioSnapshots = sqliteTable('portfolioSnapshots', {
+  id: text('id').primaryKey(),
+  portfolioId: text('portfolioId').notNull().references(() => portfolios.id, { onDelete: 'cascade' }),
+  summary: text('summary').notNull(),
+  capture: text('capture').notNull(),
+});
+
 export const gateReviews = sqliteTable('gateReviews', {
   id: text('id').primaryKey(),
   projectId: text('projectId')

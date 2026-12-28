@@ -7,12 +7,14 @@
 
 import { allows } from '@/platform/auth/permissions';
 import { newId } from '@/shared/lib/new-id';
-import { capturePortfolio } from '@/modules/portfolio/model/portfolio-snapshot';
+import { tryGetDAL } from '@/composition/store/dal-provider';
+import type { PortfolioSnapshot, SnapshotChange } from '@/modules/portfolio/model/snapshot-schema';
+import { capturePortfolio, snapshotSummary } from '@/modules/portfolio/model/portfolio-snapshot';
 import { produce } from 'immer';
 import { toast } from 'sonner';
 import type { StateCreator } from 'zustand';
 import { DEFAULT_PORTFOLIO_SETTINGS, makeEmptyPortfolio } from '@/modules/portfolio/model/prism-portfolio';
-import type { Portfolio, PortfolioSettings } from '@/modules/portfolio/model/prism-portfolio';
+import type { PortfolioView, PortfolioSettings } from '@/modules/portfolio/model/prism-portfolio';
 import type { StrategicBucket } from '@/modules/strategy/model';
 import { rederivePrismResults } from '@/modules/prism/model';
 import type { AppStore } from '@/composition/store/index';
@@ -24,7 +26,7 @@ import { loadShared, recordWriter } from '@/composition/store/shared-records';
 
 export interface PrismPortfolioSlice {
   /** The portfolio record; null until one is stored. */
-  prismPortfolio: Portfolio | null;
+  prismPortfolio: PortfolioView | null;
   /**
    * Portfolio-level settings for Pippin (discount rate, Ps model, strategic buckets, revenue and
    * the gridlock threshold, read through `portfolioAnalytics`). `loadPrismData` loads them from the
@@ -33,6 +35,7 @@ export interface PrismPortfolioSlice {
   portfolioSettings: PortfolioSettings;
   /** Load the portfolio record and its settings through the DAL; `loadPrismData` calls it. */
   loadPortfolio: () => Promise<void>;
+  readSnapshot: (id: string) => Promise<PortfolioSnapshot | null>;
   saveSnapshot: (label: string) => Promise<boolean>;
   removeSnapshot: (id: string) => Promise<boolean>;
   /** Set portfolio revenue on the portfolio settings; resolves to whether the record was saved. */
@@ -65,8 +68,8 @@ export interface PrismPortfolioSlice {
 // ---------------------------------------------------------------------------
 
 export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPortfolioSlice> = (set, get) => {
-  const show = (portfolio: Portfolio | null) => ({ prismPortfolio: portfolio, portfolioSettings: portfolio?.settings ?? DEFAULT_PORTFOLIO_SETTINGS });
-  const portfolios = recordWriter<Portfolio>({
+  const show = (portfolio: PortfolioView | null) => ({ prismPortfolio: portfolio, portfolioSettings: portfolio?.settings ?? DEFAULT_PORTFOLIO_SETTINGS });
+  const portfolios = recordWriter<PortfolioView>({
     name: () => 'the portfolio settings',
     putBack: (_id, stored) => set(show(stored ?? null)),
     reload: async () => {
@@ -79,17 +82,28 @@ export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPort
   async function writeHistory(change: { label: string } | { id: string }) {
     const { prismPortfolio, portfolioSettings, prismProjects, viewerRole, loadFailures, isHydrated } = get();
     if (!isHydrated || !allows(viewerRole, 'edit:portfolio-config') || loadFailures.includes('portfolio') || loadFailures.includes('projects')) return false;
-    const portfolio = prismPortfolio ?? makeEmptyPortfolio(portfolioSettings);
-    const history = portfolio.snapshots ?? [];
-    const updatedAt = new Date().toISOString();
+    const portfolio: PortfolioView = prismPortfolio ?? makeEmptyPortfolio(portfolioSettings);
     if ('label' in change && (!change.label.trim() || change.label.trim().length > 100)) return false;
-    const snapshots = 'label' in change
-      ? [...history, capturePortfolio(prismProjects, change.label, newId(), updatedAt)]
-      : history.filter((entry) => entry.id !== change.id);
-    if (snapshots.length === history.length) return false;
-    const next = { ...portfolio, snapshots, updatedAt };
+    const updatedAt = new Date().toISOString();
+    const delta: SnapshotChange = 'label' in change
+      ? { add: capturePortfolio(prismProjects, change.label, newId(), updatedAt) }
+      : { remove: change.id };
+    const history = portfolio.snapshotIndex ?? portfolio.snapshots ?? [];
+    if ('remove' in delta && !history.some((entry) => entry.id === delta.remove)) return false;
+
+    const next = { ...portfolio, updatedAt };
+    if (tryGetDAL()?.portfolio.changeHistory) {
+      const index = portfolio.snapshotIndex ?? (portfolio.snapshots ?? []).map(snapshotSummary);
+      next.snapshotIndex = 'add' in delta ? [...index, snapshotSummary(delta.add)] : index.filter((s) => s.id !== delta.remove);
+      delete next.snapshots;
+    } else {
+      const captures = portfolio.snapshots ?? [];
+      next.snapshots = 'add' in delta ? [...captures, delta.add] : captures.filter((s) => s.id !== delta.remove);
+    }
     set({ prismPortfolio: next });
-    return portfolios.save(next, (dal) => dal.portfolio.upsert(next));
+    return portfolios.save(next, (dal) => dal.portfolio.changeHistory
+      ? dal.portfolio.changeHistory(next, delta)
+      : dal.portfolio.upsert(next));
   }
 
   /** Apply a settings change, mirror it onto the portfolio record, and save that record. */
@@ -105,7 +119,7 @@ export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPort
       }),
     );
     const { portfolioSettings, prismPortfolio } = get();
-    const portfolio: Portfolio = {
+    const portfolio: PortfolioView = {
       ...(prismPortfolio ?? makeEmptyPortfolio(portfolioSettings)),
       settings: portfolioSettings,
       strategicBuckets: portfolioSettings.strategicBuckets,
@@ -117,12 +131,13 @@ export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPort
 
   return {
     prismPortfolio: null,
+    readSnapshot: async (id) => tryGetDAL()?.portfolio.snapshot?.(id) ?? null,
     saveSnapshot: (label) => writeHistory({ label }),
     removeSnapshot: (id) => writeHistory({ id }),
     portfolioSettings: DEFAULT_PORTFOLIO_SETTINGS,
 
     loadPortfolio: () =>
-      loadShared(set, 'portfolio', (dal) => dal.portfolio.get(), (portfolio) => {
+      loadShared(set, 'portfolio', (dal) => dal.portfolio.overview?.() ?? dal.portfolio.get(), (portfolio) => {
         portfolios.remember(portfolio ? [portfolio] : []);
         return show(portfolio);
       }),

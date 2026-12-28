@@ -9,7 +9,7 @@ export class PortfolioUnreadable extends Error {}
 /** The team's portfolio as a page shows it, read from the database now. */
 export async function readPortfolio(dal: ServerDAL): Promise<PortfolioReading> {
   const asOf = new Date().toISOString();
-  const [projects, ideas, portfolio, gateReviews] = await Promise.all([dal.projects.list(), dal.ideas.list(), dal.portfolio.get(), dal.gateReviews.list()]).catch((error: unknown) => {
+  const [projects, ideas, portfolio, gateReviews] = await Promise.all([dal.projects.list(), dal.ideas.list(), dal.portfolio.overview(), dal.gateReviews.list()]).catch((error: unknown) => {
     const failed = describeQueryError(error);
     if (!failed) throw error;
     console.error('[api] A database call failed.', failed);

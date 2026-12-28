@@ -36,7 +36,8 @@ import { StoredPostLaunchReviewSchema, withReviewType } from '@/modules/gates/mo
 import * as z from '@/shared/lib/zod';
 import { DATA_FORMAT_KEY, LEGACY_ANALYTICS_KEY, PREVIOUS_DATA_KEY, SHARED_DATA_KEYS, STORAGE_KEYS } from '@/platform/storage/client-storage';
 import type { BrowserDataChange, DataAccessLayer } from './dal';
-import { DATA_FORMAT, isNewerFormat } from './data-format';
+import { BROWSER_FORMAT, isNewerBrowserFormat } from './data-format';
+import { decodeBrowserHistory, encodeBrowserHistory } from './browser-history';
 import { DalHttpError, OutdatedPageError, StorageClearedError, StorageFullError, StorageRollbackError } from './dal-http-error';
 import type { PreviousData, PreviousUpdate } from './previous-data';
 import type { ProjectWrite } from './project-write';
@@ -133,12 +134,12 @@ export function getStorageCleared(): boolean {
 let outdated = false;
 
 /**
- * Whether a newer build has saved the data here (DATA_FORMAT). The records this page read lost the
+ * Whether a newer build has saved the data here (BROWSER_FORMAT). The records this page read lost the
  * fields it does not know, at any depth, and nothing tells one of those from a field the user
  * cleared: so it saves nothing rather than strip them.
  */
 function checkOutdated(): boolean {
-  const now = isNewerFormat(readRaw(DATA_FORMAT_KEY) ?? '');
+  const now = isNewerBrowserFormat(readRaw(DATA_FORMAT_KEY) ?? '');
   if (now !== outdated) {
     outdated = now;
     publishFailures();
@@ -266,12 +267,16 @@ function writeArray<T>(key: string, items: T[]): void {
   writeKey(key, items);
 }
 
+function storedText(key: string, value: unknown): string {
+  return key === STORAGE_KEYS.portfolio || key === PREVIOUS_DATA_KEY ? encodeBrowserHistory(value) : JSON.stringify(value);
+}
+
 function writeKey(key: string, value: unknown): void {
   if (typeof window === 'undefined') return;
   assertWritable(key);
   try {
-    if (readRaw(DATA_FORMAT_KEY) !== DATA_FORMAT) window.localStorage.setItem(DATA_FORMAT_KEY, DATA_FORMAT);
-    window.localStorage.setItem(key, JSON.stringify(value));
+    if (readRaw(DATA_FORMAT_KEY) !== BROWSER_FORMAT) window.localStorage.setItem(DATA_FORMAT_KEY, BROWSER_FORMAT);
+    window.localStorage.setItem(key, storedText(key, value));
   } catch (error) {
     throw writeError(error);
   }
@@ -286,9 +291,9 @@ function writeKey(key: string, value: unknown): void {
  */
 function writeTogether(entries: readonly (readonly [key: string, value: unknown])[], browserChanges: readonly BrowserDataChange[] = []): (cause: unknown) => void {
   const texts = [
-    ...entries.map(([key, value]) => [key, value === undefined ? null : JSON.stringify(value)] as const),
+    ...entries.map(([key, value]) => [key, value === undefined ? null : storedText(key, value)] as const),
     ...browserChanges,
-    [DATA_FORMAT_KEY, DATA_FORMAT] as const,
+    [DATA_FORMAT_KEY, BROWSER_FORMAT] as const,
   ];
   const changes = texts.map(([key, text]) => ({ key, text, before: readRaw(key) })).filter(({ text, before }) => text !== before);
   const done: typeof changes = [];
@@ -341,9 +346,9 @@ function readObject<T>(key: string, schema: z.ZodType<T>): T | null {
   if (!raw) return null;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = key === STORAGE_KEYS.portfolio ? decodeBrowserHistory(raw) : JSON.parse(raw);
   } catch (err) {
-    console.warn(`[dal-client] "${key}" is not JSON.`, err);
+    console.warn(`[dal-client] "${key}" could not be decoded.`, err);
     recordFailure(key, raw, null);
     return null;
   }
@@ -767,7 +772,7 @@ export const localStorageDAL = {
       ReplaceAllSnapshotSchema.parse({
         projects: reread(projects),
         ideas: reread(ideas),
-        portfolio: reread(portfolio),
+        portfolio: decodeBrowserHistory(readRaw(portfolio) ?? 'null'),
         gateReviews: reread(gateReviews),
         scenarios: reread(scenarios),
         postLaunchReviews: reread(postLaunchReviews),

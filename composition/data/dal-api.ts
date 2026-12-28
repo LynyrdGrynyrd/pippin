@@ -18,7 +18,7 @@ import type { Scenario } from '@/modules/scenarios/model/scenario';
 import type { Objective } from '@/modules/strategy/model/objectives';
 import type { ScorecardRecord } from '@/modules/strategy/model/scorecards';
 import type { PostLaunchReview } from '@/modules/gates/model/post-launch-review';
-import type { Portfolio } from '@/modules/portfolio/model/prism-portfolio';
+import type { Portfolio, PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 
 /** The Fetch standard refuses a keepalive request once the bodies of those in flight pass 64 KiB; this leaves headroom. */
 const KEEPALIVE_BUDGET_BYTES = 60_000;
@@ -101,7 +101,7 @@ interface Versioned {
  * version the one before it stored. `read` gets the stored copy, to see whether a save whose answer
  * was lost went through.
  */
-function versionedSaves<T extends Versioned>(read: (id: string) => Promise<T | null>) {
+function versionedSaves<T extends Versioned>(read: (id: string) => Promise<T | null>, replacesRecord = true) {
   const versions = new Map<string, string>();
   const saving = new Map<string, Promise<void>>();
   /** Refusals that take along the saves waiting behind them. */
@@ -129,7 +129,8 @@ function versionedSaves<T extends Versioned>(read: (id: string) => Promise<T | n
     } catch (error) {
       if (isAnswerLost(error)) {
         if (await isStored(record)) return note(record);
-        lost.set(record.id, record.updatedAt);
+        // A later settings edit cannot stand in for an unacknowledged snapshot change.
+        if (replacesRecord) lost.set(record.id, record.updatedAt);
       }
       const stored = error instanceof DalHttpError ? error.currentVersion : undefined;
       const own = lost.get(record.id);
@@ -250,9 +251,9 @@ async function listByProject<T>(base: string, projectId: string): Promise<T[]> {
 /** The one portfolio. A save names the copy it was made from; one for a portfolio replaced since is refused. */
 function portfolioRequests() {
   const url = '/api/dal/portfolio';
-  const readKind = async (init?: RequestInit): Promise<TeamRead<Portfolio | null>> => {
-    const res = await apiFetch(url, init);
-    const value: Portfolio | null = await res.json();
+  const readKind = async (init?: RequestInit, full = false): Promise<TeamRead<PortfolioView | null>> => {
+    const res = await apiFetch(full ? url : url + '?index', init);
+    const value: PortfolioView | null = await res.json();
     return {
       value,
       shown: () => {
@@ -264,14 +265,29 @@ function portfolioRequests() {
   const { save, note } = versionedSaves<Portfolio>(async (id) => {
     const { value } = await readKind();
     return value?.id === id ? value : null;
-  });
+  }, false);
   const records: DataAccessLayer['portfolio'] = {
-    get: async () => {
+    get: async (options) => {
+      const { value, shown } = await readKind(undefined, true);
+      // A backup read must never advance the base version of an open page.
+      if (!options?.detached) shown();
+      return value;
+    },
+    overview: async () => {
       const { value, shown } = await readKind();
       shown();
       return value;
     },
-    upsert: (portfolio) => save(portfolio, url, 'PUT'),
+    snapshot: async (id) => (await apiFetch(url + '?snapshot=' + encodeURIComponent(id))).json(),
+    createFromBrowser: async (portfolio) => {
+      await apiFetch(url + '?first-copy', jsonRequest('PUT', portfolio));
+      note(portfolio);
+    },
+    changeHistory: (record: PortfolioView, change) => {
+      const { snapshots: _captures, snapshotIndex: _index, ...portfolio } = record;
+      return save(portfolio, url + '?history', 'PUT', { portfolio, change }, true);
+    },
+    upsert: ({ snapshotIndex: _index, ...portfolio }: PortfolioView) => save(portfolio, url, 'PUT'),
   };
   return { readKind, records };
 }

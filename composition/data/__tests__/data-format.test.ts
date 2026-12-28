@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as z from '@/shared/lib/zod';
-import { DATA_FORMAT, isNewerFormat } from '../data-format';
+import { BROWSER_FORMAT, DATA_FORMAT, isNewerBrowserFormat, isNewerFormat } from '../data-format';
 import { ReplaceAllSnapshotSchema } from '../replace-all-snapshot';
 
 /** Every key a stored record may hold, at any depth: "projects[].financials.devCost". */
@@ -21,6 +21,13 @@ describe('DATA_FORMAT', () => {
     expect(paths).toContain('.projects[].prismEvaluations[].raters[].userId');
     const fields = createHash('sha256').update(paths.join('\n')).digest('hex').slice(0, 12);
     expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.9.0', fields: 'e5206b3edb54' });
+  });
+
+  it('blocks writes by an older tab without changing the JSON export format', () => {
+    expect(isNewerFormat(BROWSER_FORMAT)).toBe(true);
+    expect(isNewerBrowserFormat(DATA_FORMAT)).toBe(false);
+    expect(isNewerBrowserFormat('1.10.1')).toBe(false);
+    expect(isNewerBrowserFormat('1.11.0')).toBe(true);
   });
 
   it('is behind a later major or minor version, not a later patch', () => {

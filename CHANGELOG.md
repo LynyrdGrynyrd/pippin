@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Portfolio History** saves a named snapshot of every open project, including Holds. Compare two dates or compare a date with today. See which projects entered or left the pipeline and how approved budgets, estimates, spending and remaining costs changed. The comparable ECV total excludes projects with missing or provisional figures at either date.
+- **Scenarios** can require or exclude projects, enforce dependencies and conflicts, cap spending by lane and adjust value for a pair funded together. Save the original budget, rules and inputs. The funding brief flags changes since the run. Save manual changes as a separate selection.
+- **Sensitivity** shows how a probability change of five percentage points affects ECV and where a project breaks even or two fixed selections trade places.
+- **Historical forecast check** in Settings compares the commercial success probability recorded at approval with earlier outcomes and Final reviews. PRISM weight suggestions require comparable approval years and stay advisory.
+- **Outcome follow-up** in Settings → PRISM Recalibration lists commercial projects awaiting a Final review. People who can edit projects can record a verdict there. Each approval year shows its own forecast comparison once it has 30 eligible tests.
+- **Pilot materials** include ten fictional projects, a facilitator worksheet and a timing script. An opt-in GitHub workflow checks the public demo.
+
+### Changed
+
+- A formal gate Hold records an owner, a review date and what must change to reopen it. A later gate decision releases it. The agenda and printout carry the terms.
+- Financials distinguishes each confirmed probability from an untouched 50% starting estimate. Project views, portfolio reviews, the API and MCP report missing costs and provisional estimates.
+- The dashboard guides first-time visitors to a funding review. Pipeline searches and sorts reuse unchanged rows.
+- Export JSON now uses **data format 1.9.0**. Keep a pre-update backup for rollback. Older builds refuse exports in a newer format. See [team update and rollback](docs/self-hosting.md#update).
+- **Team mode** stores each capture separately (migration 0066). Routine saves send only settings or one history change. Existing captures migrate automatically. The timeline loads details for the selected dates and exports still contain all dates.
+- Browser storage compresses large snapshot histories and uses a local version marker of **1.10.0**. Reload older tabs before editing. JSON backups stay at **1.9.0**.
+
+### Fixed
+
+- Restore previews identify affected projects. Incomplete backups and stale restores after edits in another tab are refused.
+- Idea promotion keeps the original scores and choices. Back and Forward restore a project draft in the same tab until it is discarded.
+- At 200% text size the gate tables scroll by keyboard and the break-even values stay visible. The sample review pack fits two Letter pages across phone and desktop widths.
+
 ## [0.10.0] — 2026-12-26
 
 ### Added

@@ -74,3 +74,9 @@ export function comparePortfolios(before: PortfolioSnapshot, after: PortfolioSna
     ecvChange: paired.length ? paired.reduce((sum, c) => sum + (c.delta ?? 0), 0) : null,
   };
 }
+
+/** The timeline needs totals for all dates and the project rows for at most two. */
+export function snapshotSummary(snapshot: PortfolioSnapshot) {
+  const { id, label, capturedAt, items } = snapshot;
+  return { id, label, capturedAt, count: items.length, ...snapshotTotals(snapshot) };
+}

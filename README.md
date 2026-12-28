@@ -32,7 +32,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). There is no database and no key to set up. Node 22.22.2 or a later 22, 24.15 or a later 24, or 26 and up.
 
-To deploy your own copy, point Netlify at a fork (`netlify.toml` is ready), or run the Docker image in [docs/self-hosting.md](docs/self-hosting.md). Each release carries a ready-made image for Intel, AMD and ARM machines.
+To deploy your own copy, point Netlify at a fork (`netlify.toml` is ready), or [build a Docker image](docs/self-hosting.md). The self-hosting guide also covers prebuilt images for published releases.
 
 Claude and other AI agents can answer questions about a portfolio you export: [docs/mcp.md](docs/mcp.md).
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
@@ -8,13 +8,12 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { formatCurrency, formatDate, labelize, NO_VALUE } from '@/shared/lib/format-utils';
 import { SectionHeader } from '@/shared/components/SectionHeader';
-import { capturePortfolio, comparePortfolios, snapshotTotals } from '@/modules/portfolio/model/portfolio-snapshot';
-import type { PortfolioSnapshot } from '@/modules/portfolio/model/snapshot-schema';
+import { capturePortfolio, comparePortfolios, snapshotSummary } from '@/modules/portfolio/model/portfolio-snapshot';
+import type { PortfolioSnapshot, SnapshotSummary } from '@/modules/portfolio/model/snapshot-schema';
 
 const money = (n: number | null) => n === null ? NO_VALUE : formatCurrency(n);
 const signed = (n: number | null) => n !== null && n > 0 ? '+' + money(n) : money(n);
-const title = (s: PortfolioSnapshot) => s.label + ' · ' + formatDate(s.capturedAt);
-const empty: PortfolioSnapshot[] = [];
+const title = (s: Pick<PortfolioSnapshot, 'label' | 'capturedAt'>) => s.label + ' · ' + formatDate(s.capturedAt);
 
 function Comparison({ before, after }: { before: PortfolioSnapshot; after: PortfolioSnapshot }) {
   const { changes, added, removed, comparable, ecvChange } = comparePortfolios(before, after);
@@ -61,8 +60,35 @@ function Comparison({ before, after }: { before: PortfolioSnapshot; after: Portf
   );
 }
 
+/** A different pair or portfolio version remounts this view. Never show the old dates while waiting. */
+function TeamComparison({ first, second, live }: { first: string; second?: string; live: PortfolioSnapshot }) {
+  const read = useStore((s) => s.readSnapshot);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ before: PortfolioSnapshot; after: PortfolioSnapshot | null } | null>();
+  useEffect(() => {
+    let active = true;
+    void Promise.all([read(first), second ? read(second) : null]).then(([before, after]) => {
+      if (active) setResult(before && (!second || after) ? { before, after } : null);
+    }, () => { if (active) setResult(null); });
+    return () => { active = false; };
+  }, [first, second, read, attempt]);
+  if (result === undefined) return <p role="status">Loading comparison…</p>;
+  if (!result) return (
+    <div role="alert">
+      This comparison could not be loaded. <Button variant="outline" size="sm" onClick={() => {
+        setResult(undefined);
+        setAttempt((n) => n + 1);
+      }}>Retry comparison</Button>
+    </div>
+  );
+  return <Comparison before={result.before} after={result.after ?? live} />;
+}
+
+type DateChoice = SnapshotSummary | PortfolioSnapshot;
+
 export function PortfolioHistory() {
-  const history = useStore((s) => s.prismPortfolio?.snapshots ?? empty);
+  const portfolio = useStore((s) => s.prismPortfolio);
+  const history = portfolio?.snapshotIndex ?? portfolio?.snapshots;
   const projects = useStore((s) => s.prismProjects);
   const ready = useStore((s) => s.isHydrated && !s.loadFailures.includes('portfolio') && !s.loadFailures.includes('projects'));
   const canEdit = useStore((s) => allows(s.viewerRole, 'edit:portfolio-config'));
@@ -74,7 +100,7 @@ export function PortfolioHistory() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState('');
   const live = useMemo(() => capturePortfolio(projects, 'Current portfolio', 'current', new Date().toISOString()), [projects]);
-  const ordered = useMemo(() => history.toSorted((a, b) => b.capturedAt.localeCompare(a.capturedAt)), [history]);
+  const ordered = useMemo<DateChoice[]>(() => (history ?? []).toSorted((a, b) => b.capturedAt.localeCompare(a.capturedAt)), [history]);
   const before = ordered.find((s) => s.id === from) ?? ordered[0];
   const later = before ? ordered.slice(0, ordered.indexOf(before)) : [];
   const after = later.find((s) => s.id === to) ?? live;
@@ -106,11 +132,11 @@ export function PortfolioHistory() {
             <>
               <ol aria-label="Pipeline ECV over time" className="divide-y rounded-lg border px-3 text-sm">
                 {[live, ...ordered].map((item) => {
-                  const { value, valued, provisional } = snapshotTotals(item);
+                  const { value, valued, provisional, count } = 'items' in item ? snapshotSummary(item) : item;
                   return (
                     <li className="flex flex-wrap justify-between gap-x-2 py-2" key={item.id}>
                       <span>{item === live ? item.label : title(item)}</span>
-                      <span className="tabular-nums">{money(value)} ECV · {valued} of {item.items.length} valued · {provisional} provisional</span>
+                      <span className="tabular-nums">{money(value)} ECV · {valued} of {count} valued · {provisional} provisional</span>
                     </li>
                   );
                 })}
@@ -127,7 +153,12 @@ export function PortfolioHistory() {
                   </select>
                 </label>
               </div>
-              <Comparison before={before} after={after} />
+              {'items' in before && 'items' in after ? (
+                <Comparison before={before} after={after} />
+              ) : !busy && (
+                <TeamComparison key={JSON.stringify([portfolio?.updatedAt, before.id, after.id])}
+                  first={before.id} {...(after === live ? {} : { second: after.id })} live={live} />
+              )}
               {canEdit && (
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                   {confirm !== before.id ? <Button variant="outline" size="sm" onClick={() => setConfirm(before.id)}>Remove snapshot</Button> : (

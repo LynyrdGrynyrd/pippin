@@ -71,7 +71,7 @@ async function takeOut(dal: ServerDAL, recordId: string, { field, after: added }
 async function takeOutRun(dal: ServerDAL, project: PrismProject, runId: string): Promise<void> {
   const holds = (evaluation: PrismEvaluationModel) => evaluation.raters.some(({ id }) => id === runId);
   if (!project.prismEvaluations.some(holds)) return;
-  const psModel = (await dal.portfolio.get())?.settings.psModel ?? DEFAULT_PS_MODEL;
+  const psModel = (await dal.portfolio.overview())?.settings.psModel ?? DEFAULT_PS_MODEL;
   const prismEvaluations = project.prismEvaluations.flatMap((evaluation) => {
     if (!holds(evaluation)) return [evaluation];
     const rest = {

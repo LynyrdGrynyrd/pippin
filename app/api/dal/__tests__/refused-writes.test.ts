@@ -303,6 +303,8 @@ describe('a request body over the limit', () => {
   it.each([
     ['a record over 2 MB', projects.POST, 'projects', 2 * MB + 1],
     ['settings over 2 MB', portfolio.PUT, 'portfolio', 2 * MB + 1],
+    ['a single history write over 2 MB', portfolio.PUT, 'portfolio?history', 2 * MB + 1],
+    ['a first browser copy over 30 MB', portfolio.PUT, 'portfolio?first-copy', 30 * MB + 1],
     ['a replace-all over 30 MB', replaceAll.POST, 'replace-all', 30 * MB + 1],
   ])('%s answers 413 by its Content-Length, before it is read', async (_name, handler, url, length) => {
     const response = await call(handler, 'POST', url, { body: '{}', headers: { 'content-length': String(length) } });

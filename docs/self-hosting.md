@@ -9,11 +9,14 @@ Pippin runs in one of two modes:
 
 The mode is fixed when the app is built, so each has its own image. `/api/health` calls them `localStorage` and `db`.
 
-**Browser mode** takes one command, then open `http://<the machine>:3000`:
+**Browser mode.** Build the revision you want from a clone. Open `http://<the machine>:3000` after starting it.
 
 ```bash
-docker run -d --name pippin --restart unless-stopped -p 3000:3000 -e PIPPIN_HSTS=off ghcr.io/lynyrdgrynyrd/pippin:latest
+docker build --build-arg GIT_SHA="$(git rev-parse HEAD)" --build-arg NEXT_PUBLIC_AUTH_ENABLED=false -t pippin-browser .
+docker run -d --name pippin --restart unless-stopped -p 3000:3000 -e PIPPIN_HSTS=off pippin-browser
 ```
+
+The public demo can run newer code than the [published releases](https://github.com/LynyrdGrynyrd/prismos/releases). If you choose a prebuilt image, check that the [release workflow](https://github.com/LynyrdGrynyrd/prismos/actions/workflows/release.yml) published it. For a published version `X.Y.Z`, the browser image is `ghcr.io/lynyrdgrynyrd/pippin:X.Y.Z` and the team image ends in `:X.Y.Z-team`. Both support x86-64 and ARM64. A manual workflow run tests the builds only.
 
 The server stores nothing, so there is nothing on it to back up: each person's backup is Export JSON in Settings, Data Management. The app works without a network once opened, except over plain http. `PIPPIN_HSTS=off` keeps the machine's other pages on http working: over https the app would ask browsers to use only https for that host, on every port.
 
@@ -61,7 +64,7 @@ Open the address and sign up with the email in `PIPPIN_OWNER_EMAIL`. That first 
 
 - **Keep a copy of `.env` with your backups.** The secret signs every session and encrypts the two-factor secrets. With a new one, everybody is signed out and nobody with two-factor gets in.
 - Caddy gets the certificate for `DOMAIN` by itself, and replaces the header that says where a visitor comes from, which the sign-in limits count by.
-- To run a release instead of building, swap the `build:` block in `docker-compose.yml` for the `image:` line above it. Name the version, as `ghcr.io/lynyrdgrynyrd/pippin:0.10.0-team` does: `:team` alone changes when you do not expect it.
+- To run a published release, swap the `build:` block in `docker-compose.yml` for the `image:` line above it. Substitute the exact version you verified. The floating `:team` tag can change underneath you.
 - The data is in the Docker volume `team-portfolio_data`, whatever folder you cloned into.
 
 ## Bring in the team and the data
@@ -114,23 +117,26 @@ A restore brings back that day's accounts too. Someone you removed since is a me
 
 ## Update
 
-1. Read what changed in `CHANGELOG.md`, or on the release's page.
-2. Get the new version: `git pull`, or change the version in the `image:` line of `docker-compose.yml`.
-3. `docker compose pull caddy && docker compose up -d --build`, or with an image `docker compose pull && docker compose up -d`.
-4. `https://<your address>/api/health` names the version that answers. Ask people to reload the pages they have open.
+1. Read the [changelog](../CHANGELOG.md). Record the current commit (`git rev-parse HEAD`) or image digest. The same version number can cover several unreleased builds.
+2. Ask everyone to finish saving and close the app. Pause incoming edits while you update. [Back up](#back-up) the database off the server, run `team-admin.mjs check` on the copy and keep it with the matching configuration and commit. A JSON export alone omits the team's accounts.
+3. Get the new version with `git pull --ff-only` or change the pinned team version in `docker-compose.yml`.
+4. Run `docker compose pull caddy && docker compose up -d --build`, or with an image `docker compose pull && docker compose up -d`.
+5. Confirm `https://<your address>/api/ready` returns HTTP 200 with `"mode":"db"`, `"authEnabled":true` and `"backups":"ok"`. Compare the reported revision, if present, with the build you selected. Sign in and verify an existing project, a saved scenario and the oldest and newest portfolio snapshots before reopening access.
 
-The server brings the database up to date before it answers, and copies it to `/data/backups/before-<version>.db` first. Without room for that copy (the size of the database and 50 MB) it changes nothing and stops; the reason is in `docker compose logs app`.
+**Compatibility.** Migrations 0063–0065 added scenario settings, idea promotion choices and portfolio snapshots. Migration 0066 separates team history from portfolio settings. Pippin runs pending migrations in order on startup.
 
-**To go back**, put back the copy the update made, then start the old version, which refuses a database that a newer one has changed. What people stored since the update is not in the copy.
+Browser and team JSON exports use data format 1.9.0, shown in the file's `_version`. The browser storage format advances to 1.10.0 for compressed histories. Reload any older tabs before editing. Older builds refuse newer formats. For a browser rollback, keep an export from before the update and use a fresh profile to try the older build.
+
+Before migrating a file database with accounts the server also makes `/data/backups/before-<version>.db`. Allow the size of the database plus 50 MB of free disk space. If the copy fails, migration stops. Check `docker compose logs app`. A later migration using the same package version can replace that file.
+
+**To go back**, stop incoming edits and take a separate copy of the updated database first. Restore the checked backup from immediately before this update only if the database changed and a rollback is needed. A restore discards later edits and brings back the earlier accounts. An older build refuses a database with unknown migrations. Run the restore with the current image before switching back.
 
 ```bash
 docker compose stop app
-docker compose run --rm --no-deps app sh -c 'node team-admin.mjs restore < /data/backups/before-<the new version>.db'
-git checkout <the old version>     # or put the old version back in the image: line
-docker compose up -d --build       # with an image: docker compose pull && docker compose up -d
+docker compose run --rm -T --no-deps app node team-admin.mjs restore < pre-update.db
 ```
 
-If there is no copy of that name, the update did not change the database: leave the second line out, and never take the copy of another version.
+Use the actual filename of your verified copy in place of `pre-update.db`. Return to the recorded commit or image, start it as in step 4 and repeat step 5. Check team members and access tokens before allowing edits again.
 
 ## Move to another machine
 
@@ -229,7 +235,7 @@ PIPPIN_DB=file:/var/lib/pippin/portfolio.db node scripts/team-admin.mjs backup >
 
 **API tokens** are made in Settings, API, for programs and AI agents (`docs/mcp.md`). A token reads what its maker sees. One made with "Read and change" can also add ideas and, while its maker is a director, risks, and change a project's facts; an evaluator's or a director's can also add PRISM scores as an AI rater. Each change is listed there with Undo. A token ends with its maker's account.
 
-**Limits.** A request may hold 2 MB, an import or a CSV update 30 MB, an idea 32 KB. A viewer or an evaluator may submit 50 ideas a day, by hand and by agent together, and the agents of one member may make 100 changes a day. Two server processes on one machine may share a database file.
+**Limits.** A single record or new snapshot may hold 2 MiB. The first copy of a browser portfolio into an empty team, a restore or a CSV update may hold 30 MiB. One idea may hold 32 KiB. A viewer or an evaluator may submit 50 ideas a day, by hand and by agent together, and the agents of one member may make 100 changes a day. Two server processes on one machine may share a database file.
 
 **A record the app cannot read** is left out of its list. The page says how many, and nothing is exported or replaced until the row is repaired in the database; the log names the record and its fields.
 

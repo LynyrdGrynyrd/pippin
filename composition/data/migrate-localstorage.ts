@@ -91,8 +91,9 @@ export async function migrateLocalStorageToDb(dal: DataAccessLayer): Promise<Mig
   const portfolio = (await localStorageDAL.portfolio.get()) ?? (legacySettings ? makeMigratedPortfolio(legacySettings) : null);
   if (portfolio) {
     try {
-      if (!(await dal.portfolio.get())) {
-        await dal.portfolio.upsert(portfolio);
+      if (!(await (dal.portfolio.overview?.() ?? dal.portfolio.get()))) {
+        if (dal.portfolio.createFromBrowser) await dal.portfolio.createFromBrowser(portfolio);
+        else await dal.portfolio.upsert(portfolio);
         result.migrated++;
       }
     } catch (error) {
