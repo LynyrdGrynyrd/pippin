@@ -1,0 +1,11 @@
+Project Name,Description,Stage,Gate Number,Status,Innovation Type,TRL,Sponsor,Lead,Payoff PV,Development Cost,Validation Cost,Commercialization Cost,Feasibility Cost,Prob Development,Prob Commercial Success,Prob Validation,Prob Feasibility
+Pilot Tidewrap,Reusable stretch film for pallet loads,development,3,active,incremental,5,Packaging lead,Team Blue,4500000,300000,150000,200000,75000,0.8,0.75,0.9,0.85
+Pilot Lantern,Light guide for cold storage labels,testing,4,active,adjacent,7,Lighting lead,Team Gold,2200000,450000,190000,310000,90000,0.8,0.65,0.8,0.75
+Pilot Drift,Compostable display stands,development,3,active,adjacent,5,Display lead,Team Green,1200000,480000,240000,250000,80000,0.6,0.4,0.75,0.75
+Pilot Kestrel,Coating for reusable transport cases,development,3,active,incremental,6,Logistics lead,Team Blue,3500000,420000,150000,380000,70000,0.8,0.8,0.9,0.9
+Pilot Cloudberry,Washable package identification tag,testing,4,active,adjacent,7,Packaging lead,Team Gold,2000000,300000,230000,190000,110000,0.85,0.7,0.85,0.75
+Pilot Ridge,Low friction drawer rail,development,3,active,incremental,6,Furniture lead,Team Green,2600000,280000,210000,160000,40000,0.9,0.8,0.8,0.9
+Pilot Fern,Water soluble label adhesive,launch,5,active,incremental,8,Labelling lead,Team Blue,2000000,650000,230000,450000,45000,0.9,0.8,0.9,0.9
+Pilot Shoal,Self illuminating storage bin liner,testing,4,active,transformational,6,Logistics lead,Team Gold,1600000,610000,350000,420000,80000,0.7,0.4,0.65,0.65
+Pilot Orbit,Lightweight returnable shipping crate,development,3,active,adjacent,5,Logistics lead,Team Green,4100000,510000,180000,320000,95000,0.7,0.65,0.85,0.8
+Pilot Juniper,Refillable sealant cartridge,development,3,active,incremental,6,Packaging lead,Team Blue,5800000,350000,120000,420000,70000,0.9,0.75,0.85,0.9
