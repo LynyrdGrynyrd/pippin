@@ -26,7 +26,9 @@ COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 # Backup and restore, for whoever runs the server: docker compose exec app node team-admin.mjs
 COPY --from=builder /app/scripts/team-admin.mjs ./
-RUN mkdir -p /data && chown node:node /data
+# A checkout made with umask 077 gives the root-owned copies mode 0600.
+# Keep these files owned by root and readable by the runtime user.
+RUN chmod -R a+rX public && chmod 0444 team-admin.mjs && mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
