@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { useStore } from '@/composition/store';
@@ -74,7 +75,60 @@ function polarized(count: number) {
 
 describe('PrismRecalibrationTab', () => {
   beforeEach(() => {
-    useStore.setState({ prismProjects: [], gateReviews: [], isGateReviewsHydrated: true, postLaunchReviews: [], isPostLaunchReviewsHydrated: true });
+    useStore.setState({ viewerRole: null, loadFailures: [], prismProjects: [], gateReviews: [], isGateReviewsHydrated: true, postLaunchReviews: [], isPostLaunchReviewsHydrated: true });
+  });
+
+  it('opens the existing review form for the right project without choosing a verdict', async () => {
+    const user = userEvent.setup();
+    const p = { ...project('Cedar', 7), stage: 'post-launch' as const };
+    useStore.setState({ prismProjects: [p], postLaunchReviews: [review(p.id, false, 'initial')] });
+    render(<PrismRecalibrationTab />);
+    await user.click(screen.getByText('Awaiting a Final review · 1'));
+    expect(screen.getByText('Initial review recorded')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Record review for Cedar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Post-Launch Review' });
+    expect(within(dialog).getByText('Cedar')).toBeInTheDocument();
+    expect(within(dialog).queryAllByRole('radio', { checked: true })).toHaveLength(0);
+  });
+
+  it('links to outstanding projects without offering an evaluator a write', async () => {
+    useStore.setState({ viewerRole: 'evaluator', prismProjects: [{ ...project('Birch', 7), stage: 'post-launch' }] });
+    render(<PrismRecalibrationTab />);
+    await userEvent.click(screen.getByText('Awaiting a Final review · 1'));
+    expect(screen.getByRole('link', { name: 'Birch' })).toHaveAttribute('href', '/pipeline/Birch');
+    expect(screen.queryByRole('button', { name: /Record review/ })).not.toBeInTheDocument();
+  });
+
+  it('never offers a duplicate review from an incomplete read', () => {
+    useStore.setState({ loadFailures: ['postLaunchReviews'], prismProjects: [{ ...project('Pine', 7), stage: 'post-launch' }] });
+    render(<PrismRecalibrationTab />);
+    expect(screen.getByRole('status')).toHaveTextContent('History unavailable');
+    expect(screen.queryByText(/Awaiting a Final review/)).not.toBeInTheDocument();
+  });
+
+  it('shows tested counts, suppresses small-year scores and resets the comparison when the gate changes', async () => {
+    const projects = Array.from({ length: 61 }, (_, i) => project('Project ' + i, 7));
+    const gateReviews = projects.map((p, i) => {
+      const day = (i < 30 ? '2021' : i < 60 ? '2022' : '2023') + '-01-01';
+      return { ...approval(p), reviewDate: day, createdAt: day, updatedAt: day, snapshot: gateSnapshot(p, day) };
+    });
+    const postLaunchReviews = projects.map((p, i) => {
+      const day = i < 30 ? '2021-06-01' : '2024-06-01';
+      return { ...review(p.id, i < 15), reviewedAt: day, createdAt: day, updatedAt: day };
+    });
+    useStore.setState({ prismProjects: projects, gateReviews, postLaunchReviews });
+    const { container } = render(<PrismRecalibrationTab />);
+    const table = screen.getByRole('table', { name: 'Forecasts by approval year' });
+    const scores = (year: string) => within(table).getByRole('rowheader', { name: year }).closest('tr')!;
+    expect(scores('2022')).toHaveTextContent('0.360');
+    expect(scores('2022')).toHaveTextContent('0.250');
+    expect(scores('2023')).toHaveTextContent('1 of 1');
+    expect(scores('2023')).not.toHaveTextContent('0.360');
+    expect(screen.getByText(/30 with too little earlier history/)).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Approval gate' }), '4');
+    expect(screen.queryByRole('table', { name: 'Forecasts by approval year' })).not.toBeInTheDocument();
+    expect(screen.getByText(/61 unmatched/)).toBeInTheDocument();
   });
 
   it('says in one line that it is a Pippin convention', () => {
@@ -99,6 +153,8 @@ describe('PrismRecalibrationTab', () => {
     useStore.setState({ prismProjects: [project('a', 9)], postLaunchReviews: [review('a', true, 'initial')] });
     render(<PrismRecalibrationTab />);
     expect(screen.getByText('No project has a Final post-launch review yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/Review evidence/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 of 0/)).not.toBeInTheDocument();
   });
 
   // Owner default A5: counts, not a green "High" on a difference that small samples cannot carry.

@@ -135,6 +135,35 @@ test.describe('Post-launch review — PCR color, a lite project at launch', () =
     await expect(page.getByRole('button', { name: 'Start Fresh' })).toBeVisible();
   });
 
+  test('recalibration follows a missing Final review through to a recorded miss, even without a usable forecast', async ({ page }) => {
+    await page.goto('/pipeline/proj-pcr-color-concentrate');
+    await page.getByRole('button', { name: /edit project/i }).click();
+    await page.getByRole('combobox', { name: 'Stage', exact: true }).click();
+    await page.getByRole('option', { name: 'Post-Launch' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Post-launch review due.')).toBeVisible();
+
+    await page.goto('/settings');
+    const tab = page.getByRole('tab', { name: 'PRISM Recalibration' });
+    await tab.click();
+    const pending = page.getByText('Awaiting a Final review · 1');
+    await pending.click();
+    await page.getByRole('button', { name: 'Record review for PCR-Ready Color Concentrate' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Post-Launch Review' });
+    await dialog.getByRole('radio', { name: 'Final' }).click();
+    await dialog.getByRole('radiogroup', { name: 'Met financial objectives' }).getByRole('radio', { name: 'No' }).click();
+    await dialog.getByLabel(/reviewer name/i).fill('Portfolio board');
+    await dialog.getByRole('button', { name: 'Submit Review' }).click();
+    await expect(page.getByText('Post-launch review submitted. Project complete.')).toBeVisible();
+    await page.reload();
+    await tab.click();
+    await page.getByText(/Review evidence/).click();
+    await expect(pending).toHaveCount(0);
+    await expect(page.getByRole('listitem').filter({ hasText: 'PCR-Ready Color Concentrate' })).toContainText('Missing approval snapshot');
+    await page.goto('/portfolio');
+    await expect(page.getByRole('region', { name: 'Estimates and Outcomes' }).getByRole('row', { name: /^Market \(Pc\)/ })).toContainText('1 did not meet its objectives');
+  });
+
   test('a Final review completes it, and its launch date moves the median TTM', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
