@@ -1,3 +1,4 @@
+import { checkLargeHistory } from './history-scale';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './page-errors';
@@ -58,4 +59,9 @@ test('portfolio snapshots survive reload, compare by date and return from backup
   await expect(timeline.getByRole('listitem')).toHaveCount(3);
   await expect(timeline).toContainText('After review');
   expect(errors).toEqual([]);
+});
+
+test('two years of monthly reviews for 300 projects fit in the browser and restore from JSON', async ({ page }) => {
+  test.setTimeout(90_000);
+  await checkLargeHistory(page, false);
 });

@@ -3,7 +3,7 @@
  * @see Cooper, R.G. (2025). "Predicting New-Product Success." Research-Technology Management.
  */
 
-import { PortfolioSnapshotSchema } from './snapshot-schema';
+import { PortfolioSnapshotSchema, type SnapshotSummary } from './snapshot-schema';
 import * as z from '@/shared/lib/zod';
 import { DEFAULT_PS_MODEL, PsModelConfigSchema } from '@/modules/prism/model';
 import { OkrSchema, StrategicBucketSchema } from '@/modules/strategy/model';
@@ -129,10 +129,15 @@ export const PortfolioSchema = z.object({
   updatedAt: z.string(),
   strategicBuckets: z.array(StrategicBucketSchema),
   settings: PortfolioSettingsSchema,
-  snapshots: z.array(PortfolioSnapshotSchema).exactOptional(),
+  snapshots: z.array(PortfolioSnapshotSchema)
+    .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, 'Duplicate portfolio snapshot')
+    .exactOptional(),
 });
 
 export type Portfolio = z.output<typeof PortfolioSchema>;
+
+/** In team mode the store holds an index. Full histories travel only in backups. */
+export type PortfolioView = Portfolio & { snapshotIndex?: SnapshotSummary[] };
 
 /** The portfolio a first settings save creates, and the one a project made before it belongs to. */
 export const DEFAULT_PORTFOLIO_ID = 'portfolio-default';

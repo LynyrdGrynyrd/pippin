@@ -18,3 +18,17 @@ export const PortfolioSnapshotSchema = z.object({
 export type PortfolioSnapshot = z.output<typeof PortfolioSnapshotSchema>;
 export type SnapshotItem = z.output<typeof ItemSchema>;
 export type SnapshotBudget = z.output<typeof BudgetSchema>;
+
+export const SnapshotSummarySchema = PortfolioSnapshotSchema.omit({ items: true }).extend({
+  count: z.number().int().nonnegative(),
+  value: z.number().nullable(),
+  valued: z.number().int().nonnegative(),
+  provisional: z.number().int().nonnegative(),
+});
+export type SnapshotSummary = z.output<typeof SnapshotSummarySchema>;
+
+export const SnapshotChangeSchema = z.union([
+  z.strictObject({ add: PortfolioSnapshotSchema }),
+  z.strictObject({ remove: z.string().min(1) }),
+]);
+export type SnapshotChange = z.output<typeof SnapshotChangeSchema>;

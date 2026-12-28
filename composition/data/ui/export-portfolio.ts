@@ -2,6 +2,7 @@ import { toast } from 'sonner';
 import { dataProblem } from '@/composition/data/data-problem';
 import { exportToJson } from '@/composition/data/import-export';
 import { storeSnapshot } from '@/composition/data/store-snapshot';
+import { getDAL } from '@/composition/store/dal-provider';
 import { useStore } from '@/composition/store';
 import { reloadSharedData } from '@/composition/store/reload-shared-data';
 import { isAuthEnabled } from '@/platform/runtime/auth-flag';
@@ -30,7 +31,16 @@ export async function exportPortfolio(): Promise<boolean> {
     toast.error(`Nothing was exported. ${problem}`);
     return false;
   }
-  downloadFile(`pippin-export-${todayIso()}.json`, new Blob([exportToJson(storeSnapshot())], { type: 'application/json' }));
+  let file: string;
+  try {
+    const indexed = useStore.getState().prismPortfolio?.snapshotIndex;
+    const full = indexed ? await getDAL().portfolio.get({ detached: true }) : null;
+    file = exportToJson(storeSnapshot(full ?? undefined));
+  } catch {
+    toast.error('Nothing was exported. Reload the portfolio and retry to include all saved snapshots.');
+    return false;
+  }
+  downloadFile(`pippin-export-${todayIso()}.json`, new Blob([file], { type: 'application/json' }));
   toast.success('Portfolio exported as JSON');
   return true;
 }

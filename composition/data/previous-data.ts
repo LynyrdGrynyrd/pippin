@@ -6,6 +6,7 @@ import { recordVersions } from '@/composition/store/records-shown';
 import { isAuthEnabled } from '@/platform/runtime/auth-flag';
 import { isWebKit } from '@/platform/runtime/web-kit';
 import { BROWSER_DATA_KEYS, PREVIOUS_DATA_KEY, SHARED_DATA_KEYS } from '@/platform/storage/client-storage';
+import { decodeBrowserHistory, encodeBrowserHistory } from './browser-history';
 import type { BrowserDataChange } from './dal';
 import { ProjectWriteSchema } from './project-write';
 import { DalHttpError } from './dal-http-error';
@@ -88,7 +89,7 @@ function readStored(): PreviousData | PreviousUpdate | null {
   try {
     const raw = storage().getItem(PREVIOUS_DATA_KEY);
     if (raw === null) return null;
-    const previous = z.union([PreviousDataSchema, PreviousUpdateSchema]).parse(JSON.parse(raw));
+    const previous = z.union([PreviousDataSchema, PreviousUpdateSchema]).parse(decodeBrowserHistory(raw));
     if ('writes' in previous) return previous;
     // An older version kept what deleted projects left behind, which a replace refuses.
     return { ...previous, snapshot: withoutOrphans(previous.snapshot).data };
@@ -219,7 +220,7 @@ export function hasRoomForCopy(next: unknown, options: BrowserDataOptions = {}):
   const stored = SHARED_DATA_KEYS.map(read);
   const storedLength = stored.reduce((sum, text) => sum + text.length, 0);
   if (storedLength === 0) return true;
-  const text = JSON.stringify(next);
+  const text = Array.isArray(next) ? JSON.stringify(next) : encodeBrowserHistory(next);
   const webKit = isWebKit();
   const size = (value: string) => value.length * (webKit && WIDE.test(value) ? 2 : 1);
   // A CSV update brings a list of project changes only. A full replace also keeps the

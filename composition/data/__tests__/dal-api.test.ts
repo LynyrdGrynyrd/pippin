@@ -353,6 +353,22 @@ describe('API DAL saves of ideas, objectives and the portfolio', () => {
     expect(sentVersions(fetchMock)).toEqual([T1, T1]);
   });
 
+  it('reloads after a lost snapshot response instead of silently applying a later edit to unseen history', async () => {
+    const portfolio = emptySnapshot(DEFAULT_PORTFOLIO_SETTINGS).portfolio;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(answer(200, { ...portfolio, updatedAt: T1 }))
+      .mockRejectedValueOnce(new Error('write response lost'))
+      .mockRejectedValueOnce(new Error('verification unavailable'))
+      .mockResolvedValueOnce(answer(409, { current: { ...portfolio, updatedAt: T2 } }))
+      .mockResolvedValueOnce(answer(200));
+    vi.stubGlobal('fetch', fetchMock);
+    const dal = createApiDAL();
+    const stored = (await dal.portfolio.overview!())!;
+    await expect(dal.portfolio.changeHistory!({ ...stored, updatedAt: T2 }, { remove: 'a' })).rejects.toThrow('lost');
+    await expect(dal.portfolio.upsert({ ...stored, name: 'Edited' })).rejects.toMatchObject({ status: 409 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('the portfolio sends its own, and none when there was none to read', async () => {
     const fetchMock = vi.fn().mockImplementation(async () => answer(200, null));
     vi.stubGlobal('fetch', fetchMock);

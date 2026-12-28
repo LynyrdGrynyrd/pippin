@@ -1,3 +1,4 @@
+import { checkLargeHistory } from './history-scale';
 import { createHmac } from 'node:crypto';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
@@ -841,6 +842,17 @@ test.describe('DB mode', () => {
     await expect(page.getByText(/^Previous data is back/)).toBeVisible();
     expect(await projects()).toEqual(before);
     await director.close();
+  });
+
+  test('a director can save, export and restore two years of monthly reviews for 300 projects', async ({ browser }) => {
+    test.setTimeout(90_000);
+    if (!ownerSession) throw new Error('runs after the invite test, which keeps the session');
+    const director = await browser.newContext({ storageState: ownerSession });
+    try {
+      await checkLargeHistory(await director.newPage(), true);
+    } finally {
+      await director.close();
+    }
   });
 
   test('two-factor: enable it with a code, sign out, and sign in with a code back to where it was going', async ({ page }) => {

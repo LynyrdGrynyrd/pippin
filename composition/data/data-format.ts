@@ -1,6 +1,5 @@
 /**
- * The version of the shape records are stored and exported in: a file carries it, and so does this
- * browser's storage. Raise the minor number when a stored field or entity joins
+ * The version a JSON export carries. Raise the minor number of both formats when a stored field or entity joins
  * (`__tests__/data-format.test.ts` fails until then): an older build drops keys it does not know, so
  * it refuses a file of a later version, and a page of it refuses to save over later data.
  *
@@ -15,9 +14,16 @@
  */
 export const DATA_FORMAT = '1.9.0';
 
+// Local writes can now compress large histories. A 1.9 tab must reload before saving again.
+// The next field addition must advance both numbers past this one.
+export const BROWSER_FORMAT = '1.10.0';
+
 /** Whether a version has parts this build does not know: a later major or minor number. */
-export function isNewerFormat(version: string): boolean {
+function newerThan(version: string, current: string): boolean {
   const [major = 0, minor = 0] = version.split('.').map(Number);
-  const [ourMajor = 0, ourMinor = 0] = DATA_FORMAT.split('.').map(Number);
+  const [ourMajor = 0, ourMinor = 0] = current.split('.').map(Number);
   return major > ourMajor || (major === ourMajor && minor > ourMinor);
 }
+
+export const isNewerFormat = (version: string) => newerThan(version, DATA_FORMAT);
+export const isNewerBrowserFormat = (version: string) => newerThan(version, BROWSER_FORMAT);

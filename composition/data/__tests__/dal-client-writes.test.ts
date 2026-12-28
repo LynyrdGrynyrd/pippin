@@ -3,7 +3,7 @@ import { DEMO_SETS } from '@/composition/demo/demo-sets';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import type { GateReviewRecord } from '@/modules/gates/model';
 import { DATA_FORMAT_KEY, PREVIOUS_DATA_KEY, STORAGE_KEYS } from '@/platform/storage/client-storage';
-import { DATA_FORMAT } from '../data-format';
+import { BROWSER_FORMAT, DATA_FORMAT } from '../data-format';
 import { getPageOutdated, getStorageCleared, localStorageDAL, resetStorageFailuresForTests, watchSharedData } from '../dal-client';
 import { demoSnapshot } from '../replace-all-snapshot';
 import { replaceAll } from '../replace-all';
@@ -441,6 +441,6 @@ describe('localStorage DAL: data a newer build has saved', () => {
   it('a save says which version it is in', async () => {
     window.localStorage.setItem(DATA_FORMAT_KEY, '1.0.0');
     await localStorageDAL.projects.update('p1', { ...RECORDS.projects, updatedAt: T1 });
-    expect(window.localStorage.getItem(DATA_FORMAT_KEY)).toBe(DATA_FORMAT);
+    expect(window.localStorage.getItem(DATA_FORMAT_KEY)).toBe(BROWSER_FORMAT);
   });
 });

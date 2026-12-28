@@ -1222,6 +1222,35 @@ describe('Export JSON in team mode', () => {
     expect(JSON.parse(await blobs[0]!.text()).projects[0].name).toBe('Renamed by a colleague');
   });
 
+  it.each(['missing history', 'different capture', 'newer version'])('refuses an incomplete team backup (%s)', async (problem) => {
+    const capture = { id: 's', label: 'Before', capturedAt: '2026-04-01T00:00:00.000Z' };
+    const snapshotIndex = [{ ...capture, count: 0, value: null, valued: 0, provisional: 0 }];
+    const error = vi.spyOn(toast, 'error').mockReturnValue('');
+    const download = vi.fn();
+    URL.createObjectURL = download;
+    onTestFinished(() => {
+      error.mockRestore();
+      setDAL(localStorageDAL);
+    });
+    const read = vi.fn(async () => ({
+      ...materials.portfolio,
+      updatedAt: problem === 'newer version' ? '2030-01-01T00:00:00.000Z' : materials.portfolio.updatedAt,
+      snapshots: problem === 'missing history' ? [] : [{ ...capture, id: problem === 'different capture' ? 'other' : 's', items: [] }],
+    }));
+    setDAL({
+      ...localStorageDAL,
+      portfolio: {
+        ...localStorageDAL.portfolio,
+        overview: async () => ({ ...materials.portfolio, snapshotIndex }),
+        get: read,
+      },
+    });
+    expect(await exportPortfolio()).toBe(false);
+    expect(read).toHaveBeenCalledWith({ detached: true });
+    expect(download).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('retry to include all saved snapshots'));
+  });
+
   it('is refused while the server cannot read a record, and the banner says how many', async () => {
     const error = vi.spyOn(toast, 'error').mockReturnValue('');
     render(<StorageErrorBanner />);

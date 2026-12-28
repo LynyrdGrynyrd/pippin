@@ -5,7 +5,8 @@
 
 import type { PrismProject } from '@/modules/projects/model/prism-project';
 import type { IdeaModel } from '@/modules/ideas/model/idea-model';
-import type { Portfolio } from '@/modules/portfolio/model/prism-portfolio';
+import type { SnapshotChange, PortfolioSnapshot } from '@/modules/portfolio/model/snapshot-schema';
+import type { Portfolio, PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 import type { GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { Scenario } from '@/modules/scenarios/model/scenario';
 import type { Objective } from '@/modules/strategy/model/objectives';
@@ -99,7 +100,14 @@ export interface DataAccessLayer {
     delete(id: string): Promise<void>;
   };
   portfolio: {
-    get(): Promise<Portfolio | null>;
+    /** Full record for backups and migration. */
+    get(options?: { detached: true }): Promise<Portfolio | null>;
+    /** Team mode keeps the history out of routine portfolio reads and writes. */
+    overview?(): Promise<PortfolioView | null>;
+    snapshot?(id: string): Promise<PortfolioSnapshot | null>;
+    changeHistory?(portfolio: Portfolio, change: SnapshotChange): Promise<void>;
+    /** Import settings and all browser captures together only when the team has no portfolio. */
+    createFromBrowser?(portfolio: Portfolio): Promise<void>;
     upsert(portfolio: Portfolio): Promise<void>;
   };
   settings: {

@@ -20,7 +20,7 @@ import type { SharedData } from './shared-data';
 import { decodeRow, encodeRecord, type EntityCodec } from './db-codec/codec';
 import { projectCodec } from './db-codec/project';
 import { ideaCodec } from './db-codec/idea';
-import { portfolioCodec } from './db-codec/portfolio';
+import { portfolioRecords } from './db-portfolio';
 import { scenarioCodec } from './db-codec/scenario';
 import { gateReviewCodec } from './db-codec/gate-review';
 import { postLaunchReviewCodec } from './db-codec/post-launch-review';
@@ -31,7 +31,6 @@ import type { PostLaunchReview } from '@/modules/gates/model/post-launch-review'
 import type { Scenario } from '@/modules/scenarios/model/scenario';
 import { byRecorded, type GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { IdeaModel } from '@/modules/ideas/model';
-import type { Portfolio } from '@/modules/portfolio/model';
 import { canUndoReview, heldEditRefusal, holdDecisionRefusal } from '@/modules/gates/model/hold-policy';
 import { changesStanding, editRefusal, type PrismProject } from '@/modules/projects/model';
 import type { KeyResult, Objective, ScorecardRater, ScorecardRecord } from '@/modules/strategy/model';
@@ -121,10 +120,7 @@ export interface ServerDAL extends DataAccessLayer {
   postLaunchReviews: DataAccessLayer['postLaunchReviews'] & { update(id: string, review: PostLaunchReview, base?: string): Promise<void> };
   scenarios: DataAccessLayer['scenarios'] & { update(id: string, scenario: Scenario, base?: string): Promise<void> };
   objectives: DataAccessLayer['objectives'] & { update(id: string, objective: Objective, base?: string): Promise<void> };
-  portfolio: DataAccessLayer['portfolio'] & {
-    /** With `base` (null when the sender had read no portfolio), a 409 when another portfolio is stored, or a newer copy of this one. */
-    upsert(portfolio: Portfolio, base?: string | null): Promise<void>;
-  };
+  portfolio: ReturnType<typeof portfolioRecords>;
   scorecards: DataAccessLayer['scorecards'] & {
     /** Replaces the scorecard, every row of it: a 409 when it changed since `base`. */
     update(id: string, scorecard: ScorecardRecord, base?: string): Promise<void>;
@@ -322,7 +318,7 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
             if (refused) throw new RefusedWrite(400, refused);
             return dal.projects.update(id, sent, base);
           }
-          const psModel = (await dal.portfolio.get())?.settings.psModel ?? DEFAULT_PS_MODEL;
+          const psModel = (await dal.portfolio.overview())?.settings.psModel ?? DEFAULT_PS_MODEL;
           const merged = mergeOwnScores(stored, sent, { scorer, fresh, psModel });
           if (merged !== stored) await dal.projects.update(id, merged, stored.updatedAt);
         });
@@ -379,26 +375,8 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
     ideas: flatRecords(schema.ideas, ideaCodec),
 
     // -----------------------------------------------------------------------
-    // Portfolio (single-row model)
-    // -----------------------------------------------------------------------
-    portfolio: {
-      async get() {
-        const [row] = await db.select().from(schema.portfolios);
-        return row ? (decodeRows(portfolioCodec, [row])[0] ?? null) : null;
-      },
-
-      async upsert(portfolio: Portfolio, base?: string | null) {
-        const { id: _id, ...values } = encodeRecord(portfolioCodec, portfolio);
-        await db.transaction(async (tx) => {
-          // An import or Clear All stores another portfolio: a save made before it must not go in beside that one, where nobody reads it.
-          const [stored] = await tx.select().from(schema.portfolios);
-          const same = stored?.id === portfolio.id && (stored.updatedAt === null || (typeof base === 'string' && stored.updatedAt === Date.parse(base)));
-          if (base !== undefined && stored && !same) throw new RefusedWrite(409, CHANGED, decodeRow(portfolioCodec, stored) ?? undefined);
-          const { rowsAffected } = await tx.update(schema.portfolios).set(values).where(eq(schema.portfolios.id, portfolio.id));
-          if (rowsAffected === 0) await tx.insert(schema.portfolios).values(encodeRecord(portfolioCodec, portfolio));
-        });
-      },
-    },
+    // Portfolio settings and history share the same version for concurrent edits.
+    portfolio: portfolioRecords(db, () => { unread++; }),
 
     // -----------------------------------------------------------------------
     // Scenarios (with scenarioProjects junction)
@@ -655,6 +633,7 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
         await tx.delete(schema.scenarios);
         await tx.delete(schema.ideas);
         await tx.delete(schema.projects);
+        await tx.delete(schema.portfolioSnapshots);
         await tx.delete(schema.portfolios);
         // Its records are gone, so there is nothing to undo, and the same idea sent again is a new one.
         await tx.delete(schema.agentChanges);

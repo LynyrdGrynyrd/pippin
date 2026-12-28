@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DataAccessLayer } from '@/composition/data/dal';
 import { localStorageDAL, watchSharedData } from '@/composition/data/dal-client';
 import { DalHttpError } from '@/composition/data/dal-http-error';
-import { DATA_FORMAT } from '@/composition/data/data-format';
+import { BROWSER_FORMAT } from '@/composition/data/data-format';
 import { DEMO_SETS } from '@/composition/demo/demo-sets';
 import { useStore } from '@/composition/store';
 import { setDAL } from '@/composition/store/dal-provider';
@@ -259,7 +259,7 @@ describe('a save that is refused', () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     // As any save leaves it.
-    window.localStorage.setItem(DATA_FORMAT_KEY, DATA_FORMAT);
+    window.localStorage.setItem(DATA_FORMAT_KEY, BROWSER_FORMAT);
     setDAL(localStorageDAL);
     seedStore({ prismProjects: [PROJECT], prismIdeas: [IDEA], scenarios: [SCENARIO], objectives: [], gateReviews: [], scorecards: [], postLaunchReviews: [LAUNCH_REVIEW] });
     await useStore.getState().loadPrismData();

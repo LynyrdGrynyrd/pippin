@@ -9,7 +9,7 @@ import type { DataAccessLayer } from './dal';
  * Migration `drizzle/0012_move_legacy_okrs.sql` does the same in DB mode.
  */
 export async function moveLegacyOkrs(dal: DataAccessLayer, now: string): Promise<void> {
-  const portfolio = await dal.portfolio.get();
+  const portfolio = await (dal.portfolio.overview?.() ?? dal.portfolio.get());
   if (!portfolio?.settings.okrs) return;
   const { okrs, ...settings } = portfolio.settings;
   // Only the OKRs not stored yet, so a move that stopped part-way finishes on the next load.
