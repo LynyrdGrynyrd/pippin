@@ -1,0 +1,125 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
+import {
+  LAUNCH_ODDS_ACCURACY,
+  LAUNCH_ODDS_TITLE,
+  type LaunchOddsAccuracy,
+  type OddsPeriod,
+} from '@/modules/methodology/model/launch-odds-accuracy';
+import { LaunchOddsReport } from '../LaunchOddsReport';
+
+vi.mock('next/link', () => ({
+  default: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
+    <a href={href} className={className}>{children}</a>
+  ),
+}));
+
+const share = (start: number, step: number) =>
+  Array.from({ length: 10 }, (_, i) => ({ names: 100, forecast: start + i * step, observed: start + 0.02 + i * step }));
+
+const period = (set: string, filed: number[]): OddsPeriod => ({
+  set, filed, names: 1000, undecided: 12, forecast: 0.5, observed: 0.52, brier: 0.23, plainAverage: 0.5, rankedRight: 0.63, rankedRightByProductType: 0.54,
+  against: {
+    average: { brier: 0.25, gain: 0.08, range: [0.07, 0.09] },
+    productType: { brier: 0.24, gain: 0.04, range: [0.03, 0.05] },
+    earlierTrial: { brier: 0.235, gain: 0.02, range: [0.01, 0.03] },
+  },
+  tenths: share(0.25, 0.05),
+});
+
+const group = (label: string, observed: number) => ({ label, names: 500, forecast: 0.5, observed, gainOnAverage: 0.02, gainOnProductType: -0.03 });
+const groups = {
+  productType: [group('Tobacco and vaping', 0.42), group('Wine and spirits', 0.5)],
+  filedBefore: [group('None', 0.51)],
+  yearFiled: [group('2018', 0.6)],
+};
+
+const FINAL: LaunchOddsAccuracy = {
+  ...LAUNCH_ODDS_ACCURACY,
+  status: 'final',
+  launch: { groups, periods: [period('test_a', [2018, 2019]), period('test_b', [2020, 2021])] },
+  survival: { groups, periods: [period('survival_test', [2013, 2014])] },
+};
+const DEVELOPMENT: LaunchOddsAccuracy = {
+  ...FINAL,
+  status: 'development',
+  launch: { ...FINAL.launch, periods: [period('dev_launch', [2016, 2017])] },
+  survival: { ...FINAL.survival, periods: [period('dev_survival', [2011, 2012])] },
+};
+
+const text = () => document.body.textContent;
+
+describe('LaunchOddsReport', () => {
+  it.each([DEVELOPMENT, FINAL])('has no accessibility violations when its status is $status', async (accuracy) => {
+    const { container } = render(<main><LaunchOddsReport accuracy={accuracy} /></main>);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('titles each chart with what the scores say', () => {
+    const { unmount } = render(<LaunchOddsReport accuracy={DEVELOPMENT} />);
+    const title = '72% of the tenth with the best odds reached the market, and 27% of the tenth with the worst';
+    expect(screen.getByRole('figure', { name: title })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: title })).getAllByRole('listitem')[0]).toHaveTextContent('Odds said 70%, happened 72%');
+    unmount();
+
+    const worse = { ...period('dev', [2016]), tenths: share(0.1, 0.03) };
+    render(<LaunchOddsReport accuracy={{ ...DEVELOPMENT, launch: { ...DEVELOPMENT.launch, periods: [worse] } }} />);
+    expect(screen.queryByRole('figure', { name: title })).toBeNull();
+    expect(screen.getByRole('figure', { name: '39% of the tenth with the best odds reached the market, and 12% of the tenth with the worst' })).toBeInTheDocument();
+  });
+
+  it('says when the scores come from the years the method was built on, and only then', () => {
+    const { unmount } = render(<LaunchOddsReport accuracy={DEVELOPMENT} />);
+    expect(screen.getByText('Scored on 2016 and 2017 names while the method was still being built.')).toBeInTheDocument();
+    expect(screen.getByText('Scored on 2011 and 2012 names while the method was still being built.')).toBeInTheDocument();
+    expect(text()).toContain('are locked away. They will be scored once');
+    unmount();
+
+    render(<LaunchOddsReport accuracy={FINAL} />);
+    expect(text()).not.toContain('still being built');
+    expect(screen.getByText('Scored once, on names filed in 2018 to 2021, after the method was fixed. 24 names whose outcome was not known yet are left out.')).toBeInTheDocument();
+    expect(text()).toContain('locked away while the method was built, and scored once');
+  });
+
+  it('gives every scored period its charts, with the earlier trial once it has one', () => {
+    render(<LaunchOddsReport accuracy={FINAL} />);
+    expect(screen.getAllByRole('figure')).toHaveLength(6);
+    expect(text()).toContain('1,000 names filed in 2018 and 2019');
+    expect(text()).toContain('1,000 names filed in 2020 and 2021');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Table' })[1]!);
+    expect(screen.getByRole('row', { name: 'A rebuild of an earlier trial 0.2350 2.0% 1.0% to 3.0%' })).toBeInTheDocument();
+  });
+
+  it('shows no axes and no bars without scores', () => {
+    const empty = { periods: [], groups: { productType: [], filedBefore: [], yearFiled: [] } };
+    render(<LaunchOddsReport accuracy={{ ...DEVELOPMENT, launch: empty, survival: { ...DEVELOPMENT.survival, periods: [{ ...period('dev', [2011]), tenths: [] }] } }} />);
+    expect(screen.getAllByRole('figure', { name: 'No names scored yet' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Table' })).toBeNull();
+    expect(text()).not.toMatch(/NaN|undefined/);
+  });
+
+  it('counts the names behind each group it fails for', () => {
+    render(<LaunchOddsReport accuracy={DEVELOPMENT} />);
+    const table = screen.getByRole('region', { name: 'Launch: no better than an average for 2 of 2 product types, and furthest off for tobacco and vaping' });
+    expect(within(table).getByRole('row', { name: 'Tobacco and vaping 500 50% 42% 8 too high 2% less 3% more' })).toBeInTheDocument();
+    expect(within(table).getByRole('row', { name: 'Wine and spirits 500 50% 50% 0 2% less 3% more' })).toBeInTheDocument();
+    expect(within(table).getByRole('row', { name: '2018 500 50% 60% 10 too low 2% less 3% more' })).toBeInTheDocument();
+  });
+
+  it('never gives commercial success as what the odds foretell', () => {
+    render(<LaunchOddsReport accuracy={FINAL} />);
+    const sentences = text().split(/(?<=\.)/).filter((sentence) => /commercial(ly)? succe/i.test(sentence));
+    expect(sentences).toEqual([' They are not Pc, the chance of commercial success, so never enter them as Pc.']);
+  });
+
+  it('has one name: its heading, its breadcrumb and its browser tab', () => {
+    render(<LaunchOddsReport accuracy={DEVELOPMENT} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(LAUNCH_ODDS_TITLE);
+    const app = join(__dirname, '..', '..', '..', '..', 'app', '(app)');
+    expect(readFileSync(join(app, 'methodology', 'launch-odds', 'page.tsx'), 'utf8')).toContain(`title: '${LAUNCH_ODDS_TITLE} | Methodology | Pippin'`);
+    expect(readFileSync(join(app, 'layout.tsx'), 'utf8')).toContain("'launch-odds': LAUNCH_ODDS_TITLE");
+  });
+});

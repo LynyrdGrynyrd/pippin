@@ -25,6 +25,7 @@ Every app page is a thin `page.tsx` that renders one component. The `(app)` layo
 | `/calculators/[calculatorId]` | `modules/methodology/ui/calculators/CalculatorPage.tsx` |
 | `/methodology` | `modules/methodology/ui/MethodologyHub.tsx` |
 | `/methodology/[frameworkId]` | `modules/methodology/ui/FrameworkDetail.tsx` |
+| `/methodology/launch-odds` | `modules/methodology/ui/LaunchOddsReport.tsx`. Its numbers are `modules/methodology/model/launch-odds-accuracy.json`, which `scripts/launch-odds/accuracy_json.py` writes |
 | `/settings` | `composition/settings/SettingsTabs.tsx`; in DB mode every member gets the API tab, `platform/auth/ui/ApiTokensTab.tsx` and what agents changed (`composition/agent-changes/AgentChanges.tsx`, which the project page also shows for its project), and a director the Team tab, `platform/auth/ui/TeamTab.tsx` (members, password links, invites) |
 | `/sign-in`, `/sign-up` | `platform/auth/ui/SignInForm.tsx`, `platform/auth/ui/SignUpForm.tsx` (DB mode); the sign-up page checks an invite link's token first (`platform/auth/invites.ts`) |
 | `/reset-password` | `platform/auth/ui/ResetPasswordForm.tsx` (DB mode): a director's password link, checked first with `findPasswordLink` (`platform/auth/members.ts`); open to anyone, signed in or not |
