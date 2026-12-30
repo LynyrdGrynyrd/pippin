@@ -48,3 +48,6 @@ test-results/
 
 # Local agent-observer state
 .observer.lock
+
+# Python bytecode from scripts/launch-odds
+__pycache__/
