@@ -1,12 +1,13 @@
 'use client';
 
 import { useId } from 'react';
-import { compareStage, stageRecordText, type StageComparison, type StageRecord } from '@/modules/gates/model/stage-record';
+import { LAUNCH_REFERENCE_TEXT } from '@/modules/financials/model';
+import { compareStage, launchReferenceText, stageRecordText, type StageComparison, type StageRecord } from '@/modules/gates/model/stage-record';
 import { MIN_CASES } from '@/modules/portfolio/model';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { NO_VALUE } from '@/shared/lib/format-utils';
 import { Table } from '@/shared/ui/table';
-import { useStageRecords } from './use-stage-records';
+import { useLaunchReferenceRecord, useStageRecords } from './use-stage-records';
 
 type Row = { record: StageRecord; comparison: StageComparison | null };
 
@@ -33,12 +34,14 @@ function finding(rows: readonly Row[]): string {
 export function StageRecordPanel() {
   const id = useId();
   const records = useStageRecords();
+  const names = useLaunchReferenceRecord();
   if (records.length === 0) return null;
 
   const rows = records.map((record): Row => {
     const comparison = compareStage(record);
     return { record, comparison: comparison.answered < MIN_CASES ? null : comparison };
   });
+  const reference = compareStage({ compared: names });
   const withoutEstimate = new Set(records.flatMap((record) => record.withoutEstimate)).size;
 
   return (
@@ -69,6 +72,12 @@ export function StageRecordPanel() {
           ))}
         </tbody>
       </Table>
+      {reference.answered > 0 && (
+        <p className="text-sm">
+          {LAUNCH_REFERENCE_TEXT.title}, saved beforehand for {reference.of} {reference.of === 1 ? 'project' : 'projects'}: {launchReferenceText(names)}.
+          {reference.answered >= MIN_CASES && ` Its odds allow ${rangeText(reference.allowed)} to reach Launch.`}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         Counts projects from their recorded Go. The allowed range holds in 95 of 100 cases when the estimates are right and one project says nothing about another. A Final review answers for the market.
         {withoutEstimate > 0 && ` ${withoutEstimate} ${withoutEstimate === 1 ? 'project is' : 'projects are'} counted in a stage but not compared there: nobody had estimated its chance before the answer, or it was still the one every project starts with.`}

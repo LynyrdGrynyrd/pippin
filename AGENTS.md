@@ -50,6 +50,7 @@ These rules protect financial results. A mistake here is a wrong ECV shown to a 
 - **Derived values are never edited by hand.** Stored PV, ECV, PI and PRISM results are re-derived on load and after every edit.
 - **No PRISM total or Ps until 7 of 7.** `totalScore` and `ps` are null until every criterion has a human score on each sub-factor. Read them through `isPrismComplete` and `currentEvaluation` (`modules/projects/model/prism-evaluation.ts`); never show 0 or 5% for a partial scorecard. Once one rater's card is complete, the team's score is the mean of the complete cards.
 - **The Success Screen is a screen, not an ECV input.** `modules/strategy/model/success-screen.ts` is Cooper's 1992 screening equation with his 1981 conversion (t = PS / 2.73; the 186 df are the regression's, since Cooper names none), as a calculator only: nothing is stored, and no financial screen uses it (a test holds its users to the calculator and its method page). Label it `SUCCESS_SCREEN_LABEL` and show `SUCCESS_SCREEN_DISCLAIMER` beside its probability. "NewProd", a name Cooper's firm registered, appears only in citations and one sentence on the method page.
+- **"Names like this one" is a reference, never an input.** `modules/financials/model/launch-odds.ts` gives the odds, learned from US trademark filings, that a product name like a project's reached the market and was still registered 7.5 years later. It fills no field, changes no result and has no Use button (a test holds every result still). It counts names put to use, not products that met their objectives: never call it Pc, and keep PRISM's Ps out of it. Its words are in `LAUNCH_REFERENCE_TEXT`, and its table loads only with what shows it (`modules/financials/model/launch-odds-data.ts`).
 
 ## Architecture rules
 
@@ -133,6 +134,7 @@ Bundled code must be MIT-compatible: MIT, ISC, BSD, Apache-2.0, Unlicense or CC0
 | `trl` | Technology Readiness Level, 1-9; absent until someone sets it | Storing it as a string; defaulting it to 1, which reads as a claim. Show it with `readinessText` (`modules/projects/model/trl.ts`) |
 | `killReason` | Why a killed project was killed, or where it went: licensed out or spun out. Kept only while it is killed; absent when nobody said | Counting every killed project as a kill (`wentElsewhere`, `modules/projects/model/project-lifecycle.ts`), or adding a status or a decision for licensing, which breaks strict clients of the API |
 | `assumptions` | What must be true, each tested by a gate and answered held up or proved wrong (`modules/projects/model/assumptions.ts`) | Counting one as a risk, or letting it block a Go or change a number |
+| `launchReference` | The answers behind "Names like this one", with the odds as they stood when saved; absent until someone answers | Taking its odds for a chance of success, or for today's: the card works those out from the answers (`launchOdds`) |
 | `startDate` | The day work began; absent counts from `createdAt` | Reading `createdAt` for time to market: call `projectStart` (`modules/projects/model/time-to-market.ts`) |
 
 ## Workflow

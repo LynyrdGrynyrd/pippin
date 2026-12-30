@@ -37,6 +37,9 @@ function rounded(value: number | null | undefined, digits: number): number | und
   return value === null || value === undefined ? undefined : Number(value.toFixed(digits));
 }
 
+/** A share (0-1) as a whole percent. */
+const percent = (share: number | undefined) => (share === undefined ? undefined : rounded(share * 100, 0));
+
 const list = (values: readonly string[] | undefined) => (values ?? []).join(';');
 
 const trials = (project: PrismProject) => (project.customerQualifications ?? []).flatMap((q) => q.trials);
@@ -104,6 +107,10 @@ const DERIVED: readonly [header: string, cell: (project: PrismProject) => Cell][
   ['Trials passed', (p) => trials(p).filter((t) => t.result === 'pass').length],
   ['Actual launch date', (p) => p.actualLaunchDate],
   ['Kill reason', (p) => p.killReason],
+  // As saved on that day, not chances of success: the import reads neither.
+  ['Names like this one: reached the market %', (p) => percent(p.financials.launchReference?.launch)],
+  ['Names like this one: still registered 7.5 years later %', (p) => percent(p.financials.launchReference?.survival)],
+  ['Names like this one: saved', (p) => p.financials.launchReference?.at],
   ['Tags', (p) => list(p.tags)],
   ['Created', (p) => p.createdAt],
   ['Updated', (p) => p.updatedAt],

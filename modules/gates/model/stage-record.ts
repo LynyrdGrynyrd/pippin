@@ -154,6 +154,41 @@ export function stageRecords(
   });
 }
 
+/**
+ * The projects that kept "Names like this one" (`launchReference`) before their answer was known: the chance it gave
+ * each name to reach the market, and how many projects reached Launch or are still on the way.
+ *
+ * It counts every stop, whatever the reason, as the filings behind the odds do. Left out are technology development,
+ * which ends before Launch, a project licensed out, spun out or completed on the way, and one that reached Launch on a
+ * day no record shows.
+ */
+export function launchReferenceRecord(projects: readonly PrismProject[], gateReviews: readonly GateReviewRecord[]): StageRecord['compared'] {
+  const record: StageRecord['compared'] = { chances: [], gotThrough: 0, stillIn: 0 };
+  for (const project of projects) {
+    const reference = project.financials.launchReference;
+    if (!reference || project.trackType !== 'commercial' || project.processVariant === 'td') continue;
+    const reached = at(project.stage) >= LAUNCH;
+    if (!reached && (project.status === 'completed' || wentElsewhere(project))) continue;
+    const stillIn = !reached && project.status !== 'killed';
+
+    const reviews = gateReviews.filter((review) => review.projectId === project.id).toSorted(byRecorded);
+    const go = reviews.find((review) => {
+      const opened = isGoDecision(review.decision) ? stageOpened(review, project) : null;
+      return opened !== null && at(opened) >= LAUNCH;
+    });
+    const kill = reviews.findLast((review) => review.decision === 'kill');
+    const day = reached
+      ? firstDay(go?.reviewDate, go?.createdAt, project.actualLaunchDate, project.stage === 'launch' ? project.stageChangedAt : undefined)
+      : firstDay(project.killedAt, kill?.reviewDate, kill?.createdAt);
+    if (!stillIn && (day === null || localDay(reference.at) >= day)) continue;
+
+    record.chances.push(reference.launch);
+    if (reached) record.gotThrough += 1;
+    if (stillIn) record.stillIn += 1;
+  }
+  return record;
+}
+
 /** How many projects have left the stage, for whatever reason. */
 export const finishedCount = ({ gotThrough, stopped, stoppedForOtherReasons }: StageRecord): number => gotThrough + stopped + stoppedForOtherReasons;
 
@@ -193,7 +228,7 @@ export interface StageComparison {
  * Compares both ways the projects still in the stage can end: a kill takes months and a success years, so
  * the finished ones alone would make a sound estimate look too high.
  */
-export function compareStage({ compared: { chances, gotThrough, stillIn } }: StageRecord): StageComparison {
+export function compareStage({ compared: { chances, gotThrough, stillIn } }: Pick<StageRecord, 'compared'>): StageComparison {
   const couldEnd: [number, number] = [gotThrough, gotThrough + stillIn];
   const allowed = allowedRange(chances);
   return {
@@ -219,4 +254,14 @@ export function stageRecordText(record: StageRecord): string {
   ];
   const outcomes = parts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`);
   return `${finishedCount(record) + stillIn} went in: ${outcomes.join(', ')}`;
+}
+
+/** "4 reached Launch, 2 stopped, 3 still on the way". An outcome no project had is left out. */
+export function launchReferenceText({ chances, gotThrough, stillIn }: StageRecord['compared']): string {
+  const parts: [count: number, text: string][] = [
+    [gotThrough, 'reached Launch'],
+    [chances.length - gotThrough - stillIn, 'stopped'],
+    [stillIn, 'still on the way'],
+  ];
+  return parts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`).join(', ');
 }

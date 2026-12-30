@@ -1,5 +1,6 @@
 import * as z from '@/shared/lib/zod';
 import type { ImportedData } from '@/composition/data/import-export';
+import { formatPercent } from '@/shared/lib/format-utils';
 import { STAGE_COSTS, enteredCost, unconfirmedEcvInputs } from '@/modules/financials/model';
 import { GateReviewDecisionSchema, byRecorded } from '@/modules/gates/model/gate-review';
 import { DEFAULT_PORTFOLIO_SETTINGS } from '@/modules/portfolio/model';
@@ -144,6 +145,15 @@ export const ProjectAnswerSchema = z.object({
     cashFlows: z.array(z.object({ year: z.number(), amount: z.number() })),
     chances: z.object({ pf: z.number(), pd: z.number(), pv: z.number(), pc: z.number() }).describe('Success of feasibility, development, validation and the market, 0 to 1'),
     chancesEntered: z.boolean().optional().describe('False: the chances are the even odds every project starts with, and nobody has entered any'),
+    launchReference: z
+      .object({
+        reachedMarket: z.string().describe('Share of those names that were put to use'),
+        stillRegistered: z.string().describe('Share of the ones registered that still were 7.5 years later'),
+        savedAt: z.string().describe('The odds are as they stood then'),
+      })
+      .nullable()
+      .optional()
+      .describe('What became of real product names like this one, from US trademark filings. It counts names put to use, not products that made money: it is no chance of success, and no figure uses it. Null when nobody has answered its questions'),
     prismCriteria: z.array(z.object({ name: z.string(), score: z.number().nullable() })),
     brief: z.record(z.string(), z.string()),
     charter: z.record(z.string(), z.string()),
@@ -303,6 +313,7 @@ export function listProjects(
 export function getProject(data: PortfolioData, asked: string): z.output<typeof ProjectAnswerSchema> {
   const project = findProject(data, asked);
   const { financials } = project;
+  const { launchReference } = financials;
   const scores = currentEvaluation(project)?.calculations.mainScores ?? {};
   return {
     project: {
@@ -321,6 +332,9 @@ export function getProject(data: PortfolioData, asked: string): z.output<typeof 
         pc: financials.probabilityCommercialSuccess,
       },
       chancesEntered: !chancesUntouched(financials),
+      launchReference: launchReference
+        ? { reachedMarket: formatPercent(launchReference.launch * 100, 0), stillRegistered: formatPercent(launchReference.survival * 100, 0), savedAt: launchReference.at }
+        : null,
       prismCriteria: PRISM_CRITERIA.map(({ id, name }) => ({ name, score: scores[id] ?? null })),
       brief: project.canvas ?? {},
       charter: project.charter ?? {},

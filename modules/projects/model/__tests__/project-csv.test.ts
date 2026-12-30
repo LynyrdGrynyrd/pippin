@@ -251,6 +251,8 @@ describe('exportProjectsToCsv commercialization columns', () => {
       target_launch_date: '2027-09-15',
       'Actual launch date': '',
       'Kill reason': '',
+      'Names like this one: reached the market %': '',
+      'Names like this one: saved': '',
       LCA: 'preliminary',
     });
   });
@@ -286,6 +288,17 @@ describe('exportProjectsToCsv numbers', () => {
     };
     expect(cells({ ...base, financials, prismEvaluations: [evaluation] })).toMatchObject({
       ECV: '322400', 'Cost still ahead': '1800000', PI: '0.62', 'PRISM score': '67.9', 'Ps (PRISM estimate) %': '65', payoff_pv: '8000000', development_cost: '0.3', prob_development: '0.3',
+    });
+  });
+
+  it('gives the launch reference as saved, in whole percents and apart from the chances', () => {
+    const launchReference = { answers: { productType: '3' }, launch: 0.6512, survival: 0.4751, version: '1', at: '2026-12-30T12:00:00.000Z' };
+    const row = cells({ ...base, financials: { ...base.financials, launchReference } });
+    expect(row).toMatchObject({
+      'Names like this one: reached the market %': '65',
+      'Names like this one: still registered 7.5 years later %': '48',
+      'Names like this one: saved': '2026-12-30T12:00:00.000Z',
+      prob_commercial_success: '0.6',
     });
   });
 

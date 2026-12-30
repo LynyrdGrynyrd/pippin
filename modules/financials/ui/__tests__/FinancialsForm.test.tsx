@@ -7,6 +7,7 @@ import { MATERIALS_SET } from '@/composition/demo/materials-set';
 import { useStore } from '@/composition/store';
 import { FinancialsForm } from '../FinancialsForm';
 import type { ProjectFinancials } from '@/modules/financials/model/project-financials';
+import { applyPatch } from '@/shared/lib/patch';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -44,7 +45,7 @@ function renderForm(overrides: Partial<ProjectFinancials> = {}) {
         gate={3}
         onUpdate={(patch) => {
           onUpdate(patch);
-          setFinancials((current) => ({ ...current, ...patch }));
+          setFinancials((current) => applyPatch({ ...current }, patch));
         }}
         onUpdateStored={vi.fn()}
         onEditCashFlows={vi.fn()}

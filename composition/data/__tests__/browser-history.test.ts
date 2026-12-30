@@ -5,6 +5,7 @@ import { capturePortfolio, comparePortfolios } from '@/modules/portfolio/model/p
 import { isActiveProject } from '@/modules/projects/model';
 import { DATA_FORMAT_KEY, PREVIOUS_DATA_KEY, STORAGE_KEYS } from '@/platform/storage/client-storage';
 import { newId } from '@/shared/lib/new-id';
+import { BROWSER_FORMAT } from '../data-format';
 import { getStorageFailures, localStorageDAL as dal, resetStorageFailuresForTests } from '../dal-client';
 import { exportToJson, importFromJson } from '../import-export';
 import { hasRoomForCopy, readPreviousData } from '../previous-data';
@@ -70,7 +71,7 @@ describe('browser portfolio history', () => {
     await dal.portfolio.upsert(loaded);
     const compressed = localStorage.getItem(STORAGE_KEYS.portfolio)!;
     expect(compressed.length).toBeLessThan(raw.length);
-    expect(localStorage.getItem(DATA_FORMAT_KEY)).toBe('1.10.0');
+    expect(localStorage.getItem(DATA_FORMAT_KEY)).toBe(BROWSER_FORMAT);
     const record = JSON.parse(compressed);
     const changed = JSON.stringify({ ...record, updatedAt: '2026-06-01T10:00:00.000Z' });
     localStorage.setItem(STORAGE_KEYS.portfolio, changed);

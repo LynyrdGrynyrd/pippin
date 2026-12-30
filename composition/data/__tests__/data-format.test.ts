@@ -20,18 +20,18 @@ describe('DATA_FORMAT', () => {
     const paths = [...new Set(fieldPaths(z.toJSONSchema(ReplaceAllSnapshotSchema, { unrepresentable: 'any' })))].sort();
     expect(paths).toContain('.projects[].prismEvaluations[].raters[].userId');
     const fields = createHash('sha256').update(paths.join('\n')).digest('hex').slice(0, 12);
-    expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.9.0', fields: 'e5206b3edb54' });
+    expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.11.0', fields: '9fa0dd0f4cf3' });
   });
 
-  it('blocks writes by an older tab without changing the JSON export format', () => {
-    expect(isNewerFormat(BROWSER_FORMAT)).toBe(true);
+  it('is never ahead of the browser format, or an older tab would save over the new field', () => {
+    expect(BROWSER_FORMAT).toBe('1.11.0');
     expect(isNewerBrowserFormat(DATA_FORMAT)).toBe(false);
-    expect(isNewerBrowserFormat('1.10.1')).toBe(false);
-    expect(isNewerBrowserFormat('1.11.0')).toBe(true);
+    expect(isNewerBrowserFormat('1.11.1')).toBe(false);
+    expect(isNewerBrowserFormat('1.12.0')).toBe(true);
   });
 
   it('is behind a later major or minor version, not a later patch', () => {
-    expect(['1.9.0', '1.9.9', '1.8.0', '1.8.9', '1.7.0', '0.9.0'].filter(isNewerFormat)).toEqual([]);
-    expect(['1.10.0', '1.11.0', '2.0.0'].filter(isNewerFormat)).toHaveLength(3);
+    expect(['1.11.0', '1.11.9', '1.10.0', '1.9.9', '1.7.0', '0.9.0'].filter(isNewerFormat)).toEqual([]);
+    expect(['1.12.0', '1.13.0', '2.0.0'].filter(isNewerFormat)).toHaveLength(3);
   });
 });

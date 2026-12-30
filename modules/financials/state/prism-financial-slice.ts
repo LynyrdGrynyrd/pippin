@@ -20,6 +20,7 @@ import type { StoredMonteCarlo } from '@/modules/financials/model/monte-carlo-sc
 import type { ProjectFinancials } from '@/modules/financials/model/project-financials';
 import type { AppStore } from '@/composition/store/index';
 import { updateProject } from '@/modules/projects/state';
+import { applyPatch, type Patch } from '@/shared/lib/patch';
 
 // ---------------------------------------------------------------------------
 // Slice interface
@@ -29,13 +30,13 @@ export interface PrismFinancialSlice {
   /**
    * Update financial fields for a project and recalculate all derived values.
    *
-   * Patch is merged into the existing ProjectFinancials. Then calculateAllFinancials
+   * Patch is merged into the existing ProjectFinancials: a key set to `undefined` is removed. Then calculateAllFinancials
    * is called with the project's gateNumber to recompute PV, ECV, PI, etc.
    *
    * IMPORTANT: Do not include derived fields (pv, ecv, productivityIndex, etc.)
    * in the patch — they will be overwritten by the recalculation.
    */
-  updateFinancials: (projectId: string, patch: Partial<ProjectFinancials>) => void;
+  updateFinancials: (projectId: string, patch: Patch<ProjectFinancials>) => void;
 
   /**
    * Compute and store Fuzzy Pay-Off results on a project's financials.
@@ -66,7 +67,7 @@ export const createPrismFinancialSlice: StateCreator<AppStore, [], [], PrismFina
 
   updateFinancials: (projectId, patch) =>
     updateProject(set, projectId, (project) => {
-      Object.assign(project.financials, patch);
+      applyPatch<ProjectFinancials>(project.financials, patch);
     }),
 
   updateFuzzyPayoff: (projectId, inputs) => {

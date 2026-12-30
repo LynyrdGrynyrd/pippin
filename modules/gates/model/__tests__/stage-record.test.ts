@@ -4,7 +4,7 @@ import { EVEN_PROBABILITIES, type NewProjectProbabilities, type PrismProject } f
 import { decisionOutcome, gateSnapshot } from '../decision-outcome';
 import type { GateReviewDecision, GateReviewRecord } from '../gate-review';
 import type { PostLaunchReview } from '../post-launch-review';
-import { allowedRange, compareStage, stageRecordText, stageRecords, type StageRecord } from '../stage-record';
+import { allowedRange, compareStage, launchReferenceRecord, launchReferenceText, stageRecordText, stageRecords, type StageRecord } from '../stage-record';
 
 /** Pf .9, Pd .8, Pv .7, Pc .6: each stage's estimate can be told from the others. */
 const ENTERED: NewProjectProbabilities = {
@@ -181,6 +181,62 @@ describe('stageRecords: which estimates are compared', () => {
   it.each(['technical', 'market', undefined] as const)('counts a Kill for reason %s as stopped', (killReason) => {
     const record = recordOf({ ...killed, ...(killReason ? { killReason } : {}) }, [GO_3])['Development']!;
     expect(record).toMatchObject({ stopped: 1, stoppedForOtherReasons: 0, compared: { chances: [0.8], gotThrough: 0, stillIn: 0 } });
+  });
+});
+
+describe('launchReferenceRecord', () => {
+  /** A project whose names like it had odds of 65%, saved at noon on `day`. */
+  const kept = (day: string, change: Partial<PrismProject> = {}): PrismProject => makeProject({
+    ...change,
+    financials: { ...makeProject().financials, launchReference: { answers: {}, launch: 0.65, survival: 0.5, version: '1', at: `${day}T12:00:00.000Z` } },
+  });
+  const seen = (project: PrismProject, reviews: GateReviewRecord[] = []) => {
+    const { chances, ...counts } = launchReferenceRecord([project], reviews);
+    return { of: chances.length, ...counts };
+  };
+  const REACHED = { of: 1, gotThrough: 1, stillIn: 0 };
+  const STOPPED = { of: 1, gotThrough: 0, stillIn: 0 };
+  const LEFT_OUT = { of: 0, gotThrough: 0, stillIn: 0 };
+  const KILLED = { status: 'killed', killedAt: '2025-12-01T12:00:00.000Z' } as const;
+
+  it('counts who reached Launch, who stopped and who is still on the way, with the odds each was given', () => {
+    const projects = [
+      kept('2025-01-01'),
+      kept('2025-01-01', { id: 'held', status: 'on-hold' }),
+      kept('2025-01-01', { id: 'killed', ...KILLED }),
+      kept('2025-01-01', { id: 'launched', stage: 'launch', stageChangedAt: '2026-01-01T12:00:00.000Z' }),
+      makeProject({ id: 'without' }),
+    ];
+    const record = launchReferenceRecord(projects, []);
+    expect(record).toEqual({ chances: [0.65, 0.65, 0.65, 0.65], gotThrough: 1, stillIn: 2 });
+    expect(launchReferenceText(record)).toBe('1 reached Launch, 1 stopped, 2 still on the way');
+    expect(launchReferenceText({ chances: [0.65], gotThrough: 1, stillIn: 0 })).toBe('1 reached Launch');
+  });
+
+  it('takes the first day a record shows Launch, and leaves out a reference saved on it or after', () => {
+    const launched = { stage: 'post-launch', gateNumber: 5 } as const;
+    expect(seen(kept('2026-06-09', launched), [GO_5])).toEqual(REACHED);
+    expect(seen(kept('2026-06-10', launched), [GO_5])).toEqual(LEFT_OUT);
+    // Sent back and launched again: the first time told.
+    expect(seen(kept('2026-08-01', launched), [GO_5, review('go', 5, '2026-09-10')])).toEqual(LEFT_OUT);
+    expect(seen(kept('2026-06-05', { ...launched, actualLaunchDate: '2026-06-01' }), [GO_5])).toEqual(LEFT_OUT);
+    // The move into Launch itself, with no gate; the later move into post-launch says nothing of that day.
+    expect(seen(kept('2026-01-01', { stage: 'launch', stageChangedAt: '2026-01-01T15:00:00.000Z' }))).toEqual(LEFT_OUT);
+    expect(seen(kept('2026-01-01', { ...launched, stageChangedAt: '2026-05-01T12:00:00.000Z' }))).toEqual(LEFT_OUT);
+  });
+
+  it('counts a Kill for any reason, as the filings do, unless the project went elsewhere or was already killed', () => {
+    expect(seen(kept('2025-01-01', { ...KILLED, killReason: 'priorities' }))).toEqual(STOPPED);
+    expect(seen(kept('2025-01-01', { ...KILLED, killReason: 'spun-out' }))).toEqual(LEFT_OUT);
+    expect(seen(kept('2025-12-02', KILLED))).toEqual(LEFT_OUT);
+    // Killed after it had reached the market.
+    expect(seen(kept('2025-01-01', { ...KILLED, stage: 'launch', stageChangedAt: '2025-11-01T12:00:00.000Z' }))).toEqual(REACHED);
+  });
+
+  it('leaves out projects no launch was the end of', () => {
+    expect(seen(kept('2025-01-01', { trackType: 'technology-development', processVariant: 'td' }))).toEqual(LEFT_OUT);
+    expect(seen(kept('2025-01-01', { trackType: 'ai-adoption', processVariant: 'rapid' }))).toEqual(LEFT_OUT);
+    expect(seen(kept('2025-01-01', { status: 'completed', completedAt: '2025-05-01T12:00:00.000Z' }))).toEqual(LEFT_OUT);
   });
 });
 

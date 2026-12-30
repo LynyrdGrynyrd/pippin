@@ -6,9 +6,11 @@ import { SectionHeader } from '@/shared/components/SectionHeader';
 import { Button } from '@/shared/ui/button';
 import { Label } from '@/shared/ui/label';
 import { formatDate, formatPercent, fractionToPercent } from '@/shared/lib/format-utils';
+import type { Patch } from '@/shared/lib/patch';
 import { PS_PC_PT_LABEL, probabilityPatch, derivedSuccess, estimateSource, type GroupEstimate, type ProjectFinancials } from '@/modules/financials/model';
 import { isProductProject } from '@/modules/projects/model';
 import type { EstimatedProject } from './GroupEstimateDialog';
+import { LaunchReferenceField } from './LaunchReferenceField';
 import { EstimatePcDialog, EstimatePtDialog } from './ProbabilityEstimators';
 import { PercentField } from './saved-field';
 
@@ -40,8 +42,8 @@ type Probabilities = Partial<Pick<ProjectFinancials, (typeof PROBABILITIES)[numb
  */
 export const ProbabilityInputs = memo(function ProbabilityInputs({ project, onUpdate, onUpdateStored }: {
   project: EstimatedProject;
-  onUpdate: (patch: Partial<ProjectFinancials>) => void;
-  onUpdateStored: (patch: Partial<ProjectFinancials>) => Promise<boolean>;
+  onUpdate: (patch: Patch<ProjectFinancials>) => void;
+  onUpdateStored: (patch: Patch<ProjectFinancials>) => Promise<boolean>;
 }) {
   const { financials } = project;
   // Cooper's Tables 1 and 2 (2023): each dialog starts afresh, from the project's current Pv.
@@ -106,6 +108,9 @@ export const ProbabilityInputs = memo(function ProbabilityInputs({ project, onUp
             <dd className="mt-1 text-sm font-medium tabular-nums" data-testid="ps-derived-display">{formatPercent(ps * 100)}</dd>
           </div>
         </dl>
+        {isProductProject(project) && (
+          <LaunchReferenceField reference={financials.launchReference} onUpdate={onUpdate} onUpdateStored={onUpdateStored} />
+        )}
         {estimating === 'pc' && (
           <EstimatePcDialog
             open

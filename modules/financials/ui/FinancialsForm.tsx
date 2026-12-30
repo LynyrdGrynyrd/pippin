@@ -1,6 +1,7 @@
 'use client';
 
 import type { ProjectFinancials } from '@/modules/financials/model';
+import type { Patch } from '@/shared/lib/patch';
 import type { CashFlow } from './cash-flow-grid';
 import { CashFlowTable } from './CashFlowTable';
 import { CostTable } from './CostTable';
@@ -11,9 +12,9 @@ export interface FinancialsFormProps {
   project: EstimatedProject;
   /** The gate the costs still ahead count from: the one whose ECV formula applies (`ecvGate`), or 6 once launched. */
   gate: number;
-  onUpdate: (patch: Partial<ProjectFinancials>) => void;
+  onUpdate: (patch: Patch<ProjectFinancials>) => void;
   /** `onUpdate`, resolving to whether the project holds the edit once it is saved. */
-  onUpdateStored: (patch: Partial<ProjectFinancials>) => Promise<boolean>;
+  onUpdateStored: (patch: Patch<ProjectFinancials>) => Promise<boolean>;
   onEditCashFlows: (edit: (current: readonly CashFlow[]) => CashFlow[]) => void;
 }
 
