@@ -150,14 +150,14 @@ test.describe('Financials', { tag: '@engines' }, () => {
       await question.click();
       await page.getByRole('option').nth(1).click();
     }
-    const odds = await dialog.getByText(/^\d+% reached the market$/).textContent();
+    const odds = await dialog.getByText(/^\d+% reached the market \(all names: \d+%\)$/).textContent();
     await save.click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Change answers' })).toBeFocused();
 
     const holds = async () => {
       await expect(page.getByText(odds!, { exact: true })).toBeVisible();
-      await expect(page.getByText(/^\d+% of those were still registered 7\.5 years later$/)).toBeVisible();
+      await expect(page.getByText(/^\d+% of those were still registered 7\.5 years later \(all names: \d+%\)$/)).toBeVisible();
       await expect(page.getByRole('link', { name: 'How accurate is this?' })).toHaveAttribute('href', '/methodology/launch-odds');
       await expect(ecv).toBeVisible();
       expect(await values()).toEqual(before);

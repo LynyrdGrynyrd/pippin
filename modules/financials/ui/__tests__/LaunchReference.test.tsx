@@ -70,15 +70,15 @@ describe('Names like this one', () => {
     for (const name of ['Product type', 'Company', 'Trademarks filed before']) expect(question(name)).toHaveTextContent('Choose');
     await choose(user, 'Product type', 'Cosmetics');
     await choose(user, 'Company', 'US LLC');
-    expect(odds).toHaveTextContent('— reached the market— of those were still registered 7.5 years later');
+    expect(odds).toHaveTextContent('— reached the market (all names: 50%)— of those were still registered 7.5 years later (all names: 50%)');
     expect(save()).toBeDisabled();
 
     await choose(user, 'Trademarks filed before', '5 to 19');
-    expect(odds).toHaveTextContent('75% reached the market50% of those were still registered 7.5 years later');
+    expect(odds).toHaveTextContent('75% reached the market (all names: 50%)50% of those were still registered 7.5 years later');
     await choose(user, 'Company', 'Company abroad');
     expect(odds).toHaveTextContent('50% reached the market');
     await choose(user, 'Product type', 'Machines');
-    expect(odds).toHaveTextContent('25% reached the market75% of those');
+    expect(odds).toHaveTextContent('25% reached the market (all names: 50%)75% of those');
   });
 
   it('is saved by itself: it fills no chance, offers no Use, and moves the focus to the button that took its place', async () => {
@@ -146,14 +146,14 @@ describe('Names like this one', () => {
     const old = reference({ launch: 0.31, survival: 0.92, version: 'last year' });
     show(projectWith(old));
     const shown = await block();
-    expect(shown).toHaveTextContent('75% reached the market50% of those');
+    expect(shown).toHaveTextContent('75% reached the market (all names: 50%)50% of those');
     expect(financials().launchReference).toEqual(old);
   });
 
   it('shows a question the table has changed since as not answered', async () => {
     const { user } = show(projectWith(reference({ answers: { ...ANSWERS, productType: '99', gone: 'x' } })));
     const shown = await block();
-    expect(shown).toHaveTextContent('— reached the market— of those');
+    expect(shown).toHaveTextContent('— reached the market (all names: 50%)— of those');
     expect(shown).toHaveTextContent('Not answered: Product type');
     expect(shown).not.toHaveTextContent(/ of \S+ names for /);
     await user.click(screen.getByRole('button', { name: 'Change answers' }));

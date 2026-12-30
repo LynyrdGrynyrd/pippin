@@ -15,6 +15,7 @@ export const LAUNCH_REFERENCE_TEXT = {
   title: 'Names like this one',
   launch: 'reached the market',
   survival: 'of those were still registered 7.5 years later',
+  average: (percent: string) => `all names: ${percent}`,
   counted: (reached: string, names: string, productType: string, filings: string) =>
     `${reached} of ${names} names for ${productType}, from companies with ${filings} earlier filings, reached the market`,
   caveat: 'This counts names put to use, not products that made money.',
