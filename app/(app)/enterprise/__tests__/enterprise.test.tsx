@@ -175,6 +175,7 @@ it('opens a saved launch reference first, keeps unanswered projects blank and li
   expect(screen.getByRole('link', { name: 'How accurate is this?' })).toHaveAttribute('href', '/methodology/launch-odds');
   fireEvent.change(screen.getByLabelText('Product name'), { target: { value: first!.id } });
   expect(section).not.toHaveTextContent('65%');
+  expect(within(section).getByRole('heading', { name: first!.name })).toBeVisible();
   expect(section).toHaveTextContent('Names like this one');
   act(() => useStore.setState({ loadFailures: ['projects'] }));
   expect(screen.queryByRole('region', { name: 'Launch odds' })).toBeNull();

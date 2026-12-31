@@ -169,6 +169,7 @@ function AssignmentImpact({ draft, plan, projects }: {
     if (!peak || load.needed > peak.needed) peak = load;
   }
   if (!peak) return null;
+  const project = peak.assignments.find(({ assignment }) => assignment.id === draft.id)?.project;
   return (
     <div className="flex flex-col gap-1 rounded-md border bg-card p-3 text-sm tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -177,6 +178,7 @@ function AssignmentImpact({ draft, plan, projects }: {
           {peak.short ? `${peak.short} h short` : 'Within capacity'}
         </StatusBadge>
       </div>
+      <span className="wrap-anywhere">{peak.person.name} · {project?.name}</span>
       <span>{peak.needed} h needed · {peak.person.availableHours} h available</span>
     </div>
   );

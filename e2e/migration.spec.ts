@@ -8,8 +8,15 @@ test('a disputed development estimate requires a choice and links back to the im
   await page.getByRole('button', { name: 'Try fictional files' }).click();
   const review = page.getByRole('button', { name: 'Review changes' });
   await expect(review).toBeDisabled();
-  await page.getByRole('radio', { name: '$180,000' }).check();
-  await review.click();
+  const chosen = page.getByRole('radio', { name: '$180,000' });
+  await chosen.check();
+  await review.press('Enter');
+  const preview = page.getByRole('alertdialog');
+  await expect(preview.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(review).toBeFocused();
+  await expect(chosen).toBeChecked();
+  await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Add and update' }).click();
   await expect(page.getByRole('heading', { name: 'Imported sources' })).toBeVisible();
   await page.reload();

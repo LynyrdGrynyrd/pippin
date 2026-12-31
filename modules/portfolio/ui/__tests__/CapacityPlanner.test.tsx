@@ -60,6 +60,7 @@ describe('CapacityPlanner', () => {
     await user.click(within(clashes).getByRole('button', { name: /Adjust Kenji Watanabe on Laser/ }));
     const dialog = within(await screen.findByRole('dialog', {}, { timeout: 5_000 }));
     const impact = dialog.getByRole('status');
+    expect(impact).toHaveTextContent('Kenji Watanabe · Laser-Marking Additive for Dark Polymers');
     expect(impact).toHaveTextContent('8 h short');
     expect(impact).toHaveTextContent('40 h needed');
     expect(impact).toHaveTextContent('32 h available');

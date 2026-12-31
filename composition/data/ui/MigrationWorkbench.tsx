@@ -151,6 +151,7 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
   const [request, setRequest] = useState<CsvUpdate | ImportProblems | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const preparing = useRef(false);
   const review = reviewedRows(batch, choices);
   const selected = [...review.evidence.values()].reduce((sum, sources) => sum + new Set(sources.map((item) => item.field)).size, 0);
   const section = useRef<HTMLElement>(null);
@@ -168,6 +169,9 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
   }
 
   async function preview() {
+    // Keep the opener focusable for Cancel while guarding even clicks before the busy state renders.
+    if (preparing.current) return;
+    preparing.current = true;
     setBusy(true);
     setError('');
     try {
@@ -178,6 +182,7 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare the project changes.');
     } finally {
+      preparing.current = false;
       setBusy(false);
     }
   }
@@ -226,7 +231,13 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
           </details>
         ))}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button ref={submit} disabled={busy || !!review.conflicts || !review.evidence.size} onClick={preview} className="sm:self-end">
+        <Button
+          ref={submit}
+          disabled={!!review.conflicts || !review.evidence.size}
+          aria-disabled={busy || undefined}
+          onClick={preview}
+          className="aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:self-end"
+        >
           {busy ? 'Checking changes…' : 'Review changes'}
         </Button>
       </div>

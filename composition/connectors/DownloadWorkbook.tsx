@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { dataProblem } from '@/composition/data/data-problem';
@@ -39,9 +39,12 @@ export function DownloadWorkbook({ projects, includeSources }: {
   projects?: ReturnType<typeof connectorExamples>['projects'];
   includeSources?: boolean;
 }) {
+  const preparing = useRef(false);
   const [busy, setBusy] = useState(false);
 
   async function download() {
+    if (preparing.current) return;
+    preparing.current = true;
     setBusy(true);
     try {
       const { projectWorkbook } = await import('./workbook');
@@ -62,12 +65,20 @@ export function DownloadWorkbook({ projects, includeSources }: {
     } catch {
       toast.error('Could not prepare the workbook. Refresh the page and try again.');
     } finally {
+      preparing.current = false;
       setBusy(false);
     }
   }
 
   return (
-    <Button type="button" onClick={download} disabled={busy} aria-busy={busy} variant={projects ? 'outline' : 'default'} className="h-auto whitespace-normal">
+    <Button
+      type="button"
+      onClick={(event) => { if (event.detail <= 1) void download(); }}
+      aria-busy={busy}
+      aria-disabled={busy}
+      variant={projects ? 'outline' : 'default'}
+      className="h-auto min-h-10 whitespace-normal aria-disabled:opacity-50"
+    >
       <Download aria-hidden="true" /> {busy ? 'Preparing workbook…' : projects ? 'Download sample workbook' : 'Download portfolio workbook'}
     </Button>
   );

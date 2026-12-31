@@ -21,8 +21,8 @@ export default function EnterprisePage() {
         title="Enterprise"
         label={<StatusBadge tone="info">{team ? 'Team workspace' : 'Browser only'}</StatusBadge>}
         actions={<>
-          <Button asChild variant="outline" className="px-3"><Link href="/migration"><Files aria-hidden /> Review sources</Link></Button>
-          <Button asChild className="px-3"><Link href="/portfolio/review"><Presentation aria-hidden /> Open review</Link></Button>
+          <Button asChild variant="outline" className="px-2 sm:px-3"><Link href="/migration"><Files aria-hidden /> Review sources</Link></Button>
+          <Button asChild className="px-2 sm:px-3"><Link href="/portfolio/review"><Presentation aria-hidden /> Open review</Link></Button>
         </>}
       />
       <HydrationGate>

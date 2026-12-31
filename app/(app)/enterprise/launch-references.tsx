@@ -37,6 +37,7 @@ export function LaunchReferences() {
           </Button>
         </div>
         <div className="grid min-w-0 gap-2 border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5" aria-live="polite" aria-atomic="true">
+          <h3 className="font-semibold wrap-anywhere">{project.name}</h3>
           {reference ? (
             <>
               <p><strong className="text-2xl tabular-nums">{formatPercent(reference.launch * 100, 0)}</strong> {text.launch}</p>
@@ -44,7 +45,7 @@ export function LaunchReferences() {
               <p className="text-muted-foreground [overflow-wrap:anywhere]">Saved {formatDate(reference.at)} · Model {reference.version}</p>
             </>
           ) : (
-            <p><strong>No estimate saved.</strong> Open <strong>{text.title}</strong> in Financials to add one.</p>
+            <p>No estimate saved. Open <strong>{text.title}</strong> in Financials to add one.</p>
           )}
           <p>{text.caveat} <TermText>These estimates never change Pc, ECV or funding rank.</TermText></p>
           <Link href="/methodology/launch-odds" className="w-fit underline underline-offset-2 hover:text-primary">{text.accuracy}</Link>
