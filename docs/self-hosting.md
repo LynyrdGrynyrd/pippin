@@ -125,7 +125,9 @@ A restore brings back that day's accounts too. Someone you removed since is a me
 
 **Compatibility.** Migrations 0063–0065 added scenario settings, idea promotion choices and portfolio snapshots. Migration 0066 separates team history from portfolio settings. Pippin runs pending migrations in order on startup.
 
-Browser and team JSON exports use data format 1.11.0, shown in the file's `_version`. The data a browser stores carries the same number. Reload any older tabs before editing. Older builds refuse newer formats. For a browser rollback, keep an export from before the update and use a fresh profile to try the older build.
+Browser and team JSON exports use data format 1.12.0, shown in the file's `_version`. The data a browser stores carries the same number. Reload any older tabs before editing. Older builds refuse newer formats. For a browser rollback, keep an export from before the update and use a fresh profile to try the older build.
+
+The [enterprise pilot](enterprise.md) adds weekly staffing and source excerpts to exports. Protect them like the source documents. Team audit history, accounts and access settings require a full database backup. See [hosting several companies](enterprise-hosting.md) for the separate deployments and identity settings.
 
 Before migrating a file database with accounts the server also makes `/data/backups/before-<version>.db`. Allow the size of the database plus 50 MB of free disk space. If the copy fails, migration stops. Check `docker compose logs app`. A later migration using the same package version can replace that file.
 

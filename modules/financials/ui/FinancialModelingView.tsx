@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { FinancialsForm } from './FinancialsForm';
@@ -86,6 +87,12 @@ export function FinancialModelingView({ projectId }: FinancialModelingViewProps)
       <ProjectHeader project={project} current="financials" />
 
       <EcvDashboard project={project} />
+
+      {!!financials.importEvidence?.length && (
+        <Link href={`/migration#${encodeURIComponent('sources-' + project.id)}`} className="self-start text-sm text-primary underline underline-offset-4 print:hidden">
+          Review imported sources
+        </Link>
+      )}
 
       <Tabs defaultValue="ecv">
         {/* On a phone the tabs scroll sideways; each tab is focusable, so the keyboard reaches them all. */}

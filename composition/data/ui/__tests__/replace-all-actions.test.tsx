@@ -668,10 +668,11 @@ describe('replace-all actions', () => {
     expect(await localStorageDAL.objectives.list()).toEqual([]);
   });
 
-  it('Clear All keeps the settings of a portfolio of their own', async () => {
+  it('Clear All keeps the configuration of a portfolio of their own and removes its people and assignments', async () => {
     await replaceAll({ ...EVERY_OTHER_ENTITY, projects: materials.projects, ideas: [], portfolio: { ...materials.portfolio, id: 'my-portfolio' } });
     await loadStore();
-    const own = useStore.getState().portfolioSettings;
+    const { capacityPlan, ...own } = useStore.getState().portfolioSettings;
+    expect(capacityPlan?.assignments.length).toBeGreaterThan(0);
     const user = userEvent.setup({ applyAccept: false });
 
     await ACTIONS.find((action) => action.name === 'Clear All')!.open(user);

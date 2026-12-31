@@ -102,6 +102,10 @@ const COLUMNS = [
 ] as const;
 type Column = (typeof COLUMNS)[number];
 
+// The migration preview uses the same dialect, project identity and number formats as the final import.
+export { COLUMNS as CSV_COLUMNS, findSeparator, nameKey as csvNameKey, parseAmount, parseCsv, parseProbability, withDecimalPoint };
+export type { Column as CsvColumn };
+
 const DATE_COLUMNS = ['start_date', 'next_gate_date', 'target_launch_date'] as const;
 const PROBABILITY_COLUMNS = ['prob_development', 'prob_commercial_success', 'prob_validation', 'prob_feasibility'] as const;
 const COST_COLUMNS = [

@@ -11,6 +11,10 @@ declare namespace NodeJS {
     readonly PIPPIN_DB?: string;
     readonly PIPPIN_DB_TOKEN?: string;
     readonly PIPPIN_SITE_URL?: string;
+    readonly PIPPIN_OIDC_ISSUER?: string;
+    readonly PIPPIN_OIDC_CLIENT_ID?: string;
+    readonly PIPPIN_OIDC_CLIENT_SECRET?: string;
+    readonly PIPPIN_DIRECTORY_TOKEN?: string;
     // Netlify's, of a site it hosts.
     readonly SITE_ID?: string;
     readonly URL?: string;
@@ -24,5 +28,13 @@ declare namespace NodeJS {
     readonly CI?: string;
     readonly PLAYWRIGHT_BASE_URL?: string;
     readonly PLAYWRIGHT_CHROMIUM_PATH?: string;
+    // Local connector runner. These stay out of browser bundles.
+    readonly PIPPIN_API_TOKEN?: string;
+    readonly JIRA_SITE_URL?: string;
+    readonly JIRA_ACCOUNT_EMAIL?: string;
+    readonly JIRA_API_TOKEN?: string;
+    readonly TEAMS_WORKFLOW_URL?: string;
+    readonly SAP_SITE_URL?: string;
+    readonly SAP_ACCESS_TOKEN?: string;
   }
 }

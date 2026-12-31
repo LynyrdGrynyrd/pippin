@@ -38,7 +38,7 @@ const PASSKEY_NOT_USED = 'No passkey was used. Sign in with your password, or tr
 const isCeremonyFailure = (code: string | undefined) => code === 'AUTH_CANCELLED' || code?.startsWith('ERROR_') === true;
 
 /** `signUpOpen`: the owner's account does not exist yet, so the sign-up link can lead somewhere. */
-export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
+export function SignInForm({ signUpOpen, companyEnabled }: { signUpOpen: boolean; companyEnabled?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { pending: isLoading, run } = usePending();
@@ -53,6 +53,21 @@ export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
     resolver: zodResolver(signInSchema),
     defaultValues: { email: '', password: '' },
   });
+
+  function signInWithCompany() {
+    return run(async () => {
+      setFormError(null);
+      try {
+        const result = await authClient.signIn.social({
+          provider: 'company',
+          callbackURL: safeCallbackUrl(searchParams.get('callbackUrl')),
+        });
+        if (result.error) setFormError('Company sign-in is unavailable. Check with your administrator.');
+      } catch {
+        setFormError('Could not reach the sign-in service. Please try again.');
+      }
+    });
+  }
 
   async function onSubmit(data: SignInFormData) {
     await run(async () => {
@@ -100,6 +115,11 @@ export function SignInForm({ signUpOpen }: { signUpOpen: boolean }) {
         <PageHeader title="Sign in" />
       </CardHeader>
       <CardContent>
+        {companyEnabled && (
+          <Button type="button" onClick={signInWithCompany} aria-disabled={isLoading} className={`mb-5 w-full ${PENDING_CLASS}`}>
+            Sign in with your company
+          </Button>
+        )}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>

@@ -110,9 +110,14 @@ export function demoSnapshot(demo: DemoSet): ReplaceAllSnapshotInput {
   };
 }
 
-/** No portfolio content: Start Fresh and Clear All. OKRs are content, so they go; buckets and gate templates are configuration and stay. */
+/** The people and their work belong to the project list being replaced. */
+function withoutStaffing({ capacityPlan: _plan, ...settings }: Portfolio['settings']) {
+  return settings;
+}
+
+/** No portfolio content: Start Fresh and Clear All. Buckets and gate templates are configuration and stay. */
 export function emptySnapshot(portfolioSettings: Portfolio['settings']): ReplaceAllSnapshotInput {
-  const { okrs: _okrs, ...settings } = portfolioSettings;
+  const { okrs: _okrs, ...settings } = withoutStaffing(portfolioSettings);
   return {
     projects: [],
     ideas: [],
@@ -138,7 +143,7 @@ export function csvSnapshot(
   return {
     projects,
     ideas: [],
-    portfolio: { ...makeEmptyPortfolio(portfolioSettings), id: portfolioId },
+    portfolio: { ...makeEmptyPortfolio(withoutStaffing(portfolioSettings)), id: portfolioId },
     gateReviews: [],
     postLaunchReviews: [],
     scenarios: [],
@@ -148,7 +153,7 @@ export function csvSnapshot(
 
 /** A JSON export, all of it, with an empty portfolio when the file has none. */
 export function jsonSnapshot(data: ImportedData, portfolioSettings: Portfolio['settings']): ReplaceAllSnapshotInput {
-  const portfolio = data.portfolio ?? makeEmptyPortfolio(portfolioSettings);
+  const portfolio = data.portfolio ?? makeEmptyPortfolio(withoutStaffing(portfolioSettings));
   return {
     projects: data.projects,
     ideas: data.ideas,

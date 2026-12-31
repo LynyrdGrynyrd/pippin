@@ -166,6 +166,13 @@ test.describe('Financials', { tag: '@engines' }, () => {
     await page.reload();
     await holds();
 
+    await page.goto('/enterprise');
+    const references = page.getByRole('region', { name: 'Launch odds' });
+    await expect(references.getByLabel('Product name')).toHaveValue('proj-robo-picker');
+    await expect(references).toContainText(odds!.split(' (')[0]!);
+    await references.getByRole('link', { name: 'Open financials' }).click();
+    await holds();
+
     await page.getByRole('button', { name: 'Remove Names like this one' }).click();
     await expect(open).toBeFocused();
     await page.reload();

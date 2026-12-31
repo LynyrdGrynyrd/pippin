@@ -6,6 +6,7 @@ import { RefusedWrite, TooManyToday } from '@/composition/data/api/refused-write
 import { createDrizzleDAL, type ServerDAL } from '@/composition/data/dal-server';
 import { findProject, notPrism, summaries } from '@/composition/mcp/portfolio-answers';
 import type { Db } from '@/db/client';
+import { auditScope } from '@/db/audit';
 import { agentChanges, apiTokens, user } from '@/db/schema';
 import type { IdeaModel } from '@/modules/ideas/model/idea-model';
 import { DEFAULT_PS_MODEL, calculateAllPrism, toCriterionScores } from '@/modules/prism/model';
@@ -78,7 +79,7 @@ async function change(
 ): Promise<WriteAnswer> {
   if (!caller.mayWrite) throw new RefusedWrite(403, 'This token only reads. A token that also writes is made in Settings, API.');
   const requestKey = createHash('sha256').update(JSON.stringify([caller.tokenId, tool, input])).digest('hex');
-  const { row, repeated } = await db.transaction(async (tx) => {
+  const { row, repeated } = await auditScope.run({ actor: `api:${caller.userId}` }, () => db.transaction(async (tx) => {
     // By the token, so that one revoked since the call came in changes nothing.
     const [member] = await tx.select({ name: user.name, email: user.email, role: user.role }).from(apiTokens).innerJoin(user, eq(user.id, apiTokens.userId)).where(eq(apiTokens.id, caller.tokenId));
     if (!member) throw new RefusedWrite(403, 'This token was revoked.');
@@ -111,7 +112,7 @@ async function change(
       })
       .returning();
     return { row: made!, repeated: false };
-  });
+  }));
   // The change stands: when another record cannot be read, the figures are left out and it is no error.
   const figures = tool === 'add_idea' ? null : await readPortfolio(createDrizzleDAL(db)).catch(() => null);
   return {

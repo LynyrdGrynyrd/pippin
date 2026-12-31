@@ -66,6 +66,11 @@ const LINK_ID = 'password-link:';
 const linksMadeBy = (id: string) => like(verification.id, `${LINK_ID}${id}:%`);
 const linkFor = (id: string) => and(eq(verification.value, id), like(verification.id, `${LINK_ID}%`));
 
+/** Retire a pending password link before issuing another one or changing the member's email. */
+export async function revokePasswordLink(tx: Pick<Db, 'delete'>, id: string) {
+  await tx.delete(verification).where(linkFor(id));
+}
+
 /** Under what /reset-password looks a token up: Better Auth's 'hashed' (`storeIdentifier` in platform/auth/auth.ts). */
 const storedAs = (token: string) => createHash('sha256').update(`reset-password:${token}`).digest('base64url');
 
@@ -86,7 +91,7 @@ export async function createPasswordLink(
     if (!mayChange(await directorIds(tx), actorId)) return 'not-director';
     const [member] = await tx.select({ id: user.id }).from(user).where(eq(user.id, id));
     if (!member) return 'not-found';
-    await tx.delete(verification).where(linkFor(id));
+    await revokePasswordLink(tx, id);
     await tx.insert(verification).values({
       id: `${LINK_ID}${actorId ?? 'server'}:${randomUUID()}`,
       identifier: storedAs(token),

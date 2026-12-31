@@ -196,6 +196,33 @@ test.describe('DB mode', () => {
     await stranger.close();
   });
 
+  test('a director can follow a project by name in audit history and return to recent sign-ins', async ({ browser }) => {
+    if (!ownerSession) throw new Error('runs after the invite test, which signs the director in');
+    const context = await browser.newContext({ storageState: ownerSession });
+    try {
+      const page = await context.newPage();
+      await page.goto('/enterprise');
+      const history = page.getByRole('region', { name: 'Audit history' });
+      const project = history.getByRole('combobox', { name: 'Project' });
+      await expect(project).toBeVisible();
+      const [recordId] = await project.selectOption({ label: 'E2E Low-Haze Film' });
+      expect(recordId).toBeTruthy();
+      await expect(history.getByLabel('Record ID')).toHaveValue(recordId!);
+      const view = history.getByRole('button', { name: 'View changes' });
+      await view.click();
+      const entries = history.getByRole('listitem');
+      const update = entries.filter({ hasText: 'update · projects' }).first();
+      await expect(update).toContainText('E2E Owner');
+      await expect(update).toContainText('E2E Low-Haze Film');
+      await expect(entries.filter({ hasNotText: recordId! })).toHaveCount(0);
+      await history.getByRole('button', { name: 'Clear filter' }).click();
+      await view.click();
+      await expect(entries.filter({ hasText: 'Signed in' }).filter({ hasText: 'E2E Owner' }).first()).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
   // PRISM scores live on the project, whose save took edit:projects, so an evaluator's scores
   // were refused (403) and lost on reload.
   test('an evaluator scores PRISM, and the score survives a reload', async ({ browser }) => {

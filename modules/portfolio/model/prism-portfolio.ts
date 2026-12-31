@@ -4,6 +4,7 @@
  */
 
 import { PortfolioSnapshotSchema, type SnapshotSummary } from './snapshot-schema';
+import { CapacityPlanSchema } from './capacity';
 import * as z from '@/shared/lib/zod';
 import { DEFAULT_PS_MODEL, PsModelConfigSchema } from '@/modules/prism/model';
 import { OkrSchema, StrategicBucketSchema } from '@/modules/strategy/model';
@@ -41,6 +42,7 @@ export const PortfolioSettingsSchema = z.object({
   portfolioRevenue: z.number().min(0).exactOptional(),
   /** Open projects past which the dashboard warns of gridlock; absent reads as 10. */
   gridlockThreshold: z.number().int().min(1).exactOptional(),
+  capacityPlan: CapacityPlanSchema.exactOptional(),
 });
 
 export type PortfolioSettings = z.output<typeof PortfolioSettingsSchema>;

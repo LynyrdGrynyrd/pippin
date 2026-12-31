@@ -7,7 +7,7 @@
  * nested objects/arrays.
  */
 
-import { sqliteTable, text, integer, real, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, primaryKey, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 
 // ---------------------------------------------------------------------------
 // Better Auth tables
@@ -103,6 +103,22 @@ export const twoFactor = sqliteTable('twoFactor', {
 });
 
 // ---------------------------------------------------------------------------
+// The sole SQLite writer sets the actor inside its transaction and clears it before commit.
+export const auditContext = sqliteTable('auditContext', {
+  id: integer('id').primaryKey(),
+  actor: text('actor').notNull(),
+});
+
+export const auditEvents = sqliteTable('auditEvents', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  actor: text('actor').notNull(),
+  entity: text('entity').notNull(),
+  recordId: text('recordId').notNull(),
+  action: text('action').notNull(),
+  fields: text('fields').notNull(),
+}, (event) => [index('audit_record_history').on(event.recordId, event.id)]);
+
 // Pippin entity tables
 // ---------------------------------------------------------------------------
 

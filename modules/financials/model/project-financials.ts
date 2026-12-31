@@ -103,6 +103,16 @@ export const ProjectFinancialsSchema = z.object({
    * chances above: it fills none of them, it is not Pc, and no result reads it.
    */
   launchReference: LaunchReferenceSchema.exactOptional(),
+  /** Source excerpts as seen at import. Competing values stay alongside the one selected. */
+  importEvidence: z.array(z.object({
+    field: z.string().min(1).max(64),
+    label: z.string().min(1).max(160),
+    file: z.string().min(1).max(255),
+    location: z.string().min(1).max(160),
+    raw: z.string().min(1).max(2000),
+    value: z.string().min(1).max(2000),
+    selected: z.boolean(),
+  })).max(250).exactOptional(),
 
   // -------------------------------------------------------------------------
   // Derived probabilities — computed, not entered directly by user

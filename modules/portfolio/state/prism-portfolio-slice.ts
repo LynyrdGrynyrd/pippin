@@ -6,7 +6,10 @@
  */
 
 import { allows } from '@/platform/auth/permissions';
+import { CapacityPlanSchema, type CapacityPlan } from '@/modules/portfolio/model/capacity';
+import { isActiveProject } from '@/modules/projects/model';
 import { newId } from '@/shared/lib/new-id';
+import { changesBetween } from '@/shared/lib/patch';
 import { tryGetDAL } from '@/composition/store/dal-provider';
 import type { PortfolioSnapshot, SnapshotChange } from '@/modules/portfolio/model/snapshot-schema';
 import { capturePortfolio, snapshotSummary } from '@/modules/portfolio/model/portfolio-snapshot';
@@ -61,6 +64,7 @@ export interface PrismPortfolioSlice {
   updateNpviLookbackYears: (years: number) => Promise<boolean>;
   /** Replace the must-meet and should-meet criteria each gate asks. Recorded reviews keep the ones they answered. */
   updateGateTemplates: (templates: PortfolioSettings['gateTemplates']) => Promise<boolean>;
+  saveCapacityPlan: (plan: CapacityPlan, basedOn: PortfolioView | null) => Promise<boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -171,5 +175,24 @@ export const createPrismPortfolioSlice: StateCreator<AppStore, [], [], PrismPort
       saveSettings((settings) => {
         settings.gateTemplates = templates;
       }),
+
+    saveCapacityPlan: async (plan, basedOn) => {
+      const { viewerRole, prismPortfolio, prismProjects, loadFailures, isHydrated } = get();
+      if (!isHydrated || !allows(viewerRole, 'edit:portfolio-config') || loadFailures.includes('projects') ||
+        loadFailures.includes('portfolio') || prismPortfolio !== basedOn) return false;
+      const result = CapacityPlanSchema.safeParse(plan);
+      if (!result.success) return false;
+      // Released work may stay on the plan, but a new booking needs an open project.
+      const open = new Set(prismProjects.filter(isActiveProject).map((project) => project.id));
+      const previous = new Map(basedOn?.settings.capacityPlan?.assignments.map((work) => [work.id, work]));
+      for (const work of result.data.assignments) {
+        if (open.has(work.projectId)) continue;
+        const before = previous.get(work.id);
+        if (!before || Object.keys(changesBetween(before, work)).length > 0) return false;
+      }
+      return saveSettings((settings) => {
+        settings.capacityPlan = result.data;
+      });
+    },
   };
 };

@@ -470,6 +470,13 @@
       "when": 1798428660241,
       "tag": "0066_separate_portfolio_history",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1798690231871,
+      "tag": "0067_team_audit",
+      "breakpoints": true
     }
   ]
 }
