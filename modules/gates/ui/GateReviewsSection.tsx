@@ -91,7 +91,7 @@ export function GateReviewsSection({
           />
         )}
       </div>
-      {project && reviewsLoaded && <GateDiscussion project={project} after={latestId} disabled={disabled} />}
+      {project && reviewsLoaded && <GateDiscussion key={project.id} project={project} after={latestId} disabled={disabled} />}
       <GateReviewHistory projectId={projectId} disabled={disabled || !canDecide} onFocusLost={focusTitle} />
     </div>
   );

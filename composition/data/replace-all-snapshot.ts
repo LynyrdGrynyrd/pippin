@@ -1,4 +1,5 @@
 import * as z from '@/shared/lib/zod';
+import { importedDiscussion } from '@/modules/gates/model/discussion';
 import { GateReviewRecordSchema } from '@/modules/gates/model/gate-review';
 import { PostLaunchReviewSchema } from '@/modules/gates/model/post-launch-review';
 import { IdeaModelSchema } from '@/modules/ideas/model/idea-model';
@@ -155,7 +156,8 @@ export function csvSnapshot(
 export function jsonSnapshot(data: ImportedData, portfolioSettings: Portfolio['settings']): ReplaceAllSnapshotInput {
   const portfolio = data.portfolio ?? makeEmptyPortfolio(withoutStaffing(portfolioSettings));
   return {
-    projects: data.projects,
+    // A browser has no way to route a team request. The team server separately archives all entries.
+    projects: data.projects.map((project) => importedDiscussion(project, 'browser')),
     ideas: data.ideas,
     // An older file kept revenue and the gridlock threshold beside the portfolio; they are settings now.
     portfolio: withLegacyAnalytics(portfolio, data.analytics),

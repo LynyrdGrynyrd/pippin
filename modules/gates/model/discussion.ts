@@ -3,6 +3,17 @@ import { reviewGate } from './decision-outcome';
 
 export const BROWSER_REVIEWER = 'local-browser';
 
+/** A browser can restore local assignments. No file can authenticate a team member's signature. */
+export function importedDiscussion(project: PrismProject, destination: 'browser' | 'team'): PrismProject {
+  const { gateDiscussion } = project;
+  if (!gateDiscussion?.length) return project;
+  return {
+    ...project,
+    gateDiscussion: gateDiscussion.map((entry) =>
+      destination === 'browser' && entry.author.id === BROWSER_REVIEWER ? entry : { ...entry, imported: true }),
+  };
+}
+
 type Request = DiscussionEntry & { action: Extract<DiscussionEntry['action'], { kind: 'request' }> };
 const isRequest = (entry: DiscussionEntry): entry is Request => entry.action.kind === 'request';
 

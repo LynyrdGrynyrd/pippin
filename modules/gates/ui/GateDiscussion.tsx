@@ -57,11 +57,15 @@ export function GateDiscussion({ project, after, disabled }: { project: PrismPro
   const failed = useStore((s) => s.loadFailures.includes('gateReviews') || s.loadFailures.includes('projects'));
   const post = useStore((s) => s.postDiscussion);
   const [editing, setEditing] = useState<{ intent: Intent; gate: number; after: string | null; version: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [posting, setPosting] = useState<string | null>(null);
+  const busy = posting !== null;
   const [refused, setRefused] = useState(false);
   const saving = useRef(false);
   const panel = useRef<HTMLElement>(null);
-  const thread = discussion(project, after);
+  // The project store is optimistic. Show the answer only once the write has succeeded.
+  const thread = discussion(posting && project.gateDiscussion
+    ? { ...project, gateDiscussion: project.gateDiscussion.filter(({ id }) => id !== posting) }
+    : project, after);
   const { current, history, gate, pending } = thread;
   const member = viewer?.id ?? BROWSER_REVIEWER;
   const director = allows(role, 'edit:projects');
@@ -82,12 +86,13 @@ export function GateDiscussion({ project, after, disabled }: { project: PrismPro
     const context = editing ?? { gate, after, version: project.updatedAt };
     if (!canPost || context.gate === null || saving.current) return;
     saving.current = true;
-    setBusy(true);
+    const id = newId();
+    setPosting(id);
     const stored = await post(project.id, context.version, {
-      id: newId(), gate: context.gate, after: context.after, author, action,
+      id, gate: context.gate, after: context.after, author, action,
     });
     saving.current = false;
-    setBusy(false);
+    setPosting(null);
     if (stored) close();
     else setRefused(true);
   };
@@ -119,7 +124,9 @@ export function GateDiscussion({ project, after, disabled }: { project: PrismPro
       </li>
     );
   };
-  const stale = editing && !busy && (editing.version !== project.updatedAt || editing.after !== after || editing.gate !== gate);
+  const obsolete = editing && 'requestId' in editing.intent && editing.intent.requestId !== pending?.id;
+  const occupied = editing?.intent.kind === 'request' && !!pending;
+  const stale = editing && !busy && (obsolete || occupied || editing.version !== project.updatedAt || editing.after !== after || editing.gate !== gate);
   return (
     <section ref={panel} tabIndex={-1} aria-label="Gate discussion" data-editing={editing || busy ? 'true' : undefined}
       className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 text-sm print:hidden">
@@ -140,11 +147,18 @@ export function GateDiscussion({ project, after, disabled }: { project: PrismPro
       {current.length > 0 && <ol className="divide-y">{current.map((entry) => show(entry, false))}</ol>}
       {(editing?.intent.kind === 'request' || editing?.intent.kind === 'approve') &&
         <p>Approval covers this proposal only. Record the gate decision separately.</p>}
-      {refused && <p role="alert">Could not save. Check the latest discussion and your permissions before retrying.</p>}
-      {stale && <p role="alert">The project changed. Your draft is still here.
-        {editing.gate === gate && editing.after === after &&
-          <Button size="sm" variant="outline" onClick={() => setEditing({ ...editing, version: project.updatedAt })}>Use latest version</Button>}
-      </p>}
+      {busy && <p role="status">Saving…</p>}
+      {refused && !stale && !busy && <p role="alert">Could not save. Check the latest discussion and your permissions before retrying.</p>}
+      {stale && <div className="flex flex-wrap items-center gap-2" role="alert">
+        {obsolete ? 'This proposal is no longer pending. Copy your note before closing.'
+          : occupied ? 'Another proposal is already pending. Copy your draft before closing.'
+            : 'The project changed. Your draft is still here.'}
+        {!obsolete && !occupied && editing.gate === gate && editing.after === after &&
+          <Button size="sm" variant="outline" onClick={() => {
+            setRefused(false);
+            setEditing({ ...editing, version: project.updatedAt });
+          }}>Use latest version</Button>}
+      </div>}
       {editing && <Suspense fallback={<p>Opening…</p>}>
         <DiscussionForm intent={editing.intent} busy={busy} blocked={!!stale || !canPost} onSend={submit} onCancel={close} />
       </Suspense>}

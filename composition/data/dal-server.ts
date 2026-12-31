@@ -34,7 +34,7 @@ import type { Scenario } from '@/modules/scenarios/model/scenario';
 import { byRecorded, type GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { IdeaModel } from '@/modules/ideas/model';
 import { canUndoReview, heldEditRefusal, holdDecisionRefusal } from '@/modules/gates/model/hold-policy';
-import { discussion, discussionRefusal } from '@/modules/gates/model/discussion';
+import { discussion, discussionRefusal, importedDiscussion } from '@/modules/gates/model/discussion';
 import { normalizeRole } from '@/platform/auth/auth-user';
 import { changesStanding, editRefusal, type DiscussionEntry, type PrismProject } from '@/modules/projects/model';
 import type { KeyResult, Objective, ScorecardRater, ScorecardRecord } from '@/modules/strategy/model';
@@ -312,8 +312,7 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
 
       // A database restore or first browser copy cannot vouch for an exported author's identity.
       create(project) {
-        if (!project.gateDiscussion) return projects.create(project);
-        return projects.create({ ...project, gateDiscussion: project.gateDiscussion.map((entry) => ({ ...entry, imported: true })) });
+        return projects.create(importedDiscussion(project, 'team'));
       },
 
       async discuss(id, entry, base, userId) {

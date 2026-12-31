@@ -1,14 +1,21 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { useStore } from '@/composition/store';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
+import type { DiscussionEntry } from '@/modules/projects/model';
 import { seedStore } from '@/composition/testing/seed-store';
 import { resetDALForTests, setDAL } from '@/composition/store/dal-provider';
 import { localStorageDAL } from '@/composition/data/dal-client';
 import { STORAGE_KEYS } from '@/platform/storage/client-storage';
 import { ReviewInbox } from '../ReviewInbox';
 import { GateReviewsSection } from '../GateReviewsSection';
+
+const viewer = { id: 'assigned-reviewer', name: 'Eli' };
+const approvalRequest: DiscussionEntry = {
+  id: 'one', after: null, at: '2025-01-01T00:00:00.000Z', gate: 4,
+  author: { id: 'director', name: 'Drew' }, action: { kind: 'request', text: 'Approve the trial', to: viewer },
+};
 
 function show() {
   return render(<GateReviewsSection projectId="proj-1" gateNumber={3} />);
@@ -70,6 +77,47 @@ describe('Gate discussion', () => {
     fireEvent.click(read);
     expect(await screen.findByRole('button', { name: 'Reply' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Review inbox' })).toBeNull();
+  });
+
+  it('waits for the save before showing an approval and sends a single answer', async () => {
+    const saving = Promise.withResolvers<void>();
+    const appendDiscussion = vi.fn(() => saving.promise);
+    setDAL({ ...localStorageDAL, projects: { ...localStorageDAL.projects, appendDiscussion } });
+    onTestFinished(() => {
+      saving.resolve();
+      resetDALForTests();
+    });
+    useStore.setState({ viewer, viewerRole: 'evaluator', prismProjects: [makeProject({ gateDiscussion: [approvalRequest] })] });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve proposal' }));
+    fireEvent.change(await screen.findByLabelText('Approval note'), { target: { value: 'Tested both batches' } });
+    const confirm = screen.getByRole('button', { name: 'Confirm approval' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(appendDiscussion).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Proposal approved')).toBeNull();
+    await act(async () => saving.resolve());
+    expect(await screen.findByText('Proposal approved')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Approve proposal' })).toBeNull();
+  });
+
+  it('preserves a note for a closed proposal but never offers to retry it on the next revision', async () => {
+    const first = makeProject({ gateDiscussion: [approvalRequest] });
+    useStore.setState({ viewer, viewerRole: 'evaluator', prismProjects: [first] });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve proposal' }));
+    const note = await screen.findByLabelText('Approval note');
+    fireEvent.change(note, { target: { value: 'My comment on the first revision' } });
+    const withdrawal: DiscussionEntry = { ...approvalRequest, id: 'withdrawal', action: { kind: 'withdraw', text: 'Replaced', requestId: 'one' } };
+    const next = makeProject({
+      updatedAt: '2025-03-01T00:00:00.000Z',
+      gateDiscussion: [approvalRequest, withdrawal, { ...approvalRequest, id: 'two' }],
+    });
+    act(() => useStore.setState({ prismProjects: [next] }));
+    expect(screen.queryByRole('button', { name: 'Use latest version' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm approval' })).toBeDisabled();
+    expect(note).toHaveValue('My comment on the first revision');
+    expect(screen.getByRole('alert')).toHaveTextContent(/no longer pending/);
   });
 
   it('does not offer comments or approval requests to viewers', () => {
