@@ -8,6 +8,7 @@ import path from 'node:path';
  */
 const FINE_WITHOUT: Record<string, string> = {
   'modules/projects/ui/project-page/use-project-edit-form.ts': 'ProjectEditForm.tsx carries the mark',
+  'modules/gates/ui/DiscussionForm.tsx': 'GateDiscussion.tsx carries the mark from opening the form through saving it',
   'modules/gates/ui/GateReviewForm.tsx': 'GateReviewDialog.tsx is its dialog',
   'modules/prism/ui/ProjectCanvas.tsx': 'useAutosave takes theirs in by field',
   'modules/prism/ui/ProjectCharterCard.tsx': 'useAutosave takes theirs in by field',
@@ -31,6 +32,7 @@ it('every form over shared data is in a dialog or carries data-editing', () => {
 
 // These copy stored values without a form element, or hold it in another file.
 it.each([
+  'modules/gates/ui/GateDiscussion.tsx',
   'modules/projects/ui/project-page/ProjectEditForm.tsx',
   'modules/financials/ui/saved-field.tsx',
   'modules/financials/ui/FuzzyPayoffTab.tsx',

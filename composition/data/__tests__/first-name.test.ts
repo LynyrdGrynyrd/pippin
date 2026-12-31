@@ -27,7 +27,7 @@ describe('names that people’s data is stored under', () => {
       objectives: `${FIRST_NAME}-objectives`,
       scorecards: `${FIRST_NAME}-scorecards`,
     });
-    const others = ['portfolio-analytics', 'reviewer-name', 'previous-data', 'data-format', 'gate-drafts', 'storage-notice-dismissed', 'app-settings', 'ui-settings', 'welcome-dismissed'];
+    const others = ['portfolio-analytics', 'reviewer-name', 'previous-data', 'data-format', 'gate-drafts', 'storage-notice-dismissed', 'app-settings', 'ui-settings', 'welcome-dismissed', 'workspace-links'];
     expect(new Set(STORED_KEYS)).toEqual(new Set([...Object.values(STORAGE_KEYS), ...others.map((key) => `${FIRST_NAME}-${key}`)]));
   });
 

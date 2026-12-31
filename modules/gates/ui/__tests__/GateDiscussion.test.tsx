@@ -58,7 +58,7 @@ describe('Gate discussion', () => {
     const message = await screen.findByLabelText('Comment');
     fireEvent.change(message, { target: { value: 'Keep the test log' } });
     fireEvent.change(screen.getByLabelText('Mention (optional)'), { target: { value: 'Lin' } });
-    expect(document.querySelector('[data-editing="true"]')).toBeTruthy();
+    expect(message.closest('[data-editing="true"]')).toBe(screen.getByRole('region', { name: 'Gate discussion' }));
     const colleague = { ...old, name: 'Other tab', updatedAt: '2026-09-01T00:00:00.000Z' };
     localStorage.setItem(STORAGE_KEYS.projects, JSON.stringify([colleague]));
     fireEvent.click(screen.getByRole('button', { name: 'Post comment' }));
