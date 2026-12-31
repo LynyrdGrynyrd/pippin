@@ -13,7 +13,7 @@ Each cell gives the median in seconds, followed by the range across five trials.
 | 0.10.0 · team | 3.87 (3.12–10.69) | 6.70 (4.70–10.82) | Unavailable |
 | Pilot · team | 6.30 (4.87–8.08) | 11.67 (10.81–13.53) | 5.04 (3.00–8.13) |
 
-The pilot took longer on both shared tasks in this run, especially in team mode. The host had a four-CPU quota and ran other builds and tests. Load varied considerably. One additional team baseline check timed out waiting for the agenda under load. Repeat on an idle machine, alternating builds, before attributing a difference to code or setting a service target.
+The pilot took longer on both shared tasks in this run, especially in team mode. The host had a four-CPU quota and ran other builds and tests. Load varied considerably. Additional baseline checks timed out at the agenda in both modes. Some team server logs recorded a failed session lookup on both revisions. Repeat on an idle machine, alternating builds, before attributing a difference to code or setting a service target.
 
 The run used Linux, Node 24.22.3 and Playwright with headless Chromium 156.0.8078.79 at 1440 × 900, with service workers blocked. It covers one director and the small built-in portfolio, with no external network, company sign-in or concurrent editing. The [team rehearsal](enterprise-rehearsal.md) covers a separate database workload.
 
@@ -32,6 +32,12 @@ The run used Linux, Node 24.22.3 and Playwright with headless Chromium 156.0.807
 
 The baseline has no **Capacity** link and returned HTTP 404 for `/capacity` in both modes. There is no elapsed time for that task on the baseline. No manual staffing workaround was measured.
 
+## Check the figures
+
+On all four builds, choose **Export CSV** from the pipeline. Match rows by project name. Compare the gate number, TRL, payoff, four costs, four probabilities, ECV, PI, cost still ahead, PRISM score, PRISM estimate of Ps, MRL, customers in qualification and trial counts logged and passed. All 220 cells matched across the four exports, including 203 values and 17 blanks.
+
+The film grade's one-pager showed the same figures in all four builds. These included a **Gate 4 ECV of $8.8M**, Gate 4 PI of 3.26 and $1.2M for Testing. Today's $4.4M ECV was marked provisional with Pd unconfirmed at 50%. This checks displayed precision. The [model comparison](enterprise-figures.md) checks unrounded results separately.
+
 ## Reading old files
 
 The [fictional project table](showcase/pilot-projects.csv) has ten projects. For each project the answer key takes the literal gate number in D, TRL in G, payoff in J, four costs in K through N and four probabilities in O through R. Compare the reader's numeric inputs with that key by project, field, filename, location and value. Count a missing expected match as missed and an extra reading as invented.
@@ -46,6 +52,6 @@ Read four files together. Use the table as CSV and copy it to the **Funding** sh
 | DOCX minutes | 20 | 20 | 0 | 0 |
 | **Total readings** | **260** | **260** | **0** | **0** |
 
-These counts include repeated numbers across files. The check measures the reader before saving or calculating figures. It covers deliberately labelled text, without scans or free-form narratives. The [migration tests](../composition/data/migration/__tests__/gate-files.test.ts) also exercise unsupported units, formulas and missing inputs. The [browser test](../e2e/migration.spec.ts) follows the selected development cost through save and reload and checks the competing source.
+These counts include repeated numbers across files. The check measures the reader before saving or calculating figures. It covers deliberately labelled text, without scans or free-form narratives. The [migration tests](../composition/data/migration/__tests__/gate-files.test.ts) also exercise unsupported units, formulas and missing inputs. In both browser and team modes, the [fictional walkthrough](../e2e/migration.spec.ts) retained Harbor Weave's selected $180,000 estimate and the competing $160,000 source after reload.
 
 No real programme files or independently held answers were available. For a customer trial, have a reviewer prepare the key before import. Include every conflicting answer as a separate entry and check the link to its original location. Record unsupported formats and failed files alongside the counts. Keep the files and answer key out of source control.

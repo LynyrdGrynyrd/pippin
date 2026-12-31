@@ -7,7 +7,12 @@ test('every screen has one name: in the sidebar, in its heading and in the brows
   await page.goto('/dashboard');
   const sidebar = page.getByRole('navigation', { name: 'Main navigation' });
   const links = await sidebar.getByRole('link').evaluateAll((els) => els.map((el) => [el.textContent ?? '', el.getAttribute('href') ?? '']));
-  expect(links).toHaveLength(11);
+  expect(links.map(([, href]) => href)).toEqual([
+    '/dashboard', '/pipeline', '/portfolio/review',
+    '/portfolio', '/capacity', '/scenarios', '/strategy', '/ideas',
+    '/case-study', '/methodology', '/calculators',
+    '/migration', '/enterprise', '/settings',
+  ]);
   for (const [name = '', href = ''] of links) {
     await page.goto(href);
     // The case study's heading goes on with its project.
