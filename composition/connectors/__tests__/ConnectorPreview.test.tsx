@@ -12,10 +12,15 @@ it('lets a visitor download the fictional workbook and inspect all three offline
   const user = userEvent.setup();
   const { container } = render(<ConnectorPreview />);
   expect(await axe(container)).toHaveNoViolations();
+  const examples = screen.getByText('Fictional workbook').closest('details')!;
+  expect(examples.open).toBe(false);
+  await user.click(screen.getByText('Fictional workbook'));
+  expect(examples.open).toBe(true);
   await user.click(screen.getByRole('button', { name: 'Download sample workbook' }));
   await vi.waitFor(() => expect(downloadFile).toHaveBeenCalledWith('specialty-materials.xlsx', expect.any(Blob)));
   for (const [name, text] of [['Jira', 'LAB-42'], ['Teams', 'Halogen-Free Flame-Retardant PA6'], ['SAP', '4500000099']] as const) {
     await user.click(screen.getByRole('tab', { name }));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Fictional example');
     expect(screen.getByRole('tabpanel')).toHaveTextContent(text);
   }
   expect(screen.getByRole('tabpanel')).toHaveTextContent('$650,000');

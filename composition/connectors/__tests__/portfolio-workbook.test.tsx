@@ -55,3 +55,22 @@ it('requires an explicit choice to include import locations, selected values and
   for (const text of [original.id, source.file, source.location, source.raw, 'Selected', 'Alternative', other.raw, other.file, other.location]) expect(sheet).toContain(text);
   expect(sheet).not.toContain('<f>');
 });
+
+it('starts one export per double click and accepts a later keyboard activation', async () => {
+  useStore.setState({ isHydrated: true, prismProjects: [DEMO_SETS[0]!.projects[0]!] });
+  render(<ConnectorPreview />);
+  const button = screen.getByRole('button', { name: 'Download portfolio workbook' });
+  // A burst can arrive before React paints the busy state. A cached workbook can
+  // also finish before the second click of a physical double click arrives.
+  await act(async () => {
+    button.click();
+    button.click();
+  });
+  await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
+  expect(downloadFile).toHaveBeenCalledTimes(1);
+  await act(async () => { fireEvent.click(button, { detail: 2 }); });
+  await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
+  expect(downloadFile).toHaveBeenCalledTimes(1);
+  fireEvent.click(button, { detail: 0 });
+  await waitFor(() => expect(downloadFile).toHaveBeenCalledTimes(2));
+});

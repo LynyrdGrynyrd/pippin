@@ -4,7 +4,7 @@ Open **Enterprise → Connectors → Excel** and choose **Download portfolio wor
 
 If the portfolio has imported evidence, **Include imported sources** adds a second sheet with file locations, original text and each choice or alternative at import. Later edits can change current figures. Treat the filenames and excerpts as company data. The option starts off and the command-line export omits the sheet.
 
-The separate **Download sample workbook** button, Jira idea, Teams card and SAP purchase comparison always use the original fictional Specialty Materials data. These examples and workbook downloads make no calls to vendor services.
+The separate **Fictional workbook → Download sample workbook** button, Jira idea, Teams card and SAP purchase comparison always use the original fictional Specialty Materials data. These examples and workbook downloads make no calls to vendor services.
 
 From the repository root after `npm ci`, run the same examples offline.
 

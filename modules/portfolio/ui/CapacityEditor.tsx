@@ -5,9 +5,10 @@ import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { isActiveProject, type PrismProject } from '@/modules/projects/model';
 import { hasPermission } from '@/platform/auth/permissions';
+import { StatusBadge } from '@/shared/components/StatusBadge';
 import { FieldError } from '@/shared/components/FieldError';
 import { DiscardDraftConfirm } from '@/shared/components/DiscardDraftConfirm';
-import { todayIso } from '@/shared/lib/format-utils';
+import { formatDate, todayIso } from '@/shared/lib/format-utils';
 import { newId } from '@/shared/lib/new-id';
 import * as z from '@/shared/lib/zod';
 import { Button } from '@/shared/ui/button';
@@ -18,7 +19,7 @@ import {
 } from '@/shared/ui/alert-dialog';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { CapacityPlanSchema, mondayOf, type Assignment, type CapacityPerson, type CapacityPlan } from '@/modules/portfolio/model/capacity';
+import { CapacityPlanSchema, mondayOf, staffingSchedule, type Assignment, type CapacityPerson, type CapacityPlan } from '@/modules/portfolio/model/capacity';
 import type { PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 
 export type CapacityEdit =
@@ -142,13 +143,56 @@ function replace<T extends { id: string }>(records: T[], next: T): T[] {
     : [...records, next];
 }
 
-export default function CapacityEditor({ edit, base, projects, close, trigger }: {
+function assignmentFromForm(data: FormData, id: string): Assignment {
+  return {
+    id, personId: String(data.get('personId')), projectId: String(data.get('projectId')),
+    monday: String(data.get('monday')), weeks: Number(data.get('weeks')), hours: Number(data.get('hours')),
+  };
+}
+
+// Preview only the selected person's bookings and only weeks covered by this draft.
+function AssignmentImpact({ draft, plan, projects }: {
+  draft: Assignment;
+  plan: CapacityPlan;
+  projects: PrismProject[];
+}) {
+  const parsed = CapacityPlanSchema.safeParse({
+    people: plan.people.filter((person) => person.id === draft.personId),
+    assignments: replace(plan.assignments.filter((work) => work.personId === draft.personId), draft),
+  });
+  if (!parsed.success) return null;
+  const { weeks } = staffingSchedule(parsed.data, projects);
+  let peak;
+  for (const { loads } of weeks) {
+    const load = loads.get(draft.personId);
+    if (!load?.assignments.some(({ assignment }) => assignment.id === draft.id)) continue;
+    if (!peak || load.needed > peak.needed) peak = load;
+  }
+  if (!peak) return null;
+  const project = peak.assignments.find(({ assignment }) => assignment.id === draft.id)?.project;
+  return (
+    <div className="flex flex-col gap-1 rounded-md border bg-card p-3 text-sm tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">Peak week of {formatDate(peak.monday)}</span>
+        <StatusBadge tone={peak.short ? 'warning' : 'success'}>
+          {peak.short ? `${peak.short} h short` : 'Within capacity'}
+        </StatusBadge>
+      </div>
+      <span className="wrap-anywhere">{peak.person.name} · {project?.name}</span>
+      <span>{peak.needed} h needed · {peak.person.availableHours} h available</span>
+    </div>
+  );
+}
+
+export default function CapacityEditor({ edit, base, projects, close, returnFocus }: {
   edit: CapacityEdit;
   base: PortfolioView | null;
   projects: PrismProject[];
   close: () => void;
-  trigger: HTMLElement;
+  returnFocus: () => void;
 }) {
+  const [recordId] = useState(() => edit.record?.id ?? newId());
+  const [draft, setDraft] = useState(edit.kind === 'assignment' ? edit.record : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [changed, setChanged] = useState(false);
@@ -182,16 +226,13 @@ export default function CapacityEditor({ edit, base, projects, close, trigger }:
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const id = edit.record?.id ?? (String(data.get('teamMember') ?? '') || newId());
+    const id = String(data.get('teamMember') ?? '') || recordId;
     if (edit.kind === 'person') {
       const person = { id, name: String(data.get('name')), role: String(data.get('role')), availableHours: Number(data.get('available')) };
       const people = edit.record ? replace(plan.people, person) : [...plan.people, person];
       void persist({ ...plan, people }, 'Person saved');
     } else {
-      const work = {
-        id, personId: String(data.get('personId')), projectId: String(data.get('projectId')),
-        monday: String(data.get('monday')), weeks: Number(data.get('weeks')), hours: Number(data.get('hours')),
-      };
+      const work = assignmentFromForm(data, id);
       void persist({ ...plan, assignments: replace(plan.assignments, work) }, 'Assignment saved');
     }
   }
@@ -209,13 +250,24 @@ export default function CapacityEditor({ edit, base, projects, close, trigger }:
     <Dialog open onOpenChange={(open) => { if (!open) cancel(); }}>
       <DialogContent aria-describedby={undefined} onCloseAutoFocus={(event) => {
         event.preventDefault();
-        trigger.focus();
+        returnFocus();
       }}>
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-        <form onSubmit={submit} onChange={() => { setChanged(true); setError(''); }} className="grid min-w-0 gap-4">
+        <form onSubmit={submit} onChange={(event) => {
+          setChanged(true);
+          setError('');
+          if (edit.kind === 'assignment') {
+            setDraft(assignmentFromForm(new FormData(event.currentTarget), recordId));
+          }
+        }} className="grid min-w-0 gap-4">
           {edit.kind === 'person'
             ? <PersonFields person={edit.record} people={plan.people} />
             : <AssignmentFields work={edit.record} people={plan.people} projects={projects} />}
+          {edit.kind === 'assignment' && (
+            <div role="status" aria-atomic="true" className="empty:hidden">
+              {draft && <AssignmentImpact draft={draft} plan={plan} projects={projects} />}
+            </div>
+          )}
           {error && <FieldError>{error}</FieldError>}
           <DialogFooter>
             {edit.record && !assigned && (

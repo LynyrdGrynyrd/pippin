@@ -1,5 +1,5 @@
 import { webcrypto } from 'node:crypto';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
@@ -11,11 +11,13 @@ import { CapacityPlanner } from '../CapacityPlanner';
 
 vi.mock('next/link', () => ({ default: 'a' }));
 
+const matchMedia = window.matchMedia;
 const { portfolio, projects } = MATERIALS_SET;
 const readPlan = () => useStore.getState().portfolioSettings.capacityPlan;
 
 describe('CapacityPlanner', () => {
   beforeEach(async () => {
+    vi.stubGlobal('matchMedia', matchMedia);
     window.localStorage.clear();
     resetStorageFailuresForTests();
     setDAL(localStorageDAL);
@@ -24,6 +26,7 @@ describe('CapacityPlanner', () => {
     await useStore.getState().loadPortfolio();
   });
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     resetDALForTests();
     useStore.setState(useStore.getInitialState());
@@ -50,13 +53,66 @@ describe('CapacityPlanner', () => {
     expect(stored?.settings.capacityPlan?.assignments.find((work) => work.id === 'mark-test')?.hours).toBe(8);
   }, 15_000);
 
+  it('adjusts hours from the clash, previews the load before saving and returns focus to the result', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    const clashes = screen.getByRole('region', { name: 'Staffing clashes' });
+    await user.click(within(clashes).getByRole('button', { name: /Adjust Kenji Watanabe on Laser/ }));
+    const dialog = within(await screen.findByRole('dialog', {}, { timeout: 5_000 }));
+    const impact = dialog.getByRole('status');
+    expect(impact).toHaveTextContent('Kenji Watanabe · Laser-Marking Additive for Dark Polymers');
+    expect(impact).toHaveTextContent('8 h short');
+    expect(impact).toHaveTextContent('40 h needed');
+    expect(impact).toHaveTextContent('32 h available');
+    const hours = dialog.getByLabelText('Hours per week');
+    await user.clear(hours);
+    expect(impact).toBeEmptyDOMElement();
+    await user.type(hours, '8');
+    expect(impact).toHaveTextContent('Within capacity');
+    expect(impact).toHaveTextContent('32 h needed');
+    expect(readPlan()).toEqual(portfolio.settings.capacityPlan);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('No staffing clashes')).toBeVisible();
+    await waitFor(() => expect(clashes).toHaveFocus());
+  }, 15_000);
+
+  it('checks all weeks of a draft for the selected person, withholding invalid or duplicate bookings', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    await user.click(screen.getByRole('button', { name: /Edit assignment for Kenji Watanabe on Laser/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const impact = dialog.getByRole('status');
+    await user.selectOptions(dialog.getByLabelText('Person'), dialog.getByRole('option', { name: /Grace Liu/ }));
+    expect(impact).toHaveTextContent('Within capacity');
+    expect(impact).toHaveTextContent('16 h needed');
+    fireEvent.change(dialog.getByLabelText('Weeks'), { target: { value: '2' } });
+    expect(impact).toHaveTextContent('Jan 11, 2027');
+    expect(impact).toHaveTextContent('8 h short');
+    await user.selectOptions(dialog.getByLabelText('Project'), dialog.getByRole('option', { name: /PCR-Ready/ }));
+    expect(impact).toBeEmptyDOMElement();
+  });
+
+  it('keeps the person, availability and a complete week together on narrow screens', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    const table = within(screen.getByRole('table'));
+    expect(table.getAllByRole('columnheader')).toHaveLength(2);
+    expect(table.getByRole('columnheader', { name: 'Jan 4, 2027' })).toBeVisible();
+    expect(table.getByRole('row', { name: /Kenji/ })).toHaveTextContent('32 h available');
+    await user.click(screen.getByRole('button', { name: 'Next week' }));
+    expect(table.getByRole('columnheader', { name: 'Jan 11, 2027' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+    expect(table.getByRole('columnheader', { name: 'Jan 4, 2027' })).toBeVisible();
+  });
+
   it('keeps read-only team members out of both editors and refuses writes in the store', async () => {
     const fetchRoster = vi.fn();
     vi.stubGlobal('fetch', fetchRoster);
     useStore.setState({ viewerRole: 'evaluator', viewer: { id: 'reader', name: 'Read Only' } });
     render(<CapacityPlanner />);
     expect(screen.getByText('8 h short')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /Assign work|Add person|Edit/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Assign work|Add person|Edit|Adjust/ })).toBeNull();
     await expect(useStore.getState().saveCapacityPlan({ people: [], assignments: [] }, useStore.getState().prismPortfolio)).resolves.toBe(false);
     expect(readPlan()).toEqual(portfolio.settings.capacityPlan);
     expect(fetchRoster).not.toHaveBeenCalled();

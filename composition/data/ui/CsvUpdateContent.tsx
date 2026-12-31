@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { hasRoomForCopy } from '@/composition/data/previous-data';
 import { changedCells } from '@/modules/projects/model/project-csv';
+import { StatusBadge } from '@/shared/components/StatusBadge';
 import { NO_VALUE, formatDate, formatNumberWithCommas } from '@/shared/lib/format-utils';
 import { AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/shared/ui/alert-dialog';
 import type { CsvUpdate } from './replace-all-requests';
+import { fieldName, shown as migrationValue } from './migration-format';
 import { ConfirmFooter, Notes, ScrollRegion, WarningLine, type FocusHandlers } from './replace-all-parts';
 
 /** An exported cell as the list shows it. */
@@ -28,7 +30,8 @@ const HEAD = 'pt-3 text-left font-semibold wrap-anywhere';
 
 /** What a CSV file changes, each old value beside the new one, before any of it is stored. The list does not change while it is open: storing it is refused once one of its projects has. */
 export function CsvUpdateContent({ update, onConfirm, ...focus }: { update: CsvUpdate; onConfirm: (keepCopy: boolean) => void } & FocusHandlers) {
-  const { file, added, changes, unchanged, notes, replacesCopyFrom } = update;
+  const { file, added, changes, unchanged, notes, replacesCopyFrom, reviewedGateFiles } = update;
+  const cell = reviewedGateFiles ? migrationValue : shown;
   const [hasRoom] = useState(() => {
     const size = (value: unknown) => JSON.stringify(value).length;
     const growth = size(changes.map(({ after }) => after)) - size(changes.map(({ before }) => before));
@@ -36,10 +39,13 @@ export function CsvUpdateContent({ update, onConfirm, ...focus }: { update: CsvU
     return hasRoomForCopy([copy, added, ' '.repeat(Math.max(0, growth))]);
   });
   const isNothing = changes.length + added.length === 0;
+  const title = reviewedGateFiles
+    ? (isNothing ? 'No changes to import' : 'Import reviewed inputs?')
+    : (isNothing ? `${file} changes nothing` : `Add and update from ${file}?`);
   return (
     <AlertDialogContent className="max-w-2xl" {...focus}>
       <AlertDialogHeader>
-        <AlertDialogTitle className="wrap-anywhere">{isNothing ? `${file} changes nothing` : `Add and update from ${file}?`}</AlertDialogTitle>
+        <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
         <AlertDialogDescription>{countsText([[changes.length, 'to update'], [added.length, 'to add'], [unchanged, 'unchanged']])}</AlertDialogDescription>
       </AlertDialogHeader>
       {!isNothing && (
@@ -47,9 +53,9 @@ export function CsvUpdateContent({ update, onConfirm, ...focus }: { update: CsvU
           <table className="w-full table-fixed text-xs tabular-nums sm:text-sm">
             <thead>
               <tr className="text-left">
-                {['Column', 'Now', 'New'].map((heading) => (
-                  <th key={heading} scope="col" className="pr-3 font-medium last:pr-0">{heading}</th>
-                ))}
+                <th scope="col" colSpan={reviewedGateFiles && !changes.length ? 2 : 1} className="pr-3 font-medium">{reviewedGateFiles ? 'Field' : 'Column'}</th>
+                {(!reviewedGateFiles || changes.length > 0) && <th scope="col" className="pr-3 font-medium">Now</th>}
+                <th scope="col" className="font-medium">New</th>
               </tr>
             </thead>
             {added.map((project) => (
@@ -60,11 +66,25 @@ export function CsvUpdateContent({ update, onConfirm, ...focus }: { update: CsvU
                     New project: {project.name}
                   </th>
                 </tr>
-                <tr>
-                  <td colSpan={3} className="wrap-anywhere">
-                    {changedCells(undefined, project).filter(({ column }) => column !== 'name').map(({ column, to }) => `${column}: ${shown(column, to)}`).join('; ')}
-                  </td>
-                </tr>
+                {reviewedGateFiles ? (
+                  changedCells(undefined, project).filter(({ column }) => column !== 'name').map(({ column, to }) => (
+                    <tr key={column} className="border-b align-top last:border-b-0">
+                      <th scope="row" colSpan={2} className="py-1 pr-3 text-left font-normal wrap-anywhere">
+                        {fieldName(column)}{' '}
+                        {!project.financials.importEvidence?.some((source) => source.field === column) && (
+                          <StatusBadge tone="neutral">{column === 'gate_number' ? 'From stage' : 'Default'}</StatusBadge>
+                        )}
+                      </th>
+                      <td className="py-1 font-medium whitespace-pre-line wrap-anywhere">{cell(column, to)}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={3} className="wrap-anywhere">
+                      {changedCells(undefined, project).filter(({ column }) => column !== 'name').map(({ column, to }) => `${column}: ${shown(column, to)}`).join('; ')}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             ))}
             {changes.map(({ before, after, warnings }) => (
@@ -81,9 +101,9 @@ export function CsvUpdateContent({ update, onConfirm, ...focus }: { update: CsvU
                 ))}
                 {changedCells(before, after).map(({ column, from, to }) => (
                   <tr key={column} className="align-top">
-                    <th scope="row" className="py-0.5 pr-3 text-left font-normal wrap-anywhere">{column}</th>
-                    <td className="py-0.5 pr-3 whitespace-pre-line wrap-anywhere">{shown(column, from)}</td>
-                    <td className="py-0.5 whitespace-pre-line wrap-anywhere">{shown(column, to)}</td>
+                    <th scope="row" className="py-0.5 pr-3 text-left font-normal wrap-anywhere">{reviewedGateFiles ? fieldName(column) : column}</th>
+                    <td className="py-0.5 pr-3 whitespace-pre-line wrap-anywhere">{cell(column, from)}</td>
+                    <td className="py-0.5 whitespace-pre-line wrap-anywhere">{cell(column, to)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -44,6 +44,67 @@ it('requires an explicit choice, shows the original source, and keeps both answe
   ]);
   expect(screen.getByRole('heading', { name: 'Imported sources' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Review inputs' })).not.toBeInTheDocument();
+  await user.click(screen.getByText('Harbor Weave'));
+  const chosen = screen.getByText('Selected at import').closest('li')!;
+  expect(chosen).toHaveTextContent('$180,000');
+  expect(chosen).toHaveTextContent('Minutes.txt · Line 2');
+  expect(screen.getByText('Not selected').closest('li')).toHaveTextContent('$160,000');
+});
+
+it('finds a conflict in a collapsed project and ties each keyboard choice to its source', async () => {
+  const user = userEvent.setup();
+  render(<MigrationWorkbench />);
+  await user.click(screen.getByText('Try fictional files'));
+  const find = await screen.findByRole('button', { name: 'Find conflict' });
+  await user.click(screen.getByText('Harbor Weave'));
+  await user.click(find);
+  const first = screen.getByRole('radio', { name: '$160,000' });
+  expect(first).toHaveFocus();
+  expect(first).toHaveAccessibleDescription('Estimates.csv · C2');
+  await user.keyboard('{ArrowDown}');
+  expect(screen.getByRole('radio', { name: '$180,000' })).toHaveAccessibleDescription('Minutes.txt · Line 2');
+  expect(screen.getByRole('status')).toHaveTextContent('8 inputs selected');
+  expect(screen.queryByRole('button', { name: 'Find conflict' })).not.toBeInTheDocument();
+  await user.keyboard('{ArrowDown}');
+  expect(screen.getByRole('status')).toHaveTextContent('7 inputs selected');
+  expect(screen.getByText('Skipped')).toBeVisible();
+  await user.tab();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Review changes' })).toHaveFocus();
+});
+
+it('shows the confirmed values in the same units and distinguishes new project defaults from sourced inputs', async () => {
+  const user = userEvent.setup();
+  render(<main><MigrationWorkbench /></main>);
+  await user.click(screen.getByText('Try fictional files'));
+  await user.click(await screen.findByRole('radio', { name: '$180,000' }));
+  await user.click(screen.getByText('Review changes'));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog).not.toHaveTextContent('Reviewed gate files.csv');
+  expect(within(dialog).getByRole('row', { name: 'Development cost $180,000' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('row', { name: 'Probability of development 85%' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('row', { name: /Gate number.*From stage.*3/ })).toBeInTheDocument();
+  expect(within(dialog).getByRole('row', { name: /Status.*Default.*active/ })).toBeInTheDocument();
+  expect((await axe(dialog)).violations).toEqual([]);
+  await user.click(within(dialog).getByText('Cancel'));
+  expect(screen.getByRole('radio', { name: '$180,000' })).toBeChecked();
+  expect(useStore.getState().prismProjects).toEqual([]);
+});
+
+it('keeps the old and new estimates beside one another for a mixed migration', async () => {
+  const user = userEvent.setup();
+  const first = await readGateFiles([new File(['Project,Development cost\nSeafoam,120000'], 'old.csv')]);
+  const request = await migrationRequest(reviewedRows(first, new Map()));
+  if (!('added' in request)) throw new Error('Missing preview');
+  await localStorageDAL.projects.create(request.added[0]!);
+  render(<main><MigrationWorkbench /></main>);
+  const file = new File(['Project,Development cost\nSeafoam,125000\nDune,110000'], 'budget.csv');
+  await user.upload(screen.getByLabelText('Project files'), file);
+  await user.click(await screen.findByRole('button', { name: 'Review changes' }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(within(dialog).getByRole('row', { name: 'Development cost $120,000 $125,000' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('row', { name: 'Development cost $110,000' })).toBeInTheDocument();
+  expect((await axe(dialog)).violations).toEqual([]);
 });
 
 it('keeps source choices and excerpts accessible', async () => {

@@ -46,6 +46,8 @@ export interface ImportProblems {
 
 /** What a CSV file changes in the stored projects and adds to them, waiting for the user to confirm it. */
 export interface CsvUpdate {
+  /** Show the same field names and units as the gate file review, with new project defaults identified. */
+  reviewedGateFiles?: true;
   file: string;
   added: readonly PrismProject[];
   changes: readonly ProjectChange[];
