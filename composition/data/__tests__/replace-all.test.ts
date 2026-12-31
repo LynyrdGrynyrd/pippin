@@ -71,9 +71,11 @@ describe('replaceAll (localStorage)', () => {
 });
 
 describe('STORED_KEYS', () => {
-  // Literals that are not localStorage keys: a download name, entries inside the app-settings key,
-  // and a CSS class.
-  const NOT_KEYS = new Set(['prismos-export', 'prismos-migration-done', 'prismos-demo-seeded', 'pippin-tour-popover']);
+  const NOT_KEYS = new Set([
+    'prismos-export', 'pippin-gate-actions-', // Download names
+    'prismos-migration-done', 'prismos-demo-seeded', // Entries inside the app-settings key
+    'pippin-tour-popover', // CSS class
+  ]);
 
   function sourceFiles(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
