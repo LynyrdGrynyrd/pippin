@@ -67,6 +67,8 @@ const GroupSchema = z.strictObject({
 });
 
 const TargetSchema = z.strictObject({
+  /** The average of all names that the app shows beside the odds: the one they were learned with, not the scorer's. */
+  shownAverage: share,
   periods: z.array(PeriodSchema),
   groups: z.strictObject({ productType: z.array(GroupSchema), filedBefore: z.array(GroupSchema), where: z.array(GroupSchema), yearFiled: z.array(GroupSchema) }),
 });
@@ -106,6 +108,9 @@ export function yearsText(years: readonly number[]): string {
   return sorted.length > 2 ? `${sorted[0]} to ${sorted.at(-1)}` : sorted.join(' and ');
 }
 
+/** "in 2016 and 2017", "from 2018 to 2021": what follows "filed". */
+export const inYears = (years: readonly number[]) => `${new Set(years).size > 2 ? 'from' : 'in'} ${yearsText(years)}`;
+
 /** What happened less what the odds said, in points: above 0 the odds were too low. */
 export const missOf = ({ forecast, observed }: Pick<OddsGroup, 'forecast' | 'observed'>) => wholePercent(observed) - wholePercent(forecast);
 
@@ -142,10 +147,15 @@ export const noBetter = ({ gainOnAverage, gainOnProductType }: OddsGroup) => Mat
 /** How many product types a table lists for missing by most. */
 export const LARGEST_MISSES = 5;
 
-const ENOUGH_NAMES = 500;
+export const ENOUGH_NAMES = 500;
+
+const overFive = ({ forecast, observed }: OddsGroup, level = 0) => Math.abs(observed - forecast - level) > 0.05;
 
 /** Off by more than 5 points on 500 names or more, which is more than chance. `level` is the miss of all names together, taken out first. */
-export const farOff = ({ names, forecast, observed }: OddsGroup, level = 0) => names >= ENOUGH_NAMES && Math.abs(observed - forecast - level) > 0.05;
+export const farOff = (group: OddsGroup, level = 0) => group.names >= ENOUGH_NAMES && overFive(group, level);
+
+/** Off by as much on fewer names, where chance may be all there is to it. */
+export const offByFew = (group: OddsGroup) => group.names < ENOUGH_NAMES && overFive(group);
 
 /** The groups that miss by most, every one far off and every one an average does as well for; the largest miss first. */
 export function weakGroups(groups: readonly OddsGroup[]): OddsGroup[] {
@@ -157,6 +167,12 @@ export function weakGroups(groups: readonly OddsGroup[]): OddsGroup[] {
 export function overallMiss(groups: readonly OddsGroup[]): number {
   const names = groups.reduce((sum, group) => sum + group.names, 0);
   return names === 0 ? 0 : groups.reduce((sum, { names: n, forecast, observed }) => sum + n * (observed - forecast), 0) / names;
+}
+
+/** "For names filed in 2021 the odds were 4 points too high.": the newest year, when it is off by 3 points or more. Null otherwise. */
+export function newestYearText(years: readonly OddsGroup[]): string | null {
+  const newest = years.at(-1);
+  return newest && Math.abs(missOf(newest)) >= 3 ? `For names filed in ${newest.label} the odds were ${missText(newest)}. Rates move, so they need learning again.` : null;
 }
 
 /** The finding of a "Where it fails" table. `subject` is what was forecast: "Launch". */

@@ -56,7 +56,7 @@ def period(score, target):
         tenths=[dict(names=d['n'], forecast=d['mean_forecast'], observed=d['observed']) for d in m['deciles']])
     if final:
         out['undecided'] = d['unresolved_left_out']
-    split, whole = (m['by_divided_child'].get(k) for k in ('True', 'False'))
+    split, whole = map({k.lower(): v for k, v in m['by_divided_child'].items()}.get, ('true', 'false'))
     if split:
         out['splitOff'] = dict(names=split['n'], observed=split['observed'], without=dict(forecast=whole['mean_forecast'], observed=whole['observed']))
     if final and d['target'] == 'launch':
@@ -125,12 +125,14 @@ def main():
     with open(a.traced) as f:
         traced = json.load(f)
     with open(a.table) as f:
-        questions = json.load(f)['questions']
-    names = next(q for q in questions if q['id'] == 'productType')['answers']
+        table = json.load(f)
+    names = next(q for q in table['questions'] if q['id'] == 'productType')['answers']
     # Certification marks and the old US classes are no product type, so they appear in the totals only.
     types = [(t['id'].zfill(3), t['label']) for t in names]
     launch_kind, launch = scored(a.launch, 'launch', types)
     survival_kind, survival = scored(a.survival, 'survival', types)
+    for target, numbers in (('launch', launch), ('survival', survival)):
+        numbers['shownAverage'] = table[target]['average']
     kinds = launch_kind | survival_kind
     if len(kinds) > 1:
         raise SystemExit('development runs and final files do not mix')

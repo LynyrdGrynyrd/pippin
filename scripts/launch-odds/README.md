@@ -44,7 +44,8 @@ the later files are older copies. `run.sh download` fetches them.
 - **A forecast from a given day learns only from outcomes known by that day.** Recent names whose fate is known are the quick ones, so `rows.py` weights them to
   stand in for the slow ones.
 - **Word odds come from many owners**: a word needs 50 of them, and none may hold a fifth of its filings.
-- **The last years are scored once**, with `score.py final`.
+- **The last years are scored once**, with `score.py final` (`run.sh final`), which refuses to run again. The published scores came from an earlier copy of it; with
+  development years in place of the locked ones, both give the same numbers.
 
 ## Recipe
 
@@ -139,4 +140,6 @@ python app_table.py --launch DATA/models/launch_card_2018.json --launch-words DA
 ```
 
 `run.sh locked` builds the facts and forecasts of the names filed from 2018 to 2021. For those it reads the dated events of `LOCKED`, only as far as each filing day, and scores nothing.
+`run.sh final` then scores the locked years, once, and `run.sh page` writes the accuracy page's numbers. It needs TRACED, a JSON file with what looking names up on the web found (`traced` in
+`modules/methodology/model/launch-odds-accuracy.json`).
 `run.sh rates` makes the two other rates, `DATA/epa_rates.json` and `DATA/sbir_rates.json`. Its first run downloads for a few minutes.

@@ -6,7 +6,11 @@ import {
   missText,
   noBetter,
   LARGEST_MISSES,
+  ENOUGH_NAMES,
   farOff,
+  inYears,
+  newestYearText,
+  offByFew,
   missOf,
   overallMiss,
   NO_SCORES,
@@ -72,7 +76,7 @@ const SOURCES = [
   { text: 'SBIR.gov, SBIR and STTR awards', url: 'https://www.sbir.gov/awards' },
 ];
 
-function ErrorChart({ period }: { period: OddsPeriod }) {
+function ErrorChart({ period, shownAverage }: { period: OddsPeriod; shownAverage: number }) {
   const { brier, plainAverage, against, tenths } = period;
   const title = errorTitle(period);
   const { average, productType, sameNames, fuller, earlierTrial, earlierTrialWithFlags } = against;
@@ -94,7 +98,7 @@ function ErrorChart({ period }: { period: OddsPeriod }) {
     <ChartFrame
       title={title}
       subtitle="Brier score: lower is better"
-      notes={`Error is the Brier score, the average squared gap between the odds and what happened (1 if it did, 0 if not): 0 is perfect, and 50% for every name scores 0.250. The plain average is ${wholePercent(plainAverage)}%, the share of earlier names, given to every name.`}
+      notes={`Error is the Brier score, the average squared gap between the odds and what happened (1 if it did, 0 if not): 0 is perfect, and 50% for every name scores 0.250. The plain average is ${wholePercent(plainAverage)}%, the share of older names, given to every name. The ${wholePercent(shownAverage)}% beside the odds in a project is the share when they were learned.`}
       table={{
         columns: [
           { label: 'Odds from' },
@@ -123,7 +127,7 @@ function ErrorChart({ period }: { period: OddsPeriod }) {
   );
 }
 
-function PeriodScores({ period, outcome }: { period: OddsPeriod; outcome: Outcome }) {
+function PeriodScores({ period, outcome, shownAverage }: { period: OddsPeriod; outcome: Outcome; shownAverage: number }) {
   const { tenths, names, filed, forecast, observed, rankedRight, rankedRightByProductType, countingRegistered, splitOff } = period;
   const title = tenthsTitle(period, outcome.did);
   const [worst, best] = [tenths[0], tenths.at(-1)];
@@ -132,7 +136,7 @@ function PeriodScores({ period, outcome }: { period: OddsPeriod; outcome: Outcom
     <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2 print:block print:space-y-6">
       <ChartFrame
         title={title}
-        subtitle={`${count(names)} names filed in ${yearsText(filed)}, in tenths by the odds given. Bar: what happened. Line: what the odds said.`}
+        subtitle={`${count(names)} names filed ${inYears(filed)}, in tenths by the odds given. Bar: what happened. Line: what the odds said.`}
         table={{
           columns: [
             { label: 'Tenth' },
@@ -153,7 +157,7 @@ function PeriodScores({ period, outcome }: { period: OddsPeriod; outcome: Outcom
         <TenthsChart label={title} tenths={tenths} />
       </ChartFrame>
       <div className="flex flex-col gap-4">
-        <ErrorChart period={period} />
+        <ErrorChart period={period} shownAverage={shownAverage} />
         <p className="max-w-prose text-sm">
           On average the odds said {wholePercent(forecast)}%, and {wholePercent(observed)}% {outcome.did}
           {missOf(period) === 0 ? '' : `: ${missText(period)}`}. Of two names, one that did and one that did not, the odds put the right
@@ -183,13 +187,13 @@ function PeriodScores({ period, outcome }: { period: OddsPeriod; outcome: Outcom
 }
 
 function ScoredOn({ status, periods }: { status: LaunchOddsAccuracy['status']; periods: readonly OddsPeriod[] }) {
-  const years = yearsText(periods.flatMap(({ filed }) => filed));
+  const years = periods.flatMap(({ filed }) => filed);
   if (status === 'development') {
     const { Icon, callout, text } = STATUS_TONE.warning;
     return (
       <p className={cn('flex items-start gap-2 self-start rounded-md border p-3 text-sm', callout)}>
         <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', text)} />
-        Scored on {years} names while the method was still being built.
+        Scored on {yearsText(years)} names while the method was still being built.
       </p>
     );
   }
@@ -197,17 +201,17 @@ function ScoredOn({ status, periods }: { status: LaunchOddsAccuracy['status']; p
   const aheadEitherWay = periods.every((period) => period.aheadEitherWay);
   return (
     <p className="max-w-prose text-sm">
-      Scored once, on names filed in {years}, after the method was fixed.
+      Scored once, on names filed {inYears(years)}, after the method was fixed.
       {undecided > 0 && ` ${count(undecided)} names whose outcome was not known yet are left out.`}
       {undecided > 0 && aheadEitherWay && ' However they end, the odds keep less error than the averages of the names they were learned on.'}
     </p>
   );
 }
 
-function ScoresSection({ title, status, periods, outcome }: {
+function ScoresSection({ title, status, scores: { periods, shownAverage }, outcome }: {
   title: string;
   status: LaunchOddsAccuracy['status'];
-  periods: readonly OddsPeriod[];
+  scores: LaunchOddsAccuracy['launch'];
   outcome: Outcome;
 }) {
   return (
@@ -215,7 +219,7 @@ function ScoresSection({ title, status, periods, outcome }: {
       <SectionHeader title={title} className="mb-0" />
       {periods.length === 0 ? <ChartFrame title={NO_SCORES}>{null}</ChartFrame> : <ScoredOn status={status} periods={periods} />}
       {periods.map((period) => (
-        <PeriodScores key={period.set} period={period} outcome={outcome} />
+        <PeriodScores key={period.set} period={period} outcome={outcome} shownAverage={shownAverage} />
       ))}
     </section>
   );
@@ -226,6 +230,8 @@ function WeakTable({ subject, groups }: { subject: string; groups: LaunchOddsAcc
   const weak = weakGroups(groups.productType);
   const level = overallMiss(groups.productType);
   const off = groups.productType.filter((group) => farOff(group)).length;
+  const offByChance = groups.productType.filter(offByFew);
+  const newest = newestYearText(groups.yearFiled);
   const offBesides = groups.productType.filter((group) => farOff(group, level)).length;
   const blocks: { heading: string; rows: readonly OddsGroup[] }[] = [
     { heading: 'Product type', rows: weak },
@@ -273,9 +279,12 @@ function WeakTable({ subject, groups }: { subject: string; groups: LaunchOddsAcc
           <p className="max-w-prose text-xs text-muted-foreground">
             Product types: the {LARGEST_MISSES} furthest off, any with 500 names or more that is off by more than 5 points, and any where an
             average does as well as the odds. The odds beat both averages for {groups.productType.filter((group) => !noBetter(group)).length} of{' '}
-            {groups.productType.length}. Off by more than 5 points: {off}, or {offBesides} once the miss of all names together is taken out.
+            {groups.productType.length}. Of the types with {ENOUGH_NAMES} names or more, {off} {off === 1 ? 'is' : 'are'} off by more than 5 points, or {offBesides} once the
+            miss of all names together is taken out.
+            {offByChance.length > 0 && ` So ${offByChance.length === 1 ? 'is' : 'are'} ${offByChance.length} with fewer names: ${offByChance.map(({ label }) => label).join('; ')}.`}{' '}
             Chance alone can move a group of 100 names by 10 points, and one of 1,000 by 3.
           </p>
+          {newest && <p className="max-w-prose text-sm">{newest}</p>}
         </>
       )}
     </div>
@@ -347,7 +356,7 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
           </dd>
         </dl>
         <p className="max-w-prose">
-          Of 100 names filed from {yearsText(filed)}, {wholePercent(allowed)} were allowed, {wholePercent(launched)} then reached the market
+          Of 100 names filed {inYears(filed)}, {wholePercent(allowed)} were allowed, {wholePercent(launched)} then reached the market
           and {wholePercent(stayed)} were still registered 7.5 years later. The odds start from an allowed name, so for one that is only an
           idea they are too high.
         </p>
@@ -357,8 +366,8 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
         </p>
       </section>
 
-      <ScoresSection title="Launch" status={status} periods={launch.periods} outcome={LAUNCH} />
-      <ScoresSection title="Staying" status={status} periods={survival.periods} outcome={STAYING} />
+      <ScoresSection title="Launch" status={status} scores={launch} outcome={LAUNCH} />
+      <ScoresSection title="Staying" status={status} scores={survival} outcome={STAYING} />
 
       <section className="flex flex-col gap-8">
         <SectionHeader title="Where it fails" className="mb-0" />
@@ -369,10 +378,10 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
       <section className="flex flex-col gap-4 text-sm">
         <SectionHeader title="Checked against real products" className="mb-0" />
         <p className="max-w-prose">
-          AI agents looked up {count(traced.names)} names filed in {yearsText(traced.filed)} on the web, without knowing what became of the
+          AI agents looked up {count(traced.names)} names filed {inYears(traced.filed)} on the web, without knowing what became of the
           filing. They found {traced.onSale.names} on sale or probably on sale, and {traced.onSale.launched} of those count as having reached
-          the market. The other {traced.onSale.names - traced.onSale.launched} are sold under a name that was not registered, so the odds
-          miss them. Of the {traced.notFound.names} they did not find, {traced.notFound.launched} count too: a product can leave the web.
+          the market. The other {traced.onSale.names - traced.onSale.launched} are sold too, but that filing was never registered, so the
+          odds miss them. Of the {traced.notFound.names} they did not find, {traced.notFound.launched} count too: a product can leave the web.
         </p>
       </section>
 

@@ -5,8 +5,8 @@
 
 --model is card (what the app ships), trees, first_trial or first_trial_flags. Writes serial_no and p to DATA/forecasts/<target>_<model>_<year>.parquet
 unless --out is given. A survival forecast is the odds if the name is registered. The words are a stand-in for what a person would type
-(words.typed_words). --rates writes the overall and class rates of the card's own training rows, for score.py --train-rates, and --groups
-where each owner is and how many filings it made before, for score.py --groups.
+(words.typed_words). --rates writes the overall and class rates of the card's own training rows, for score.py --train-rates, and each as a
+forecast of its own (<target>_own_overall_<year> and <target>_own_class_<year>); --groups writes where each owner is and how many filings it made before, for score.py --groups.
 """
 import argparse
 import json
@@ -49,6 +49,9 @@ if a.model == 'card':
     if a.rates:
         with open(a.rates, 'w') as f:
             json.dump(model['rates'], f)
+        overall, by_class = model['rates']['overall'], model['rates']['class']
+        for name, p_ in (('own_overall', overall), ('own_class', df.primary_class.map(by_class).fillna(overall))):
+            pd.DataFrame({'serial_no': serials, 'p': p_}).to_parquet(f'{a.data}/forecasts/{a.target}_{name}_{a.origin[:4]}.parquet')
     if a.groups:
         where = df.country.fillna('US').eq('US').map({True: 'US', False: 'abroad'})
         pd.DataFrame({'serial_no': serials, 'where': where, 'filed_before': q.history.map(dict(enumerate(QUESTIONS['history'])))}).to_parquet(a.groups)

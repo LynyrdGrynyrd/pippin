@@ -8,7 +8,7 @@ export { calculateFuzzyPayoff, isFuzzyRangeOrdered } from './fuzzy-payoff';
 export { GROUP_PROBABILITIES, EstimatedProbabilitySchema, MAX_ROUNDS, MIN_PEOPLE, estimateSource, groupAverage, lowToHigh } from './group-estimate';
 export type { EstimatedProbability, GroupEstimate } from './group-estimate';
 export { currentMonteCarlo } from './monte-carlo';
-export { LAUNCH_MISSES, LAUNCH_REFERENCE_TEXT, askedQuestions, companyAnswers, countedText, knownAnswers, launchOdds, missTexts, unanswered, withAnswer, wordsText } from './launch-odds';
+export { LAUNCH_MISSES, LAUNCH_REFERENCE_TEXT, askedQuestions, companyAnswers, countedText, knownAnswers, launchOdds, testedText, unanswered, withAnswer, wordsText } from './launch-odds';
 export type { LaunchAnswers, LaunchOddsTable, LaunchReference } from './launch-odds';
 export { STAGE_COSTS, beforeSpending, costsAhead, costsNotEntered, enteredCost, isOverEstimate, withCost, withStageAmount } from './costs-ahead';
 export { chanceOfGain, chanceOfLoss, chanceOfSuccess, ecvOutcomes, ecvSensitivity, formatChance } from './ecv-outcomes';

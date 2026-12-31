@@ -10,7 +10,8 @@ scored once. accuracy_json.py reads both files.
 
 A forecast has serial_no and p. Launched means registered with proof of use on file, and survival is asked only of names launched in that
 sense. The plain rates come from filings old enough at the origin for slow launches to be in. --train-rates adds the rates of the card's own
-training rows ({"overall": x, "class": {"009": y}}), --groups (serial_no and text columns) a breakdown per column.
+training rows ({"overall": x, "class": {"009": y}}), --groups (serial_no and text columns) a breakdown per column. For launch, final scores the
+first forecast once more with every registered name counted as launched.
 """
 import argparse
 import datetime as dt
@@ -189,20 +190,23 @@ def final(con, a, tm, trained):
     if not (a.locked and a.out) or os.path.exists(a.out):
         refuse('final needs --locked, and an --out that does not exist yet')
     asked = 'true' if a.target == 'launch' else 'launched'
-    con.execute(f"create temp table truth as select serial_no, {OUTCOME[a.target]}::int y, resolved and y is not null known from read_parquet('{a.locked}/truth.parquet') semi join listed using (serial_no) where {asked}")
+    con.execute(f"create temp table truth as select serial_no, {OUTCOME[a.target]}::int y, resolved and y is not null known, registered::int registered from read_parquet('{a.locked}/truth.parquet') semi join listed using (serial_no) where {asked}")
     con.execute('create temp table scored as select serial_no, y from truth where known')
+    con.execute('create temp table registered as select serial_no, registered y from truth where known')
     listed, asked_of, scored = (con.execute(f'select count(*) from {t}').fetchone()[0] for t in ('listed', 'truth', 'scored'))
     rates = plain_rates(con, tm, a.target, ORIGIN[a.target])
-    result = {'set': a.set, 'origin': ORIGIN[a.target], 'listed': listed, 'registered_without_use_left_out': listed - asked_of, 'unresolved_left_out': asked_of - scored, 'forecasts': {}}
+    result = {'set': a.set, 'target': a.target, 'origin': ORIGIN[a.target], 'listed': listed, 'registered_without_use_left_out': listed - asked_of, 'unresolved_left_out': asked_of - scored, 'forecasts': {}}
     frames = {k: joined(con, tm, path, 'scored', a.groups) for k, path in forecasts.items()}
+    first, *others = frames
     for k, df in frames.items():
         m = metrics(df, rates, trained, owners=True)
         if a.target == 'launch':
             # What the score would be if every name still pending failed, and if every one launched.
-            m['brier_if_pending_fail'], m['brier_if_pending_launch'] = (digits(con.execute(f"select avg((f.p - if(t.known, t.y, {y})) ** 2) from truth t join read_parquet('{forecasts[k]}') f using (serial_no)").fetchone()[0], 6) for y in (0, 1))
+            m['brier_if_pending_never_launch'], m['brier_if_pending_all_launch'] = (digits(con.execute(f"select avg((f.p - if(t.known, t.y, {y})) ** 2) from truth t join read_parquet('{forecasts[k]}') f using (serial_no)").fetchone()[0], 6) for y in (0, 1))
+            if k == first:
+                m['counting_registered'] = {x: v for x, v in metrics(joined(con, tm, forecasts[k], 'registered', a.groups), rates).items() if not x.startswith('by_')}
         result['forecasts'][k] = {'sha256': fingerprint(forecasts[k]), 'metrics': m}
         show(f'{k} [{a.set}]', m)
-    first, *others = frames
     _, g = np.unique(frames[first].owner.to_numpy(), return_inverse=True)
     rng, k = np.random.default_rng(1), g.max() + 1
     error = {f: np.bincount(g, (df.p - df.y) ** 2) for f, df in frames.items()}

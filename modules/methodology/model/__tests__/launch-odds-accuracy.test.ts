@@ -16,6 +16,9 @@ import {
   weakGroups,
   weakTitle,
   wholePercent,
+  inYears,
+  newestYearText,
+  offByFew,
   yearsText,
   type OddsGroup,
 } from '../launch-odds-accuracy';
@@ -23,6 +26,8 @@ import {
 const group = (label: string, forecast: number, observed: number, gain = 0.05): OddsGroup => ({
   label, names: 500, forecast, observed, gainOnAverage: gain, gainOnProductType: 0.05,
 });
+
+const TABLE = join(__dirname, '..', '..', '..', 'financials', 'model', 'launch-odds-table.json');
 
 describe('launch-odds-accuracy.json', () => {
   it('has the shape the page reads, and nothing beside it', () => {
@@ -54,10 +59,16 @@ describe('launch-odds-accuracy.json', () => {
   });
 });
 
+describe('the average shown beside the odds', () => {
+  it('is the one in the table the app loads', () => {
+    const table = JSON.parse(readFileSync(TABLE, 'utf8')) as LaunchOddsTable;
+    for (const outcome of ['launch', 'survival'] as const) expect(LAUNCH_ODDS_ACCURACY[outcome].shownAverage).toBe(table[outcome].average);
+  });
+});
+
 describe('the misses shown beside the odds', () => {
   it('are the groups the scoring found 10 points off or more, on 500 names or more', () => {
-    const table = join(__dirname, '..', '..', '..', 'financials', 'model', 'launch-odds-table.json');
-    const { questions } = JSON.parse(readFileSync(table, 'utf8')) as Pick<LaunchOddsTable, 'questions'>;
+    const { questions } = JSON.parse(readFileSync(TABLE, 'utf8')) as Pick<LaunchOddsTable, 'questions'>;
     const found = (['launch', 'survival'] as const).flatMap((outcome) =>
       (['filedBefore', 'productType'] as const).flatMap((question) =>
         LAUNCH_ODDS_ACCURACY[outcome].groups[question]
@@ -81,12 +92,19 @@ describe('what the page says of the scores', () => {
     expect(yearsText([2017, 2016])).toBe('2016 and 2017');
     expect(yearsText([2018, 2019, 2020, 2021])).toBe('2018 to 2021');
     expect(yearsText([2013])).toBe('2013');
+    expect([[2018, 2019], [2018, 2019, 2020], [2013]].map(inYears)).toEqual(['in 2018 and 2019', 'from 2018 to 2020', 'in 2013']);
   });
 
   it('gives a gap as the difference of the two percents shown', () => {
     expect(missText({ forecast: 0.43862, observed: 0.45385 })).toBe('1 point too low');
     expect(missText({ forecast: 0.59, observed: 0.51 })).toBe('8 points too high');
     expect(missText({ forecast: 0.504, observed: 0.496 })).toBe('right');
+  });
+
+  it('names the newest year when it is off by 3 points or more', () => {
+    expect(newestYearText([group('2020', 0.5, 0.6), group('2021', 0.53, 0.49)])).toBe('For names filed in 2021 the odds were 4 points too high. Rates move, so they need learning again.');
+    expect(newestYearText([group('2020', 0.5, 0.6), group('2021', 0.53, 0.51)])).toBeNull();
+    expect(newestYearText([])).toBeNull();
   });
 
   it('titles the tenths by the first and the last', () => {
@@ -123,6 +141,7 @@ describe('what the page says of the scores', () => {
     const far = Array.from({ length: 7 }, (_, i) => group(`Off ${i}`, 0.5, 0.6 + i / 100));
     const few = { ...group('Few names', 0.5, 0.58), names: 400 };
     expect(weakGroups([...far, few, group('Off by 5', 0.5, 0.54)])).toHaveLength(7);
+    expect([...far, few, { ...few, observed: 0.54 }].filter(offByFew)).toEqual([few]);
     // Every one of them 10 points low or more is mostly one miss: the odds as a whole were too low.
     expect(overallMiss(far)).toBeCloseTo(0.13);
     expect(far.filter((g) => farOff(g, overallMiss(far)))).toHaveLength(0);

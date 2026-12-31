@@ -107,7 +107,7 @@ describe('StageRecordPanel', () => {
     cleanup();
     const { container } = portfolio(5);
     // The range of six at 80%, as in the table above it.
-    expect(line()).toBe('Names like this one, saved beforehand for 6 projects: 5 stopped, 1 still on the way. Its odds allow 3 to 6 to reach Launch.');
+    expect(line()).toBe('Names like this one, saved beforehand for 6 projects: 5 stopped, 1 still on the way. If a project launched as often as a name like its own, 3 to 6 would.');
     expect(container).not.toHaveTextContent('%');
   });
 

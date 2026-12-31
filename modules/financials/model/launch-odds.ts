@@ -18,7 +18,8 @@ export const LAUNCH_REFERENCE_TEXT = {
   average: (percent: string) => `all names: ${percent}`,
   counted: (reached: string, names: string, productType: string, filings: string) =>
     `${reached} of ${names} names for ${productType}, from companies with ${filings} earlier filings, reached the market`,
-  miss: (points: number, way: 'low' | 'high', names: string) => `When tested, this was about ${points} points too ${way} for ${names}`,
+  tested: (misses: readonly string[]) => `When tested, this was ${misses.join(', and ')}`,
+  miss: (points: number, way: 'low' | 'high', names: string) => `about ${points} points too ${way} for ${names}`,
   caveat: 'Of names the US trademark office allowed. It counts names put to use, not products that made money.',
   accuracy: 'How accurate is this?',
   what: 'What it is, in a few words (optional)',
@@ -46,7 +47,7 @@ type Given = Pick<LaunchReference, 'answers' | 'what'>;
 /** The points one outcome's odds add up from. */
 export interface LaunchOddsPoints {
   base: number;
-  /** The share of all the names it was learned on. */
+  /** The share of all names that did, as it stood when the odds were learned: they are set to it. */
   average: number;
   names: number;
   /** The first and the last year those names were filed. */
@@ -89,10 +90,14 @@ export const COUNTED_QUESTIONS = ['productType', 'filedBefore'] as const;
 /** Fewer names than this say nothing about their kind. */
 export const MIN_COUNTED = 30;
 
-/** The answers the table still has. One it no longer knows is a question nobody has answered. */
+/** The answers the table still has, and the one answer to each question they skip. One it no longer knows is a question nobody has answered. */
 export function knownAnswers({ questions }: LaunchOddsTable, given: LaunchAnswers): LaunchAnswers {
   return Object.fromEntries(
-    questions.flatMap(({ id, answers }) => answers.filter((answer) => answer.id === given[id]).map((answer) => [id, answer.id])),
+    questions.flatMap(({ id, answers, skippedBy }) => {
+      const skipped = skippedBy !== undefined && given[skippedBy.question] === skippedBy.answer;
+      const known = skipped ? answers[0] : answers.find((answer) => answer.id === given[id]);
+      return known ? [[id, known.id]] : [];
+    }),
   );
 }
 
@@ -131,7 +136,8 @@ const OUTCOMES = { launch: 0, survival: 1 } as const;
 function countedWords({ described: { words, same } }: LaunchOddsTable, what: string, outcome: keyof typeof OUTCOMES): { typed: string; points: number }[] {
   const pointsOf = (word: string | undefined) => (word !== undefined && Object.hasOwn(words, word) ? words[word]![OUTCOMES[outcome]] : null);
   const found = new Map<string, { typed: string; points: number }>();
-  for (const typed of what.toLowerCase().match(/[a-z]+/g) ?? []) {
+  // "café" is cafe: the filings have no accents.
+  for (const typed of what.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[a-z]+/g) ?? []) {
     const word = singular(typed);
     const listed = pointsOf(word) === null && Object.hasOwn(same, word) ? same[word]! : word;
     const points = pointsOf(listed);
@@ -152,7 +158,8 @@ export function wordsText(table: LaunchOddsTable, what = ''): string | null {
  * description's words add. Null until every question has an answer; the description may be missing.
  */
 export function launchOdds(table: LaunchOddsTable, { answers: given, what = '' }: Given): Pick<LaunchReference, 'launch' | 'survival'> | null {
-  const places = new Map(table.questions.map(({ id, answers }) => [id, answers.findIndex((answer) => answer.id === given[id])]));
+  const known = knownAnswers(table, given);
+  const places = new Map(table.questions.map(({ id, answers }) => [id, answers.findIndex((answer) => answer.id === known[id])]));
   if ([...places.values()].includes(-1)) return null;
   const oddsOf = (outcome: keyof typeof OUTCOMES) => {
     const { base, points, pairs = [] } = table[outcome];
@@ -181,12 +188,13 @@ export const LAUNCH_MISSES: readonly { outcome: 'launch' | 'survival'; question:
   { outcome: 'survival', question: 'productType', answer: '43', points: 10, way: 'high' },
 ];
 
-/** What the final scoring found wrong with one of the odds for names with these answers. */
-export function missTexts({ questions }: LaunchOddsTable, given: LaunchAnswers, outcome: 'launch' | 'survival'): string[] {
-  return LAUNCH_MISSES.filter((miss) => miss.outcome === outcome && given[miss.question] === miss.answer).map(({ question, points, way }) => {
+/** What the final scoring found wrong with one of the odds for names with these answers, in one sentence; null for none. */
+export function testedText({ questions }: LaunchOddsTable, given: LaunchAnswers, outcome: 'launch' | 'survival'): string | null {
+  const misses = LAUNCH_MISSES.filter((miss) => miss.outcome === outcome && given[miss.question] === miss.answer).map(({ question, points, way }) => {
     const label = labelOf(questions, given, question);
     return LAUNCH_REFERENCE_TEXT.miss(points, way, question === 'productType' ? label : `companies with ${label} earlier filings`);
   });
+  return misses.length > 0 ? LAUNCH_REFERENCE_TEXT.tested(misses) : null;
 }
 
 /** "2,247 of 4,809 names for cosmetics and cleaning products, ...": the names behind the odds, by the two answers they are counted for. Null when they are too few. */

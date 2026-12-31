@@ -10,6 +10,7 @@ import {
   countedText,
   knownAnswers,
   launchOdds,
+  testedText,
   unanswered,
   withAnswer,
   wordsText,
@@ -81,6 +82,7 @@ describe('the words of a description', () => {
     ['Wine', 0.4, -0.1],
     ['wine glasses', 0.5 / Math.SQRT2, -0.1 / Math.SQRT2],
     ['wine, wines and WINE', 0.4, -0.1],
+    ['Wïne', 0.4, -0.1],
     ['cookies and bars', 0.3 / Math.SQRT2, 0.8 / Math.SQRT2],
     ['booze', 0.4, -0.1],
     // A word learned for one outcome only is no word for the other, or stands for another there.
@@ -116,10 +118,32 @@ describe('questions that another answer settles', () => {
     expect(withAnswer(table, none, 'filedBefore', '5-19')).toEqual({ productType: '3', filedBefore: '5-19' });
   });
 
+  it('are answered from the answer that skips them, whatever is stored for them', () => {
+    const points = { ...table, launch: outcome({ ...SMALL.launch.points, record: [1, 0] }, 0.2), survival: outcome({ ...SMALL.survival.points, record: [0, 0] }, 0) };
+    const given = { productType: '3', filedBefore: '0' };
+    expect(knownAnswers(points, given)).toEqual({ ...given, record: 'none' });
+    expect(knownAnswers(points, { ...given, record: 'half' })).toEqual({ ...given, record: 'none' });
+    expect(unanswered(points, given)).toEqual([]);
+    expect(oddsFor(points, given)).toEqual(oddsFor(points, { ...given, record: 'none' }));
+    expect(unanswered(points, { ...given, filedBefore: '5-19' })).toEqual(['Record']);
+  });
+
   it('keep their answer when it changes between two others', () => {
     const given = { filedBefore: '5-19', record: 'half' };
     expect(withAnswer(table, given, 'productType', '7')).toEqual({ ...given, productType: '7' });
     expect(withAnswer(table, given, 'filedBefore', '20-99')).toEqual({ ...given, filedBefore: '20-99' });
+  });
+});
+
+describe('testedText', () => {
+  const answers = { productType: '43', filedBefore: '500+' };
+  it('says in one sentence where the odds were far off, for the outcome that was', () => {
+    expect(testedText(LAUNCH_ODDS, answers, 'survival')).toBe(
+      'When tested, this was about 10 points too low for companies with 500 or more earlier filings, and about 10 points too high for restaurants and hotels',
+    );
+    expect(testedText(LAUNCH_ODDS, { ...answers, filedBefore: '0' }, 'survival')).toBe('When tested, this was about 10 points too high for restaurants and hotels');
+    expect(testedText(LAUNCH_ODDS, answers, 'launch')).toBeNull();
+    expect(testedText(LAUNCH_ODDS, {}, 'survival')).toBeNull();
   });
 });
 
@@ -184,6 +208,15 @@ describe('launch-odds-table.json', () => {
 
   it('asks the questions the code knows by name', () => {
     expect(questions.map(({ id }) => id)).toEqual(expect.arrayContaining([...COUNTED_QUESTIONS]));
+  });
+
+  it('gives odds to a second project of a company with no earlier filing, once every question it is asked has an answer', () => {
+    const first = Object.fromEntries(questions.map(({ id, answers }) => [id, answers[0]!.id]));
+    const start = knownAnswers(LAUNCH_ODDS, companyAnswers(LAUNCH_ODDS, [{ answers: first, launch: 0.5, survival: 0.5, version: '1', at: '2026-12-01T00:00:00.000Z' }]));
+    const answers = askedQuestions(LAUNCH_ODDS, start).reduce((given, { id, answers: [one] }) => withAnswer(LAUNCH_ODDS, given, id, one!.id), start);
+    expect(start['filedBefore']).toBe('0');
+    expect(unanswered(LAUNCH_ODDS, answers)).toEqual([]);
+    expect(oddsFor(LAUNCH_ODDS, answers)).not.toBeNull();
   });
 
   it('skips a question by an answer another one has', () => {

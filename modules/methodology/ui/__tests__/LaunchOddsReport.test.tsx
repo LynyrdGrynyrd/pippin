@@ -42,8 +42,8 @@ const groups = {
 const FINAL: LaunchOddsAccuracy = {
   ...LAUNCH_ODDS_ACCURACY,
   status: 'final',
-  launch: { groups, periods: [period('test_a', [2018, 2019]), period('test_b', [2020, 2021])] },
-  survival: { groups, periods: [period('survival_test', [2013, 2014])] },
+  launch: { shownAverage: 0.53, groups, periods: [period('test_a', [2018, 2019]), period('test_b', [2020, 2021])] },
+  survival: { shownAverage: 0.47, groups, periods: [period('survival_test', [2013, 2014])] },
 };
 const DEVELOPMENT: LaunchOddsAccuracy = {
   ...FINAL,
@@ -88,7 +88,7 @@ describe('LaunchOddsReport', () => {
 
     render(<LaunchOddsReport accuracy={FINAL} />);
     expect(text()).not.toContain('still being built');
-    expect(screen.getByText('Scored once, on names filed in 2018 to 2021, after the method was fixed. 24 names whose outcome was not known yet are left out.')).toBeInTheDocument();
+    expect(screen.getByText('Scored once, on names filed from 2018 to 2021, after the method was fixed. 24 names whose outcome was not known yet are left out.')).toBeInTheDocument();
     expect(text()).toContain('locked away until then, and scored once');
   });
 
@@ -104,7 +104,7 @@ describe('LaunchOddsReport', () => {
   it('says what looking the names up found', () => {
     const traced = { names: 160, filed: [2018, 2019], onSale: { names: 71, launched: 51 }, notFound: { names: 89, launched: 29 } };
     render(<LaunchOddsReport accuracy={{ ...FINAL, traced }} />);
-    expect(text()).toContain('They found 71 on sale or probably on sale, and 51 of those count as having reached the market. The other 20 are sold under a name that was not registered, so the odds miss them. Of the 89 they did not find, 29 count too');
+    expect(text()).toContain('They found 71 on sale or probably on sale, and 51 of those count as having reached the market. The other 20 are sold too, but that filing was never registered, so the odds miss them. Of the 89 they did not find, 29 count too');
   });
 
   it('says what else was counted, and only what was scored', () => {
@@ -117,14 +117,14 @@ describe('LaunchOddsReport', () => {
       ...period(`${year}`, [year, year + 1]), aheadEitherWay: true, countingRegistered: { observed: 0.55, gainOnProductType: 0.05 },
       splitOff: { names: 20, observed: 0.91, without: { forecast: 0.5, observed: 0.51 } },
     }));
-    render(<LaunchOddsReport accuracy={{ ...FINAL, launch: { groups, periods: sure } }} />);
+    render(<LaunchOddsReport accuracy={{ ...FINAL, launch: { ...FINAL.launch, periods: sure } }} />);
     expect(text()).toContain('24 names whose outcome was not known yet are left out. However they end, the odds keep less error');
     expect(text()).toContain('20 of the names were split off another application after filing, and 91% of those did. Without them the odds said 50%, and 51% did.');
     expect(text()).toContain('With names registered without proof of use counted too, 55% did, and the odds made 5% less error than the average by product type.');
   });
 
   it('shows no axes and no bars without scores', () => {
-    const empty = { periods: [], groups: { productType: [], filedBefore: [], where: [], yearFiled: [] } };
+    const empty = { shownAverage: 0.53, periods: [], groups: { productType: [], filedBefore: [], where: [], yearFiled: [] } };
     render(<LaunchOddsReport accuracy={{ ...DEVELOPMENT, launch: empty, survival: { ...DEVELOPMENT.survival, periods: [{ ...period('dev', [2011]), tenths: [] }] } }} />);
     expect(screen.getAllByRole('figure', { name: 'No names scored yet' })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Table' })).toBeNull();
@@ -137,6 +137,19 @@ describe('LaunchOddsReport', () => {
     expect(within(table).getByRole('row', { name: 'Tobacco and vaping 500 50% 42% 8 too high 2% less 3% more' })).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: 'Wine and spirits 500 50% 50% 0 2% less 3% more' })).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: '2018 500 50% 60% 10 too low 2% less 3% more' })).toBeInTheDocument();
+  });
+
+  it('says how many product types are far off, those with few names apart, and how the newest year did', () => {
+    const productType = [group('Tobacco and vaping', 0.42), group('Wine and spirits', 0.5), { ...group('Ropes, tents and sacks', 0.44), names: 203 }];
+    render(<LaunchOddsReport accuracy={{ ...FINAL, launch: { ...FINAL.launch, groups: { ...groups, productType } } }} />);
+    expect(text()).toContain('Of the types with 500 names or more, 1 is off by more than 5 points');
+    expect(text()).toContain('So is 1 with fewer names: Ropes, tents and sacks.');
+    expect(text()).toContain('For names filed in 2018 the odds were 10 points too low. Rates move, so they need learning again.');
+  });
+
+  it('explains the average beside the odds, which is not the one they are scored against', () => {
+    render(<LaunchOddsReport accuracy={FINAL} />);
+    expect(text()).toContain('The plain average is 50%, the share of older names, given to every name. The 53% beside the odds in a project is the share when they were learned.');
   });
 
   it('never gives commercial success as what the odds foretell', () => {

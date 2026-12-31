@@ -4,7 +4,8 @@
 #   PYTHON=venv/bin/python DATA=... LOCKED=... RAW=... bash scripts/launch-odds/run.sh download extract facts models forecasts tests table
 #
 # `score` scores the development forecasts. `locked` builds the facts and the forecasts of the locked years and scores nothing.
-# `rates` makes the two rates the accuracy page sets beside the odds.
+# `final` scores the locked years, once: it refuses to when a result is there. `page` writes the numbers of the accuracy page; TRACED is the file
+# with the names looked up by hand. `rates` makes the two rates the accuracy page sets beside the odds.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 py() { "${PYTHON:-python3}" -BEs "$here/$1" "${@:2}"; }
@@ -70,6 +71,23 @@ locked() {
   py facts.py --data "$DATA" --milestones "$LOCKED/milestones.parquet" --from 2018-01-01 --to 2022-01-01 --out "$LOCKED/facts"
   py test_facts.py --data "$DATA" --milestones "$LOCKED/milestones.parquet" --day 2020-06-01 --tmp "$LOCKED/tmp/test_facts"
   forecast launch 2018 'card trees first_trial first_trial_flags' --years 4 --facts "$LOCKED/facts"
+}
+
+final() {
+  for set in launch:2018:test_a launch:2018:test_b survival:2013:survival_test; do
+    local target year name f="$DATA/forecasts" models='card trees own_class own_overall' each=()
+    IFS=: read -r target year name <<< "$set"
+    [ "$target" = launch ] && models+=' first_trial first_trial_flags'
+    for m in $models; do each+=(--forecast "${m/first_trial/trial1}=$f/${target}_${m}_$year.parquet"); done
+    py score.py final --data "$DATA" --target "$target" --set "$name" "${each[@]}" --locked "$LOCKED" --out "$DATA/final_$name.json" \
+      --train-rates "$f/${target}_rates_$year.json" --groups "$f/${target}_groups_$year.parquet"
+  done
+}
+
+page() {
+  py accuracy_json.py --launch "$DATA/final_test_a.json" --launch "$DATA/final_test_b.json" --survival "$DATA/final_survival_test.json" \
+    --table "$here/../../modules/financials/model/launch-odds-table.json" --labels "$DATA/tm/labels.parquet" --traced "$TRACED" \
+    --chemicals "$DATA/epa_rates.json" --awards "$DATA/sbir_rates.json" --out "$here/../../modules/methodology/model/launch-odds-accuracy.json"
 }
 
 table() {

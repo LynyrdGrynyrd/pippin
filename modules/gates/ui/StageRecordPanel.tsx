@@ -75,7 +75,7 @@ export function StageRecordPanel() {
       {reference.answered > 0 && (
         <p className="text-sm">
           {LAUNCH_REFERENCE_TEXT.title}, saved beforehand for {reference.of} {reference.of === 1 ? 'project' : 'projects'}: {launchReferenceText(names)}.
-          {reference.answered >= MIN_CASES && ` Its odds allow ${rangeText(reference.allowed)} to reach Launch.`}
+          {reference.answered >= MIN_CASES && ` If a project launched as often as a name like its own, ${rangeText(reference.allowed)} would.`}
         </p>
       )}
       <p className="text-xs text-muted-foreground">

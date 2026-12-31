@@ -752,7 +752,8 @@
      "gainOnProductType": 0.03453
     }
    ]
-  }
+  },
+  "shownAverage": 0.526
  },
  "survival": {
   "periods": [
@@ -1319,7 +1320,8 @@
      "gainOnProductType": 0.02973
     }
    ]
-  }
+  },
+  "shownAverage": 0.473
  },
  "steps": {
   "filed": [
