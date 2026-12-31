@@ -2,6 +2,8 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
+import { genericOAuth } from 'better-auth/plugins/generic-oauth';
+import { companyIdentity } from './company';
 import { passkey } from '@better-auth/passkey';
 import { count } from 'drizzle-orm';
 import { getDb } from '@/db/client';
@@ -17,6 +19,7 @@ const db = getDb();
 
 // DB mode stops here without a usable public URL; passkeys are bound to its host.
 const url = db ? readAuthUrl() : null;
+const company = db ? companyIdentity() : null;
 const trustedIpHeader = process.env.PIPPIN_TRUSTED_IP_HEADER?.trim();
 
 export const auth = db && url
@@ -24,6 +27,8 @@ export const auth = db && url
       secret: process.env.BETTER_AUTH_SECRET!,
       baseURL: url.origin,
       database: drizzleAdapter(db, { provider: 'sqlite' }),
+      // A provisioned subject identifies a member. Sharing an email does not link accounts.
+      ...(company ? { account: { accountLinking: { enabled: false } } } : {}),
       emailAndPassword: { enabled: true, minPasswordLength: PASSWORD_MIN, revokeSessionsOnPasswordReset: true },
       // A password link's token is stored as a hash (createPasswordLink, platform/auth/members.ts), so a copy of
       // the database holds no link that works.
@@ -113,6 +118,7 @@ export const auth = db && url
         },
       },
       plugins: [
+        ...(company ? [genericOAuth({ config: [company.provider] })] : []),
         passkey({
           rpID: url.hostname,
           rpName: 'Pippin',

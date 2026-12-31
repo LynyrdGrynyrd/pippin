@@ -1,7 +1,10 @@
 import {
   BookOpen,
   BookOpenCheck,
+  Building2,
+  CalendarRange,
   Calculator,
+  FileInput,
   FlaskConical,
   FolderKanban,
   LayoutDashboard,
@@ -34,6 +37,7 @@ export const NAV_GROUPS: readonly { label?: string; items: readonly NavItem[] }[
     label: 'Planning',
     items: [
       { title: 'Portfolio', href: '/portfolio', icon: PieChart },
+      { title: 'Capacity', href: '/capacity', icon: CalendarRange },
       { title: 'Scenarios', href: '/scenarios', icon: FlaskConical },
       { title: 'Strategy', href: '/strategy', icon: Target },
       { title: 'Ideas', href: '/ideas', icon: Lightbulb },
@@ -47,7 +51,13 @@ export const NAV_GROUPS: readonly { label?: string; items: readonly NavItem[] }[
       { title: 'Calculators', href: '/calculators', icon: Calculator },
     ],
   },
-  { items: [{ title: 'Settings', href: '/settings', icon: Settings }] },
+  {
+    items: [
+      { title: 'Migration', href: '/migration', icon: FileInput },
+      { title: 'Enterprise', href: '/enterprise', icon: Building2 },
+      { title: 'Settings', href: '/settings', icon: Settings },
+    ],
+  },
 ];
 
 const ITEMS = NAV_GROUPS.flatMap((group) => group.items);

@@ -28,7 +28,7 @@ function csvCell(value: Cell): string {
 }
 
 /** Join an array of cells into a CSV row. */
-function csvRow(cells: Cell[]): string {
+export function csvRow(cells: Cell[]): string {
   return cells.map(csvCell).join(',');
 }
 

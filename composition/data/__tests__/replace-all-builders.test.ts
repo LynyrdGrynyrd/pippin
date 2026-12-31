@@ -7,6 +7,14 @@ const [demo] = DEMO_SETS;
 const settings = { ...demo.portfolio.settings, okrs: [] };
 
 describe('replace-all snapshot builders', () => {
+  it('keeps staffing in a backup but never carries it into a new project list', () => {
+    const older = { projects: [], ideas: [], portfolio: null, gateReviews: [], postLaunchReviews: [], scenarios: [], objectives: [], scorecards: [] };
+    expect(jsonSnapshot({ ...older, portfolio: demo.portfolio }, settings).portfolio.settings.capacityPlan).toBeDefined();
+    expect(jsonSnapshot(older, settings).portfolio.settings).not.toHaveProperty('capacityPlan');
+    expect(emptySnapshot(settings).portfolio.settings).not.toHaveProperty('capacityPlan');
+    expect(csvSnapshot([], 'new', settings, []).portfolio.settings).not.toHaveProperty('capacityPlan');
+  });
+
   it('a demo set brings its projects, ideas, portfolio, gate reviews, objectives and scorecards, and no reviews or scenarios', () => {
     expect(demoSnapshot(demo)).toEqual({
       projects: demo.projects,

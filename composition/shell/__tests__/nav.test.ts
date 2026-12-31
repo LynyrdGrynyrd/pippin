@@ -9,9 +9,9 @@ describe('the main navigation', () => {
   it('puts the screens for running gates first and the reference material last', () => {
     expect(NAV_GROUPS.map((group) => [group.label, group.items.map((item) => item.title)])).toEqual([
       ['Gates', ['Dashboard', 'Pipeline', 'Portfolio Review']],
-      ['Planning', ['Portfolio', 'Scenarios', 'Strategy', 'Ideas']],
+      ['Planning', ['Portfolio', 'Capacity', 'Scenarios', 'Strategy', 'Ideas']],
       ['Reference', ['Case Study', 'Methodology', 'Calculators']],
-      [undefined, ['Settings']],
+      [undefined, ['Migration', 'Enterprise', 'Settings']],
     ]);
   });
 

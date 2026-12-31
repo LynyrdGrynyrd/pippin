@@ -35,6 +35,8 @@ vi.mock('@/db/client', () => ({
   getDbClient: () => null,
 }));
 
+vi.mock('@/db/audit-history', () => ({ auditHistory: async () => ({ entries: [], next: null }) }));
+
 // Invites run on the database; stubbed so status codes come from auth checks alone.
 vi.mock('@/platform/auth/invites', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/platform/auth/invites')>()),
@@ -194,6 +196,7 @@ import {
   POST as invitesPOST,
 } from '@/app/api/dal/invites/route';
 import { DELETE as inviteByIdDELETE } from '@/app/api/dal/invites/[id]/route';
+import { GET as auditGET } from '@/app/api/dal/audit/route';
 import { GET as apiTokensGET, POST as apiTokensPOST } from '@/app/api/dal/api-tokens/route';
 import { DELETE as apiTokenByIdDELETE } from '@/app/api/dal/api-tokens/[id]/route';
 import { GET as agentChangesGET } from '@/app/api/dal/agent-changes/route';
@@ -607,6 +610,12 @@ const MATRIX: RouteCase[] = [
     expected: { director: 200, evaluator: 403, viewer: 403, anon: 401 },
   },
 
+  {
+    label: 'GET /audit  (director only)',
+    handler: auditGET,
+    buildReq: () => new Request('http://localhost/api/dal/audit'),
+    expected: { director: 200, evaluator: 403, viewer: 403, anon: 401 },
+  },
   // ── invites ───────────────────────────────────────────────────────────────
   {
     label: 'GET /invites  (director only)',

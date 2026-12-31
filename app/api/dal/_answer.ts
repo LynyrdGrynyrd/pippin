@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { RefusedWrite } from '@/composition/data/api/refused-write';
 import { describeQueryError } from '@/db/query-error';
+import { auditScope } from '@/db/audit';
 
 /**
  * A DAL route whose failed calls answer in plain words: the refusal's own status, a 4xx for a record
@@ -9,7 +10,7 @@ import { describeQueryError } from '@/db/query-error';
 export function answer<Args extends unknown[]>(handler: (...args: Args) => Promise<Response>): (...args: Args) => Promise<Response> {
   return async (...args) => {
     try {
-      return await handler(...args);
+      return await auditScope.run({}, () => handler(...args));
     } catch (error) {
       if (error instanceof RefusedWrite) {
         return NextResponse.json({ error: error.message, ...(error.current === undefined ? {} : { current: error.current }) }, { status: error.status });

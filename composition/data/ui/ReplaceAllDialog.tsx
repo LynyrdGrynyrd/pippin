@@ -228,7 +228,11 @@ function addedCount(request: ReplaceAllRequest, key: keyof Counts): number {
  * so it hands focus back to the control that opened it, or to the page heading once a replace has
  * removed that control.
  */
-export function ReplaceAllDialog({ request, onClose }: { request: ReplaceAllRequest | ImportProblems | CsvUpdate | PreviousUpdate | null; onClose: () => void }) {
+export function ReplaceAllDialog({ request, onClose, onCsvStored }: {
+  request: ReplaceAllRequest | ImportProblems | CsvUpdate | PreviousUpdate | null;
+  onClose: () => void;
+  onCsvStored?: () => void;
+}) {
   const { restoreFocus, focusHandlers: focus } = useOpenerFocus({ fallbackToHeading: true });
 
   /** Once the replace or the update is stored: its opener may have gone with the data. */
@@ -247,7 +251,12 @@ export function ReplaceAllDialog({ request, onClose }: { request: ReplaceAllRequ
         />
       )}
       {request && 'changes' in request && (
-        <CsvUpdateContent update={request} {...focus} onConfirm={(keepCopy) => void applyCsvUpdate(request, keepCopy).then(refocus)} />
+        <CsvUpdateContent update={request} {...focus} onConfirm={(keepCopy) => {
+          void applyCsvUpdate(request, keepCopy).then((saved) => {
+            if (saved) onCsvStored?.();
+            refocus();
+          });
+        }} />
       )}
       {request && 'writes' in request && <PutBackContent update={request} {...focus} onConfirm={() => void undoUpdate(request).then(refocus)} />}
     </AlertDialog>

@@ -2,6 +2,7 @@ import { createClient, type Client } from '@libsql/client';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import { databaseUrl } from '@/platform/runtime/env-check';
 import { fileClient } from './file-client';
+import { auditedClient } from './audit';
 import * as schema from './schema';
 
 /** The Drizzle database over the app's schema. */
@@ -35,6 +36,6 @@ export function getDb(): Db | null {
   if (_db) return _db;
   const client = getDbClient();
   if (!client) return null;
-  _db = drizzle(client, { schema });
+  _db = drizzle(auditedClient(client), { schema });
   return _db;
 }

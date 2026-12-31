@@ -1267,6 +1267,21 @@ export const MATERIALS_IDEAS: IdeaModel[] = [
 // ---------------------------------------------------------------------------
 
 const MATERIALS_SETTINGS: PortfolioSettings = {
+  capacityPlan: {
+    people: [
+      { id: 'tm-kw', name: 'Kenji Watanabe', role: 'Applications Engineer', availableHours: 32 },
+      { id: 'tm-ab', name: 'Aisha Bello', role: 'Compounding Engineer', availableHours: 40 },
+      { id: 'tm-gl', name: 'Grace Liu', role: 'Market Development', availableHours: 24 },
+      { id: 'tm-mo', name: 'Maya Okafor', role: 'Project Leader', availableHours: 32 },
+    ],
+    assignments: [
+      { id: 'pa6-trial', personId: 'tm-kw', projectId: 'proj-hffr-pa6', monday: '2027-01-04', weeks: 2, hours: 24 },
+      { id: 'mark-test', personId: 'tm-kw', projectId: 'proj-laser-mark', monday: '2027-01-04', weeks: 1, hours: 16 },
+      { id: 'pa6-pilot', personId: 'tm-ab', projectId: 'proj-hffr-pa6', monday: '2027-01-04', weeks: 3, hours: 40 },
+      { id: 'pcr-market', personId: 'tm-gl', projectId: 'proj-pcr-color-concentrate', monday: '2027-01-11', weeks: 3, hours: 16 },
+      { id: 'pcr-lead', personId: 'tm-mo', projectId: 'proj-pcr-color-concentrate', monday: '2027-01-04', weeks: 4, hours: 24 },
+    ],
+  },
   defaultDiscountRate: 0.05,
   npviLookbackYears: 5,
   psModel: DEFAULT_PS_MODEL,

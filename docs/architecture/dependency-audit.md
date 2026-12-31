@@ -16,6 +16,7 @@ This file is the canonical place to record (a) packages we considered and reject
 |--|--|--|--|--|--|--|
 | `yalps` | MIT | 0.6.4 | (verify on next audit) | `IanManske` | Tier 1 portfolio MILP solver — `modules/scenarios/model/optimizer-milp.ts` | Modern TS-native rewrite of `javascript-lp-solver`. Single maintainer; flag for fork-watch if no release in 18 months. |
 | `zod` | MIT | 4.x | actively maintained | `colinhacks` | Validation throughout codebase | No concern. |
+| `jose` | MIT | 6.3.1 | Already locked with Better Auth | `panva` | Read the verified OIDC issuer and subject, generate local test identities | Verified MIT with npm. Better Auth handles signature, audience and nonce checks. |
 | `recharts` | MIT | 3.x | actively maintained | charts community | All chart components | No concern. |
 | `fflate` | MIT | 0.8.4 | 2026-12-07 | `101arrowz` | Compress large snapshot histories in browser storage and Undo copies | 2026-12-28: verified license and release date with npm. Synchronous compression keeps a version check and write in the same turn. JSON exports keep plain arrays. |
 | `driver.js` | MIT | (current) | active | `kamranahmedse` | Guided tour | **Note**: shepherd.js (the alternative) is AGPL — explicitly rejected. CLAUDE.md "Tour: driver.js (NOT shepherd.js — AGPL license conflict)". |
