@@ -10,13 +10,14 @@
  * assumptions, those a gate decided on, the token an AI agent added a risk or an idea with, and AI runs
  * an agent sent (a new `source`, which the test cannot see), 1.8.0 the project and financial context
  * at a gate decision and the budget and method that selected a scenario's projects. 1.9.0 adds
- * portfolio snapshots, per-field estimates, Hold terms, promotion choices and funding rules.
+ * portfolio snapshots, per-field estimates, Hold terms, promotion choices and funding rules. 1.10.0 was the
+ * browser's alone, for compressed histories, so 1.11.0 is the next of both: "Names like this one".
  */
-export const DATA_FORMAT = '1.9.0';
+export const DATA_FORMAT = '1.11.0';
 
-// Local writes can now compress large histories. A 1.9 tab must reload before saving again.
-// The next field addition must advance both numbers past this one.
-export const BROWSER_FORMAT = '1.10.0';
+// The version on what this browser holds. It is ahead of the export's when only the way of storing changed, as in
+// 1.10.0. The next field addition must advance both numbers past this one.
+export const BROWSER_FORMAT = '1.11.0';
 
 /** Whether a version has parts this build does not know: a later major or minor number. */
 function newerThan(version: string, current: string): boolean {

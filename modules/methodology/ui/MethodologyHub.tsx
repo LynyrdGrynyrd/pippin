@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Calculator, FlaskConical } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowRight, BookOpen, Calculator, ChartNoAxesColumn, FlaskConical } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Badge } from '@/shared/ui/badge';
 import {
@@ -7,6 +8,7 @@ import {
   COOPER_FRAMEWORKS,
   COMPLEMENTARY_FRAMEWORKS,
 } from '@/modules/methodology/model/methodology-frameworks';
+import { LAUNCH_ODDS_TITLE } from '@/modules/methodology/model/launch-odds-accuracy';
 import type { MethodologyFramework } from '@/modules/methodology/model/methodology-frameworks';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { TERMS } from '@/shared/lib/terms';
@@ -17,32 +19,26 @@ const CATEGORY_LABEL: Record<string, string> = {
   complementary: 'Complementary',
 };
 
-function FrameworkCard({ framework }: { framework: MethodologyFramework }) {
+function HubCard({ href, title, description, badge, children }: {
+  href: string;
+  title: string;
+  description: string;
+  badge?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <Link href={`/methodology/${framework.id}`} className="group">
+    <Link href={href} className="group">
       <Card className="h-full transition-shadow hover:shadow-md flex flex-col">
         <CardHeader className="pb-2">
           <div className="flex items-start justify-between gap-2">
-            {/* Each card heads its framework under the section's h2. */}
+            {/* Each card is headed under the section's h2. */}
             <CardTitle className="text-base">
-              <h3>{framework.shortName}</h3>
+              <h3>{title}</h3>
             </CardTitle>
-            <Badge
-              variant="outline"
-              className={CATEGORY_BADGE_CLASS[framework.category]}
-            >
-              {CATEGORY_LABEL[framework.category]}
-            </Badge>
+            {badge}
           </div>
-          <CardDescription className="text-sm">{framework.description}</CardDescription>
-          {CALCULATOR_IDS.has(framework.id) && (
-            <div>
-              <Badge variant="secondary" className="text-xs gap-1">
-                <Calculator className="h-3 w-3" />
-                Interactive Calculator
-              </Badge>
-            </div>
-          )}
+          <CardDescription className="text-sm">{description}</CardDescription>
+          {children}
         </CardHeader>
         <CardContent className="pt-0 mt-auto">
           <span className="inline-flex items-center gap-1 text-sm font-medium text-primary group-hover:underline">
@@ -52,6 +48,30 @@ function FrameworkCard({ framework }: { framework: MethodologyFramework }) {
         </CardContent>
       </Card>
     </Link>
+  );
+}
+
+function FrameworkCard({ framework }: { framework: MethodologyFramework }) {
+  return (
+    <HubCard
+      href={`/methodology/${framework.id}`}
+      title={framework.shortName}
+      description={framework.description}
+      badge={
+        <Badge variant="outline" className={CATEGORY_BADGE_CLASS[framework.category]}>
+          {CATEGORY_LABEL[framework.category]}
+        </Badge>
+      }
+    >
+      {CALCULATOR_IDS.has(framework.id) && (
+        <div>
+          <Badge variant="secondary" className="text-xs gap-1">
+            <Calculator className="h-3 w-3" />
+            Interactive Calculator
+          </Badge>
+        </div>
+      )}
+    </HubCard>
   );
 }
 
@@ -81,6 +101,20 @@ export function MethodologyHub() {
           {COMPLEMENTARY_FRAMEWORKS.map((f) => (
             <FrameworkCard key={f.id} framework={f} />
           ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="reference-data">
+        <div className="mb-4 flex items-center gap-2">
+          <ChartNoAxesColumn className="h-5 w-5 text-muted-foreground" />
+          <SectionHeader id="reference-data" title="Reference Data" className="mb-0 flex-1" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <HubCard
+            href="/methodology/launch-odds"
+            title={LAUNCH_ODDS_TITLE}
+            description="How accurate the odds learned from US trademark filings are, and where they fail."
+          />
         </div>
       </section>
 

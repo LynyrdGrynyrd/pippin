@@ -1,6 +1,7 @@
 import * as z from '@/shared/lib/zod';
 import { StoredFuzzyPayoffSchema } from './fuzzy-payoff-schema';
 import { GroupEstimateSchema } from './group-estimate';
+import { LaunchReferenceSchema } from './launch-odds';
 import { StoredMonteCarloSchema } from './monte-carlo-schema';
 
 /** The last year of a cash flow. A calendar year (2027) would be the discount exponent and price it near $0. */
@@ -97,6 +98,11 @@ export const ProjectFinancialsSchema = z.object({
   }).exactOptional(),
   /** The group estimates put in the probabilities, oldest first. `estimateSource` says which a value still rests on. */
   groupEstimates: z.array(GroupEstimateSchema).exactOptional(),
+  /**
+   * What became of real product names like this one ("Names like this one"), as saved that day. A reference beside the
+   * chances above: it fills none of them, it is not Pc, and no result reads it.
+   */
+  launchReference: LaunchReferenceSchema.exactOptional(),
 
   // -------------------------------------------------------------------------
   // Derived probabilities — computed, not entered directly by user

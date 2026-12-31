@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/shallow';
 import { useStore } from '@/composition/store';
 import type { ProjectFinancials } from '@/modules/financials/model/project-financials';
 import { flushQueuedPrismProjectWrites } from '@/modules/projects/state';
+import type { Patch } from '@/shared/lib/patch';
 import type { CashFlow } from './cash-flow-grid';
 
 const EDITABLE_FINANCIAL_KEYS = [
@@ -23,6 +24,7 @@ const EDITABLE_FINANCIAL_KEYS = [
   'probabilitiesSetAt',
   'probabilityEntries',
   'groupEstimates',
+  'launchReference',
   'plannedCostByStage',
   'actualCostByStage',
   // Typed in person-days only: in dollars it is derived from the costs.
@@ -31,7 +33,7 @@ const EDITABLE_FINANCIAL_KEYS = [
 ] as const;
 
 type EditableFinancialKey = (typeof EDITABLE_FINANCIAL_KEYS)[number];
-type FinancialModelingPatch = Partial<Pick<ProjectFinancials, EditableFinancialKey>>;
+type FinancialModelingPatch = Patch<Pick<ProjectFinancials, EditableFinancialKey>>;
 
 /**
  * The Financials tab's edits, sent to the store as they come: it re-derives the project at once,
@@ -47,7 +49,7 @@ export function useFinancialModelingSession(projectId: string) {
   );
 
   const handleUpdate = useCallback(
-    (patch: Partial<ProjectFinancials>) => {
+    (patch: Patch<ProjectFinancials>) => {
       const editable = pickFinancialModelingPatch(patch);
       if (Object.keys(editable).length > 0) updateFinancials(projectId, editable);
     },
@@ -59,7 +61,7 @@ export function useFinancialModelingSession(projectId: string) {
    * once the save has its answer. A refused one has said why, and put the stored copy back.
    */
   const handleUpdateStored = useCallback(
-    async (patch: Partial<ProjectFinancials>): Promise<boolean> => {
+    async (patch: Patch<ProjectFinancials>): Promise<boolean> => {
       const editable = pickFinancialModelingPatch(patch);
       handleUpdate(editable);
       if (await flushQueuedPrismProjectWrites()) return true;
@@ -87,11 +89,7 @@ export function useFinancialModelingSession(projectId: string) {
   };
 }
 
-function pickFinancialModelingPatch(patch: Partial<ProjectFinancials>): FinancialModelingPatch {
-  return Object.fromEntries(
-    EDITABLE_FINANCIAL_KEYS.flatMap((key) => {
-      const value = patch[key];
-      return value === undefined ? [] : [[key, value]];
-    }),
-  ) as FinancialModelingPatch;
+/** A key set to `undefined` stays: it clears that field. */
+function pickFinancialModelingPatch(patch: Patch<ProjectFinancials>): FinancialModelingPatch {
+  return Object.fromEntries(EDITABLE_FINANCIAL_KEYS.flatMap((key) => (key in patch ? [[key, patch[key]]] : []))) as FinancialModelingPatch;
 }

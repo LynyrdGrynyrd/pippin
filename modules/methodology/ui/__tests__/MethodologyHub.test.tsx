@@ -56,9 +56,17 @@ describe('MethodologyHub', () => {
 
   it('renders all framework cards', () => {
     render(<MethodologyHub />);
-    // Each card has a "Learn more" link
+    // Each card has a "Learn more" link, and Launch odds, no framework, has the last.
     const learnMoreLinks = screen.getAllByText('Learn more');
-    expect(learnMoreLinks).toHaveLength(METHODOLOGY_FRAMEWORKS.length);
+    expect(learnMoreLinks).toHaveLength(METHODOLOGY_FRAMEWORKS.length + 1);
+  });
+
+  it('links to Launch odds as reference data, not as a framework', () => {
+    render(<MethodologyHub />);
+    const section = screen.getByRole('region', { name: 'Reference Data' });
+    expect(within(section).getAllByRole('link')).toHaveLength(1);
+    expect(within(section).getByRole('link', { name: /Launch odds/ })).toHaveAttribute('href', '/methodology/launch-odds');
+    expect(section).not.toHaveTextContent(/Cooper|Complementary/);
   });
 
   it('renders links to individual framework pages', () => {

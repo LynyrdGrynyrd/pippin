@@ -90,7 +90,7 @@ describe('the API', () => {
     type Shape = { properties: Record<string, Shape>; items?: Shape; required: string[] };
     const { paths } = (await openapi().json()) as { paths: Record<string, { get: { responses: { 200: { content: { 'application/json': { schema: Shape } } } } } }> };
     const one = paths['/projects/{id}']!.get.responses[200].content['application/json'].schema.properties['project']!;
-    const added = ['version', 'startDate', 'targetLaunchDate', 'chancesEntered'];
+    const added = ['version', 'startDate', 'targetLaunchDate', 'chancesEntered', 'launchReference'];
     expect(Object.keys(one.properties)).toEqual(expect.arrayContaining(added));
     expect(one.required.filter((field) => added.includes(field))).toEqual([]);
     expect(one.properties['costs']!.items!.required).toEqual(['name', 'estimate']);

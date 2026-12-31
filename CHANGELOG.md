@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sensitivity** shows how a probability change of five percentage points affects ECV and where a project breaks even or two fixed selections trade places.
 - **Historical forecast check** in Settings compares the commercial success probability recorded at approval with earlier outcomes and Final reviews. PRISM weight suggestions require comparable approval years and stay advisory.
 - **Outcome follow-up** in Settings → PRISM Recalibration lists commercial projects awaiting a Final review. People who can edit projects can record a verdict there. Each approval year shows its own forecast comparison once it has 30 eligible tests.
+- **Names like this one**, under the chances of success on Financials: answer up to twelve questions about the company and the product, describe the product in a few words, and see how many real product names like it reached the market, and how many of those were still registered 7.5 years later. The odds come from US trademark filings made before launch and allowed by the trademark office. It counts names put to use, not products that made money, so it fills no field and changes no result. Portfolio counts how many projects with one reached Launch.
+- **Launch odds**, a page in Methodology: how accurate the odds behind "Names like this one" are, against plain averages, and where they fail.
 - **Pilot materials** include ten fictional projects, a facilitator worksheet and a timing script. An opt-in GitHub workflow checks the public demo.
 
 ### Changed
@@ -23,9 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A formal gate Hold records an owner, a review date and what must change to reopen it. A later gate decision releases it. The agenda and printout carry the terms.
 - Financials distinguishes each confirmed probability from an untouched 50% starting estimate. Project views, portfolio reviews, the API and MCP report missing costs and provisional estimates.
 - The dashboard guides first-time visitors to a funding review. Pipeline searches and sorts reuse unchanged rows.
-- Export JSON now uses **data format 1.9.0**. Keep a pre-update backup for rollback. Older builds refuse exports in a newer format. See [team update and rollback](docs/self-hosting.md#update).
+- Export JSON now uses **data format 1.11.0**. Keep a pre-update backup for rollback. Older builds refuse exports in a newer format. See [team update and rollback](docs/self-hosting.md#update).
 - **Team mode** stores each capture separately (migration 0066). Routine saves send only settings or one history change. Existing captures migrate automatically. The timeline loads details for the selected dates and exports still contain all dates.
-- Browser storage compresses large snapshot histories and uses a local version marker of **1.10.0**. Reload older tabs before editing. JSON backups stay at **1.9.0**.
+- Browser storage compresses large snapshot histories and marks it with the same version, **1.11.0**. Reload older tabs before editing.
 
 ### Fixed
 

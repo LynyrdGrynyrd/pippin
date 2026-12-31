@@ -108,6 +108,16 @@ describe('what the MCP server answers', () => {
     expect(listGateReviews(data, 'other').gateReviews).toHaveLength(1);
   });
 
+  it('gives what became of names like this one apart from the chances, and null when nobody asked', () => {
+    const launchReference = { answers: { productType: '3' }, launch: 0.6512, survival: 0.4751, version: '1', at: '2026-12-30T12:00:00.000Z' };
+    const asked = { ...roboPicker, id: 'asked', name: 'Asked', financials: { ...roboPicker.financials, launchReference } };
+    const data = withProjects([roboPicker, asked]);
+    const [without, answer] = [getProject(data, roboPicker.id).project, getProject(data, 'asked').project];
+    expect(without.launchReference).toBeNull();
+    expect(answer.launchReference).toEqual({ reachedMarket: '65%', stillRegistered: '48%', savedAt: launchReference.at });
+    expect({ ...answer, id: without.id, name: without.name, rank: without.rank, launchReference: null }).toEqual(without);
+  });
+
   it('surfaces gate-specific unconfirmed inputs and incomplete costs in the project, list and totals', () => {
     const financials = {
       ...roboPicker.financials, probabilityDevelopmentSuccess: 0.5, probabilityFeasibilitySuccess: 0.5,
