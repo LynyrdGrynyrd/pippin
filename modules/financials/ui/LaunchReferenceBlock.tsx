@@ -11,20 +11,20 @@ import { LaunchOdds } from './LaunchOdds';
  * What became of real product names like the project's, by the answers saved with it. The odds are today's table's:
  * the stored ones stay as they were until someone saves again. A question the table has changed since shows as not answered.
  */
-export function LaunchReferenceBlock({ reference: { answers }, opener, autoFocus, onChange, onRemove }: {
+export function LaunchReferenceBlock({ reference, opener, autoFocus, onChange, onRemove }: {
   reference: LaunchReference;
   opener: RefObject<HTMLButtonElement | null>;
   autoFocus: boolean;
   onChange: () => void;
   onRemove: () => void;
 }) {
-  const missing = unanswered(LAUNCH_ODDS, answers);
-  const counted = countedText(LAUNCH_ODDS, answers);
+  const missing = unanswered(LAUNCH_ODDS, reference.answers);
+  const counted = countedText(LAUNCH_ODDS, reference.answers);
   return (
     <div className="flex break-inside-avoid flex-col gap-3 rounded-lg border p-4">
       <h3 className="text-sm font-semibold">{LAUNCH_REFERENCE_TEXT.title}</h3>
       <div>
-        <LaunchOdds odds={launchOdds(LAUNCH_ODDS, answers)} />
+        <LaunchOdds odds={launchOdds(LAUNCH_ODDS, reference)} />
       </div>
       {missing.length > 0 && <p className="text-sm">Not answered: {missing.join(', ')}</p>}
       {counted && <p className="text-sm text-muted-foreground">{counted}</p>}

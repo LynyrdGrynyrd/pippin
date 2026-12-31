@@ -15,13 +15,14 @@ vi.mock('@/modules/financials/model/launch-odds-data', () => {
   const LAUNCH_ODDS: LaunchOddsTable = {
     version: 'today',
     questions: [
-      { id: 'productType', label: 'Product type', answers: [{ id: '3', label: 'Cosmetics' }, { id: '7', label: 'Machines' }] },
-      { id: 'company', label: 'Company', answers: [{ id: 'us-llc', label: 'US LLC' }, { id: 'abroad', label: 'Company abroad' }] },
-      { id: 'filedBefore', label: 'Trademarks filed before', answers: [{ id: '0', label: 'None' }, { id: '5-19', label: '5 to 19' }] },
+      { id: 'productType', label: 'Product type', about: 'name', answers: [{ id: '3', label: 'Cosmetics' }, { id: '7', label: 'Machines' }] },
+      { id: 'company', label: 'Company', about: 'company', answers: [{ id: 'us-llc', label: 'US LLC' }, { id: 'abroad', label: 'Company abroad' }] },
+      { id: 'filedBefore', label: 'Trademarks filed before', about: 'company', answers: [{ id: '0', label: 'None' }, { id: '5-19', label: '5 to 19' }] },
     ],
     launch: { ...learned, base: 0, filed: [2004, 2010], points: { productType: [Math.log(3), 0], company: [0, -Math.log(3)], filedBefore: [0, 0] } },
     survival: { ...learned, base: 0, filed: [1994, 2003], points: { productType: [0, Math.log(3)], company: [0, 0], filedBefore: [0, 0] } },
-    counted: [['3', '5-19', 4809, 2247, 1414, 715], ['7', '5-19', 29, 20, 10, 5]],
+    counted: [['3', '5-19', 4809, 2247], ['7', '5-19', 29, 20]],
+    described: { words: { cream: [-110, 0] }, same: {} },
   };
   return { LAUNCH_ODDS };
 });
@@ -131,6 +132,25 @@ describe('Names like this one', () => {
     expect(financials().launchReference).toEqual(reference());
   });
 
+  it('takes a description if there is one, says which of its words count, and stores it', async () => {
+    const { user } = show(projectWith(reference()));
+    await user.click(await screen.findByRole('button', { name: 'Change answers' }));
+    const odds = within(await dialog()).getByRole('status');
+    const what = screen.getByRole('textbox', { name: 'What it is, in a few words (optional)' });
+    await user.type(what, ' night creams ');
+    // ln 3 less 1.1 is about 0.
+    expect(odds).toHaveTextContent('50% reached the market');
+    expect(odds).toHaveTextContent('Words that count: creams');
+    await user.click(save());
+    await waitFor(() => expect(financials().launchReference).toMatchObject({ answers: ANSWERS, what: 'night creams', launch: expect.closeTo(0.5, 2) }));
+    expect(await block()).toHaveTextContent('50% reached the market');
+
+    await user.click(screen.getByRole('button', { name: 'Change answers' }));
+    await user.clear(await screen.findByRole('textbox', { name: 'What it is, in a few words (optional)' }));
+    await user.click(save());
+    await waitFor(() => expect(financials().launchReference).not.toHaveProperty('what'));
+  });
+
   it('is removed with its key, and Undo brings it back', async () => {
     const { user } = show(projectWith(reference()));
     await user.click(await screen.findByRole('button', { name: 'Remove Names like this one' }));
@@ -172,15 +192,15 @@ describe('Names like this one', () => {
     openButton().focus();
     await user.keyboard('{Enter}');
     await dialog();
-    expect(question('Product type')).toHaveFocus();
-    for (const press of ['{Enter}{Enter}', '{Enter}{Enter}', '{Enter}{ArrowDown}{Enter}']) {
+    expect(question('Company')).toHaveFocus();
+    for (const press of ['{Enter}{Enter}', '{Enter}{ArrowDown}{Enter}', 'cream', '{Enter}{Enter}']) {
       await user.keyboard(press);
       await user.tab();
     }
     await user.tab();
     expect(save()).toHaveFocus();
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(financials().launchReference?.answers).toEqual(ANSWERS));
+    await waitFor(() => expect(financials().launchReference).toMatchObject({ answers: ANSWERS, what: 'cream' }));
   });
 
   it('has no accessibility violations, answered or in its dialog', async () => {

@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import * as z from '@/shared/lib/zod';
 import file from '../launch-odds-table.json';
+import words from '../launch-odds-words.json';
 import { LAUNCH_ODDS } from '../launch-odds-data';
 import {
-  COMPANY_QUESTIONS,
   COUNTED_QUESTIONS,
+  askedQuestions,
   companyAnswers,
   countedText,
   knownAnswers,
   launchOdds,
   unanswered,
+  withAnswer,
+  wordsText,
   type LaunchOddsPoints,
   type LaunchOddsTable,
   type LaunchReference,
 } from '../launch-odds';
+
+/** The odds by the answers alone. */
+const oddsFor = (table: LaunchOddsTable, answers: LaunchReference['answers']) => launchOdds(table, { answers });
 
 const outcome = (points: Record<string, number[]>, base: number, extra: Partial<LaunchOddsPoints> = {}): LaunchOddsPoints => ({ base, average: 0.5, names: 100, filed: [2004, 2010], points, ...extra });
 
@@ -21,25 +27,26 @@ const outcome = (points: Record<string, number[]>, base: number, extra: Partial<
 const SMALL: LaunchOddsTable = {
   version: 'small',
   questions: [
-    { id: 'productType', label: 'Product type', answers: [{ id: '3', label: 'Cosmetics' }, { id: '7', label: 'Machines' }] },
-    { id: 'filedBefore', label: 'Trademarks filed before', answers: [{ id: '0', label: 'None' }, { id: '5-19', label: '5 to 19' }] },
+    { id: 'productType', label: 'Product type', about: 'name', answers: [{ id: '3', label: 'Cosmetics' }, { id: '7', label: 'Machines' }] },
+    { id: 'filedBefore', label: 'Trademarks filed before', about: 'company', answers: [{ id: '0', label: 'None' }, { id: '5-19', label: '5 to 19' }] },
   ],
   launch: outcome({ productType: [0.1, -0.3], filedBefore: [-0.1, 0.4] }, 0.2),
   survival: outcome({ productType: [0, Math.log(3)], filedBefore: [0, 0] }, 0),
   counted: [
-    ['3', '5-19', 4809, 2247, 1414, 715],
-    ['3', '0', 30, 12, 20, 10],
-    ['7', '0', 29, 12, 20, 10],
+    ['3', '5-19', 4809, 2247],
+    ['3', '0', 30, 12],
+    ['7', '0', 29, 12],
   ],
+  described: { words: { wine: [40, -10], bar: [-20, 30], glass: [10, 0], cooky: [50, 50], keg: [70, null], ale: [null, 20] }, same: { booze: 'wine', ale: 'bar' } },
 };
 
 describe('launchOdds', () => {
   it('adds the base and the points of each answer: 0.2 + 0.1 + 0.4 is 0.7, which is odds of 67%', () => {
-    const odds = launchOdds(SMALL, { productType: '3', filedBefore: '5-19' })!;
+    const odds = oddsFor(SMALL, { productType: '3', filedBefore: '5-19' })!;
     expect(odds.launch).toBeCloseTo(0.668188, 6);
     expect(odds.survival).toBe(0.5);
     // 0.2 - 0.3 - 0.1 is -0.2; and points of ln 3 are odds of 3 to 1.
-    const machines = launchOdds(SMALL, { productType: '7', filedBefore: '0' })!;
+    const machines = oddsFor(SMALL, { productType: '7', filedBefore: '0' })!;
     expect(machines.launch).toBeCloseTo(0.450166, 6);
     expect(machines.survival).toBeCloseTo(0.75, 12);
   });
@@ -47,18 +54,72 @@ describe('launchOdds', () => {
   it('adds the points of a pair of answers, by the first question and then the second', () => {
     const table = { ...SMALL, launch: { ...SMALL.launch, pairs: [{ questions: ['productType', 'filedBefore'] as [string, string], points: [[0, 0.3], [-0.8, 0]] }] } };
     // 0.7 + 0.3 is 1, and -0.2 - 0.8 is -1.
-    expect(launchOdds(table, { productType: '3', filedBefore: '5-19' })!.launch).toBeCloseTo(0.731059, 6);
-    expect(launchOdds(table, { productType: '7', filedBefore: '0' })!.launch).toBeCloseTo(0.268941, 6);
-    expect(launchOdds(table, { productType: '3', filedBefore: '0' })!.launch).toBeCloseTo(launchOdds(SMALL, { productType: '3', filedBefore: '0' })!.launch, 12);
+    expect(oddsFor(table, { productType: '3', filedBefore: '5-19' })!.launch).toBeCloseTo(0.731059, 6);
+    expect(oddsFor(table, { productType: '7', filedBefore: '0' })!.launch).toBeCloseTo(0.268941, 6);
+    expect(oddsFor(table, { productType: '3', filedBefore: '0' })!.launch).toBeCloseTo(oddsFor(SMALL, { productType: '3', filedBefore: '0' })!.launch, 12);
   });
 
   it('is null until every question has an answer the table knows', () => {
-    expect(launchOdds(SMALL, {})).toBeNull();
-    expect(launchOdds(SMALL, { productType: '3' })).toBeNull();
+    expect(oddsFor(SMALL, {})).toBeNull();
+    expect(oddsFor(SMALL, { productType: '3' })).toBeNull();
     const gone = { productType: '99', filedBefore: '0', aQuestionOfAnOlderTable: 'yes' };
-    expect(launchOdds(SMALL, gone)).toBeNull();
+    expect(oddsFor(SMALL, gone)).toBeNull();
     expect(unanswered(SMALL, gone)).toEqual(['Product type']);
     expect(knownAnswers(SMALL, gone)).toEqual({ filedBefore: '0' });
+  });
+});
+
+describe('the words of a description', () => {
+  const answers = { productType: '7', filedBefore: '0' };
+  // The answers alone give -0.2 for the launch and ln 3 for staying.
+  const added = (what: string) => {
+    const { launch, survival } = launchOdds(SMALL, { answers, what })!;
+    return [Math.log(launch / (1 - launch)) + 0.2, Math.log(survival / (1 - survival)) - Math.log(3)];
+  };
+
+  it.each([
+    ['Wine', 0.4, -0.1],
+    ['wine glasses', 0.5 / Math.SQRT2, -0.1 / Math.SQRT2],
+    ['wine, wines and WINE', 0.4, -0.1],
+    ['cookies and bars', 0.3 / Math.SQRT2, 0.8 / Math.SQRT2],
+    ['booze', 0.4, -0.1],
+    // A word learned for one outcome only is no word for the other, or stands for another there.
+    ['wine keg', 1.1 / Math.SQRT2, -0.1],
+    ['ale', -0.2, 0.2],
+    ['constructor of nothing it knows', 0, 0],
+    ['', 0, 0],
+  ])('adds the words of "%s" over the root of how many there are', (what, launch, survival) => {
+    const [forLaunch, forSurvival] = added(what);
+    expect(forLaunch).toBeCloseTo(launch, 10);
+    expect(forSurvival).toBeCloseTo(survival, 10);
+  });
+
+  it('says which words count, as they were typed', () => {
+    expect(wordsText(SMALL, 'Booze in shiny glasses')).toBe('Words that count: booze, glasses');
+    expect(wordsText(SMALL, 'a keg of ale')).toBe('Words that count: keg, ale');
+    expect(wordsText(SMALL, 'shiny')).toBe('None of these words count');
+    expect(wordsText(SMALL, ' 12 ')).toBeNull();
+    expect(wordsText(SMALL)).toBeNull();
+  });
+});
+
+describe('questions that another answer settles', () => {
+  const record = { id: 'record', label: 'Record', about: 'company' as const, answers: [{ id: 'none', label: 'None yet' }, { id: 'half', label: 'Half' }], skippedBy: { question: 'filedBefore', answer: '0' } };
+  const table = { ...SMALL, questions: [...SMALL.questions, record] };
+  const asked = (given: LaunchReference['answers']) => askedQuestions(table, given).map(({ id }) => id);
+
+  it('are not asked, take their first answer, and are open again when that answer changes', () => {
+    expect(asked({})).toEqual(['productType', 'filedBefore', 'record']);
+    const none = withAnswer(table, { productType: '3', record: 'half' }, 'filedBefore', '0');
+    expect(none).toEqual({ productType: '3', filedBefore: '0', record: 'none' });
+    expect(asked(none)).toEqual(['productType', 'filedBefore']);
+    expect(withAnswer(table, none, 'filedBefore', '5-19')).toEqual({ productType: '3', filedBefore: '5-19' });
+  });
+
+  it('keep their answer when it changes between two others', () => {
+    const given = { filedBefore: '5-19', record: 'half' };
+    expect(withAnswer(table, given, 'productType', '7')).toEqual({ ...given, productType: '7' });
+    expect(withAnswer(table, given, 'filedBefore', '20-99')).toEqual({ ...given, filedBefore: '20-99' });
   });
 });
 
@@ -76,10 +137,10 @@ describe('companyAnswers', () => {
   const reference = (at: string, answers: LaunchReference['answers']): LaunchReference => ({ answers, launch: 0.5, survival: 0.5, version: '1', at });
 
   it('takes what describes the company from the latest reference, and nothing about the product', () => {
-    const older = reference('2026-11-01T00:00:00.000Z', { productType: '3', company: 'us-llc', filedBefore: '0', launchRecord: 'none' });
-    const latest = reference('2026-12-01T00:00:00.000Z', { productType: '7', company: 'us-company', filedBefore: '5-19', name: 'new' });
-    expect(companyAnswers([latest, older])).toEqual({ company: 'us-company', filedBefore: '5-19' });
-    expect(companyAnswers([])).toEqual({});
+    const older = reference('2026-11-01T00:00:00.000Z', { productType: '3', filedBefore: '0' });
+    const latest = reference('2026-12-01T00:00:00.000Z', { productType: '7', filedBefore: '5-19', gone: 'x' });
+    expect(companyAnswers(SMALL, [latest, older])).toEqual({ filedBefore: '5-19' });
+    expect(companyAnswers(SMALL, [])).toEqual({});
   });
 });
 
@@ -96,16 +157,23 @@ describe('launch-odds-table.json', () => {
   const count = z.int().nonnegative();
   const Table = z.strictObject({
     version: z.string().min(1),
-    questions: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1), answers: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1) })).min(2) })).min(1),
+    questions: z.array(z.strictObject({
+      id: z.string().min(1),
+      label: z.string().min(1),
+      about: z.enum(['company', 'name']),
+      answers: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1) })).min(2),
+      skippedBy: z.strictObject({ question: z.string(), answer: z.string() }).exactOptional(),
+    })).min(1),
     launch: Points,
     survival: Points,
-    counted: z.array(z.tuple([z.string(), z.string(), count, count, count, count])),
+    counted: z.array(z.tuple([z.string(), z.string(), count, count])),
+    described: z.strictObject({ words: z.record(z.string().regex(/^[a-z]{2,}$/), z.tuple([z.int().nullable(), z.int().nullable()])), same: z.record(z.string(), z.string()) }),
   });
   const { questions, counted } = LAUNCH_ODDS;
   const idsOf = (question: string) => questions.find(({ id }) => id === question)?.answers.map(({ id }) => id) ?? [];
 
   it('has the shape the code takes it to have', () => {
-    const parsed: LaunchOddsTable = Table.parse(file);
+    const parsed: LaunchOddsTable = Table.parse({ ...file, described: words });
     expect(parsed).toEqual(LAUNCH_ODDS);
   });
 
@@ -115,7 +183,21 @@ describe('launch-odds-table.json', () => {
   });
 
   it('asks the questions the code knows by name', () => {
-    expect(questions.map(({ id }) => id)).toEqual(expect.arrayContaining([...COUNTED_QUESTIONS, ...COMPANY_QUESTIONS]));
+    expect(questions.map(({ id }) => id)).toEqual(expect.arrayContaining([...COUNTED_QUESTIONS]));
+  });
+
+  it('skips a question by an answer another one has', () => {
+    for (const { id, skippedBy } of questions) {
+      if (skippedBy) expect(idsOf(skippedBy.question), id).toContain(skippedBy.answer);
+    }
+  });
+
+  it('counts "wine bars" by its words, and an everyday word by the one it stands for', () => {
+    expect(wordsText(LAUNCH_ODDS, 'wine bars')).toBe('Words that count: wine, bars');
+    const { same, words: known } = LAUNCH_ODDS.described;
+    for (const [typed, listed] of Object.entries(same)) {
+      expect(known, typed).toHaveProperty(listed);
+    }
   });
 
   it.each(['launch', 'survival'] as const)('has one point for each answer in %s, and for each pair of them', (name) => {
@@ -135,7 +217,7 @@ describe('launch-odds-table.json', () => {
         const each = LAUNCH_ODDS[name].points[id]!;
         return [id, answers[each.indexOf(best(...each))]!.id];
       }));
-    const [low, high] = [Math.min, Math.max].map((best) => launchOdds(LAUNCH_ODDS, pick(best))![name]);
+    const [low, high] = [Math.min, Math.max].map((best) => oddsFor(LAUNCH_ODDS, pick(best))![name]);
     expect(low).toBeGreaterThan(0);
     expect(low).toBeLessThan(LAUNCH_ODDS[name].average);
     expect(high).toBeGreaterThan(LAUNCH_ODDS[name].average);
@@ -144,11 +226,10 @@ describe('launch-odds-table.json', () => {
 
   it('counts names by answers the questions have, no more reaching the market than were filed', () => {
     const [types, histories] = COUNTED_QUESTIONS.map(idsOf);
-    for (const [type, before, filed, launched, registered, stillRegistered] of counted) {
+    for (const [type, before, filed, launched] of counted) {
       expect(types).toContain(type);
       expect(histories).toContain(before);
       expect(launched).toBeLessThanOrEqual(filed);
-      expect(stillRegistered).toBeLessThanOrEqual(registered);
     }
     expect(new Set(counted.map(([type, before]) => `${type} ${before}`)).size).toBe(counted.length);
   });
