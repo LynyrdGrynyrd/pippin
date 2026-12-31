@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { dataProblem } from '@/composition/data/data-problem';
 import { listProjects, settled } from '@/composition/mcp/portfolio-answers';
 import { useStore } from '@/composition/store';
+import { TermText } from '@/shared/components/Term';
 import { downloadFile } from '@/shared/lib/download-file';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Label } from '@/shared/ui/label';
@@ -18,10 +19,10 @@ export function PortfolioWorkbook() {
   const [includeSources, setIncludeSources] = useState(false);
   if (!count) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <p className="font-semibold">Current portfolio · {count} {count === 1 ? 'project' : 'projects'}</p>
-        <p>Gate dates, ECV, PI, scores, versions and saved launch odds</p>
+        <p><TermText>Gate dates, ECV, PI, scores, versions and saved launch odds</TermText></p>
         {hasSources && (
           <Label className="mt-3 flex items-center gap-2">
             <Checkbox checked={includeSources} onCheckedChange={value => setIncludeSources(value === true)} />
@@ -66,8 +67,8 @@ export function DownloadWorkbook({ projects, includeSources }: {
   }
 
   return (
-    <Button type="button" onClick={download} disabled={busy} variant="outline" className="h-auto whitespace-normal">
-      <Download aria-hidden="true" /> {projects ? 'Download sample workbook' : 'Download portfolio workbook'}
+    <Button type="button" onClick={download} disabled={busy} aria-busy={busy} variant={projects ? 'outline' : 'default'} className="h-auto whitespace-normal">
+      <Download aria-hidden="true" /> {busy ? 'Preparing workbook…' : projects ? 'Download sample workbook' : 'Download portfolio workbook'}
     </Button>
   );
 }

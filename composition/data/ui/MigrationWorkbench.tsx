@@ -8,11 +8,13 @@ import type { PrismProject } from '@/modules/projects/model';
 import { allows } from '@/platform/auth/permissions';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog';
 import { readGateFiles, type GateFiles, type Input, type Source } from '../migration/gate-files';
 import { choicesFor, migrationRequest, reviewedRows, selectedValue } from '../migration/review';
+import { fieldName, shown } from './migration-format';
 import { ReplaceAllDialog } from './ReplaceAllDialog';
 import type { CsvUpdate, ImportProblems } from './replace-all-requests';
 
@@ -26,23 +28,10 @@ function exampleFiles() {
   ];
 }
 
-function fieldName(field: string) {
-  const title = field.replace(/^prob_/, 'Probability of ').replaceAll('_', ' ').replace('payoff pv', 'Payoff PV');
-  return title === 'trl' ? 'TRL' : title.charAt(0).toUpperCase() + title.slice(1);
-}
-
-function shown(field: string, value: string) {
-  if (field.endsWith('_cost') || field === 'payoff_pv') {
-    return Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 16 });
-  }
-  if (field.startsWith('prob_')) return Number(value).toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 16 });
-  return value;
-}
-
 function SourceLink({ source }: { source: Source }) {
   return (
     <Dialog>
-      <DialogTrigger className="inline-flex items-center gap-1 py-1 text-left text-sm wrap-anywhere text-primary underline underline-offset-4">
+      <DialogTrigger className="inline-flex min-h-9 items-center gap-1 rounded-sm py-1 text-left text-sm wrap-anywhere text-primary underline underline-offset-4 hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring md:min-h-7">
         <FileSearch className="size-4 shrink-0" aria-hidden />
         {source.file} · {source.location}
       </DialogTrigger>
@@ -60,7 +49,12 @@ function SourceLink({ source }: { source: Source }) {
   );
 }
 
-function ReviewField({ input, value, choose }: { input: Input; value: string | undefined; choose: (value: string) => void }) {
+function ReviewField({ input, value, choose, goToReview }: {
+  input: Input;
+  value: string | undefined;
+  choose: (value: string) => void;
+  goToReview: (() => void) | undefined;
+}) {
   const id = useId();
   const options = choicesFor(input);
   const multiple = options.length > 1;
@@ -68,46 +62,59 @@ function ReviewField({ input, value, choose }: { input: Input; value: string | u
   const headings = [...new Set(input.sources.map((source) => source.label))]
     .filter((heading) => heading.toLowerCase().replaceAll('_', ' ') !== label.toLowerCase());
   return (
-    <div className="grid items-start gap-2 py-3 text-sm md:grid-cols-[13rem_1fr]">
+    <div className="grid items-start gap-2 py-3 text-sm md:grid-cols-[minmax(12rem,32%)_1fr]">
       <div>
         <div className="flex flex-wrap items-center gap-2 font-medium">
           {label}
           {value === undefined && <StatusBadge tone="warning">Conflict</StatusBadge>}
+          {value === '' && <StatusBadge tone="neutral">Skipped</StatusBadge>}
+          {multiple && value && <StatusBadge tone="success">Selected</StatusBadge>}
         </div>
         {headings.length > 0 && <p className="text-xs wrap-anywhere text-muted-foreground">From {headings.join(', ')}</p>}
       </div>
-      <div className="flex min-w-0 flex-col gap-1" role={multiple ? 'radiogroup' : 'group'} aria-label={label}>
-        {options.map((option) => (
-          <div key={option} className="grid items-start gap-1 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-center gap-2 py-1 font-medium tabular-nums wrap-anywhere">
+      <div className="flex min-w-0 flex-col gap-1" data-conflict={value === undefined || undefined} role={multiple ? 'radiogroup' : 'group'} aria-label={label}>
+        {options.map((option, index) => (
+          <div key={option} className={cn(
+            'grid items-start gap-x-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+            multiple && 'rounded-md border px-3 py-1',
+            multiple && value === option && 'border-primary bg-primary/5',
+          )}>
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 py-1 font-medium tabular-nums wrap-anywhere md:min-h-7">
               <input
                 type={multiple ? 'radio' : 'checkbox'}
                 name={id}
                 checked={value === option}
                 aria-label={multiple ? shown(input.field, option) : `Include ${label}`}
+                aria-describedby={multiple ? `${id}-sources-${index}` : `${id}-value ${id}-sources-${index}`}
                 onChange={(event) => choose(event.target.checked ? option : '')}
                 className="size-4 shrink-0 accent-primary"
               />
-              {shown(input.field, option)}
+              <span id={multiple ? undefined : `${id}-value`}>{shown(input.field, option)}</span>
             </label>
-            <div className="flex flex-col items-start">
+            <div id={`${id}-sources-${index}`} className="flex min-w-0 flex-col items-start">
               {input.sources.filter((source) => source.value === option).map((source, i) => <SourceLink key={i} source={source} />)}
             </div>
           </div>
         ))}
         {multiple && (
-          <label className="flex cursor-pointer items-center gap-2 py-1">
+          <label className="flex min-h-9 cursor-pointer items-center gap-2 px-3 py-1">
             <input type="radio" name={id} checked={value === ''} onChange={() => choose('')} className="size-4 accent-primary" />
             Skip this field
           </label>
         )}
       </div>
+      {multiple && goToReview && (
+        <button type="button" className="sr-only focus:not-sr-only focus:underline md:col-start-2" onClick={goToReview}>
+          Jump to the review button
+        </button>
+      )}
     </div>
   );
 }
 
 function SavedSources({ project }: { project: PrismProject }) {
   const details = useRef<HTMLDetailsElement>(null);
+  const disputed = new Set(project.financials.importEvidence?.filter((source) => !source.selected).map((source) => source.field));
   const id = `sources-${project.id}`;
   useEffect(() => {
     if (details.current && window.location.hash === '#' + encodeURIComponent(id)) {
@@ -125,6 +132,7 @@ function SavedSources({ project }: { project: PrismProject }) {
             <span>{fieldName(source.field)}</span>
             <span className="flex flex-wrap items-center gap-2 tabular-nums">
               {shown(source.field, source.value)}
+              {source.selected && disputed.has(source.field) && <StatusBadge tone="success">Selected at import</StatusBadge>}
               {!source.selected && <StatusBadge tone="neutral">Not selected</StatusBadge>}
             </span>
             <SourceLink source={source} />
@@ -144,6 +152,20 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const review = reviewedRows(batch, choices);
+  const selected = [...review.evidence.values()].reduce((sum, sources) => sum + new Set(sources.map((item) => item.field)).size, 0);
+  const section = useRef<HTMLElement>(null);
+  const submit = useRef<HTMLButtonElement>(null);
+  const heading = useId();
+
+  useEffect(() => { section.current?.focus({ preventScroll: true }); }, []);
+
+  function findConflict() {
+    const first = section.current?.querySelector<HTMLInputElement>('[data-conflict] input');
+    const project = first?.closest('details');
+    if (project) project.open = true;
+    first?.focus();
+    first?.scrollIntoView?.({ block: 'center' });
+  }
 
   async function preview() {
     setBusy(true);
@@ -151,7 +173,8 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
     try {
       const next = await migrationRequest(review);
       if ('error' in next) setError(next.error);
-      else setRequest(next);
+      else if ('problems' in next) setRequest(next);
+      else setRequest({ ...next, file: 'Reviewed files', reviewedGateFiles: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare the project changes.');
     } finally {
@@ -160,13 +183,17 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
   }
 
   return (
-    <section>
-      <SectionHeader title="Review inputs" />
+    <section ref={section} tabIndex={-1} aria-labelledby={heading} className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-hidden">
+      <SectionHeader id={heading} title="Review inputs" />
       <div className="flex flex-col gap-3">
-        <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
-          <span>{batch.projects.length} {batch.projects.length === 1 ? 'project' : 'projects'}</span>
-          {review.conflicts > 0 && <StatusBadge tone="warning">{review.conflicts} {review.conflicts === 1 ? 'conflict' : 'conflicts'} to resolve</StatusBadge>}
-          {!batch.projects.length && <p>Check the project names and field labels in your files.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div role="status" className="flex flex-wrap items-center gap-2">
+            <span>{batch.projects.length} {batch.projects.length === 1 ? 'project' : 'projects'}</span>
+            <span>· {selected} {selected === 1 ? 'input' : 'inputs'} selected</span>
+            {review.conflicts > 0 && <StatusBadge tone="warning">{review.conflicts} {review.conflicts === 1 ? 'conflict' : 'conflicts'} to resolve</StatusBadge>}
+            {!batch.projects.length && <p>Check the project names and field labels in your files.</p>}
+          </div>
+          {review.conflicts > 0 && <Button size="sm" variant="outline" onClick={findConflict}>Find conflict</Button>}
         </div>
         {batch.skipped.length > 0 && (
           <details className="rounded-md border p-3 text-sm">
@@ -191,6 +218,7 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
                   key={input.field}
                   input={input}
                   value={selectedValue(input, choices)}
+                  goToReview={!review.conflicts && selected ? () => submit.current?.focus() : undefined}
                   choose={(value) => setChoices(new Map(choices).set(input, value))}
                 />
               ))}
@@ -198,7 +226,7 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
           </details>
         ))}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button disabled={busy || !!review.conflicts || !review.evidence.size} onClick={preview} className="self-start">
+        <Button ref={submit} disabled={busy || !!review.conflicts || !review.evidence.size} onClick={preview} className="sm:self-end">
           {busy ? 'Checking changes…' : 'Review changes'}
         </Button>
       </div>
@@ -242,7 +270,7 @@ function FilePicker() {
             <p className="font-medium">Drop project files here</p>
             <p className="text-sm text-muted-foreground">CSV, TSV, XLSX, PPTX, DOCX or TXT · 20 files, 10 MB total</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <input
               type="file" multiple hidden ref={input} aria-label="Project files" accept=".csv,.tsv,.xlsx,.pptx,.docx,.txt"
               onChange={(event) => {

@@ -8,7 +8,7 @@ import EnterprisePage from '../page';
 vi.mock('next/link', () => ({ default: 'a' }));
 
 beforeEach(() => {
-  useStore.setState({ isHydrated: true, viewerRole: null, loadFailures: [], prismPortfolio: MATERIALS_SET.portfolio, prismProjects: MATERIALS_SET.projects });
+  useStore.setState({ isHydrated: true, isGateReviewsHydrated: true, viewerRole: null, loadFailures: [], prismPortfolio: MATERIALS_SET.portfolio, prismProjects: MATERIALS_SET.projects });
 });
 afterEach(() => {
   cleanup();
@@ -17,15 +17,37 @@ afterEach(() => {
   useStore.setState(useStore.getInitialState());
 });
 
-it('distinguishes the synthetic rehearsal from the approvals needed for a company pilot', async () => {
+it('shows the working agenda and weekly capacity instead of rollout instructions', async () => {
   vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'false');
   const { container } = render(<EnterprisePage />);
   expect(screen.getByRole('link', { name: 'Plan capacity' })).toHaveAttribute('href', '/capacity');
-  expect(screen.getByRole('region', { name: 'Local checks' })).toHaveTextContent(/1,200/);
-  expect(screen.getByRole('region', { name: 'Before a company pilot' })).toHaveTextContent('Owner decisions');
+  expect(screen.getByRole('link', { name: 'Review sources' })).toHaveAttribute('href', '/migration');
+  expect(screen.getByRole('link', { name: 'Open review' })).toHaveAttribute('href', '/portfolio/review');
+  const staffing = screen.getByRole('region', { name: 'Staffing' });
+  for (const text of ['Kenji Watanabe', '8 h short', '40 h assigned', '32 h available']) expect(staffing).toHaveTextContent(text);
+  const agenda = screen.getByRole('region', { name: /Gate agenda/ });
+  expect(within(agenda).getAllByRole('link')[0]).toHaveAttribute('href', expect.stringMatching(/one-pager$/));
+  expect(screen.queryByText('Owner decisions')).toBeNull();
   expect(screen.queryByText('View changes')).toBeNull();
   expect(await axe(container)).toHaveNoViolations();
 }, 20_000);
+
+it('distinguishes an empty portfolio, no clashes, and an unreadable gate history', () => {
+  useStore.setState({ prismProjects: [], prismPortfolio: null });
+  render(<EnterprisePage />);
+  expect(screen.getByText('No projects yet')).toBeVisible();
+  expect(screen.getByText('No assignments yet')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Download portfolio workbook' })).toBeNull();
+  const portfolio = MATERIALS_SET.portfolio;
+  const capacityPlan = { ...portfolio.settings.capacityPlan!, assignments: portfolio.settings.capacityPlan!.assignments.slice(0, 1) };
+  act(() => useStore.setState({
+    prismProjects: MATERIALS_SET.projects, loadFailures: ['gateReviews'],
+    prismPortfolio: { ...portfolio, settings: { ...portfolio.settings, capacityPlan } },
+  }));
+  expect(screen.getByText('No staffing clashes')).toBeVisible();
+  expect(screen.getByText(/Gate agenda unavailable/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: /Gate agenda/ })).toBeNull();
+});
 
 it('a director can page through just one record and losing the role clears the view', async () => {
   vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
@@ -40,11 +62,24 @@ it('a director can page through just one record and losing the role clears the v
   const { container } = render(<EnterprisePage />);
   fireEvent.change(screen.getByLabelText('Record ID'), { target: { value: 'sample/a' } });
   fireEvent.click(screen.getByText('View changes'));
+  const update = await screen.findByText('Project updated');
+  const summary = update.closest('summary')!;
+  expect(summary).toHaveTextContent('2 fields');
+  expect(summary).toHaveTextContent('Kai');
+  expect(summary).toHaveTextContent('sample/a');
+  expect(summary).not.toHaveTextContent('user1');
+  expect(summary.querySelector('time')).toHaveAttribute('datetime', new Date(entry.at).toISOString());
+  expect(screen.getByText('Kai (user1)')).not.toBeVisible();
+  fireEvent.click(summary);
   expect(await screen.findByText('Kai (user1)')).toBeVisible();
+  expect(screen.getByText('financials, version')).toBeVisible();
+  expect(screen.getByText(new Date(entry.at).toISOString())).toBeVisible();
   expect(request.mock.calls[0]?.[0]).toBe('/api/dal/audit?record=sample%2Fa');
   expect(await axe(container)).toHaveNoViolations();
   fireEvent.click(screen.getByText('Older changes'));
+  fireEvent.click(await screen.findByText('Project created'));
   expect(await screen.findByText('create · projects')).toBeVisible();
+  expect(screen.getByText('1 earlier event')).toBeVisible();
   expect(request.mock.calls[1]?.[0]).toBe('/api/dal/audit?record=sample%2Fa&before=72');
   act(() => useStore.setState({ viewerRole: 'viewer' }));
   expect(screen.queryByText('Kai (user1)')).toBeNull();
@@ -69,6 +104,7 @@ it('finds a project by name, keeps its current name alongside the audit ID, and 
   expect(screen.getByLabelText('Record ID')).toHaveValue(project.id);
   fireEvent.click(screen.getByText('View changes'));
   const row = (await screen.findByText('update · projects')).closest('li');
+  expect(screen.getByText('Project lead updated')).toBeVisible();
   expect(row).toHaveTextContent(project.name);
   expect(row).toHaveTextContent(project.id);
   expect(request.mock.calls[0]?.[0]).toBe('/api/dal/audit?record=' + project.id);
@@ -78,6 +114,7 @@ it('finds a project by name, keeps its current name alongside the audit ID, and 
   expect(row).toHaveTextContent(project.id);
   expect(screen.getByLabelText('Record ID')).toHaveValue(project.id);
   fireEvent.click(screen.getByText('Clear filter'));
+  expect(chooser).toHaveFocus();
   expect(screen.queryByText('Older changes')).toBeNull();
   expect(screen.getByLabelText('Record ID')).toHaveValue('');
   fireEvent.click(screen.getByText('View changes'));
@@ -98,6 +135,32 @@ it('labels sign-ins and session endings without losing the original session even
   expect(start).toHaveTextContent('Kai (user1)');
   expect(start).toHaveTextContent('create · session · session42');
   expect(screen.getByText('Session ended').closest('li')).toHaveTextContent('delete · session · session42');
+  expect(screen.getByText('2 events')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide changes' }));
+  expect(screen.queryByText('Signed in')).toBeNull();
+  expect(screen.getByRole('button', { name: 'View changes' })).toHaveFocus();
+});
+
+it('drops the displayed events when a director cannot refresh, and leaves the filter ready to retry', async () => {
+  vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
+  useStore.setState({ viewerRole: 'director' });
+  const entry = {
+    id: 5, at: 1800000000000, name: null, actor: 'directory', entity: 'user',
+    action: 'update', fields: 'role', recordId: 'member1',
+  };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ entries: [entry], next: null }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 })));
+  render(<EnterprisePage />);
+  fireEvent.change(screen.getByLabelText('Record ID'), { target: { value: entry.recordId } });
+  fireEvent.click(screen.getByText('View changes'));
+  const summary = (await screen.findByText('User updated')).closest('summary');
+  expect(summary).toHaveTextContent('directory');
+  expect(summary).toHaveTextContent('role');
+  fireEvent.click(screen.getByText('Latest changes'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Could not load/);
+  expect(screen.queryByText('User updated')).toBeNull();
+  expect(screen.getByLabelText('Record ID')).toHaveValue(entry.recordId);
+  expect(screen.getByText('View changes')).toBeEnabled();
 });
 
 it('opens a saved launch reference first, keeps unanswered projects blank and links back to financials', () => {

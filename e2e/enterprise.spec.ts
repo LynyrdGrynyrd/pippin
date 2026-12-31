@@ -6,12 +6,17 @@ test('the pilot offers a workbook and examples for each connected service', asyn
   collectErrors(page, errors);
   await page.goto('/enterprise');
   await expect(page.getByRole('link', { name: 'Plan capacity' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Download portfolio workbook' })).toBeVisible();
+  const sample = page.getByRole('button', { name: 'Download sample workbook' });
+  await expect(sample).toBeHidden();
+  await page.getByText('Fictional workbook').press('Enter');
   const download = page.waitForEvent('download', { timeout: 20_000 });
-  await page.getByRole('button', { name: 'Download sample workbook' }).click();
+  await sample.click();
   expect((await download).suggestedFilename()).toBe('specialty-materials.xlsx');
   expect(await (await download).failure()).toBeNull();
   for (const [name, marker] of [['Jira', 'Pippin idea'], ['Teams', 'Last gate passed'], ['SAP', 'Purchase order']] as const) {
     await page.getByRole('tab', { name }).click();
+    await expect(page.getByRole('tabpanel')).toContainText('Fictional example');
     await expect(page.getByRole('tabpanel')).toContainText(marker);
   }
   expect(errors).toEqual([]);
