@@ -7,10 +7,12 @@
 A score is FILE or FILE:NAME: a run of the development log (the last one of that name), or a forecast in a final file
 (the first one unless named). --earlier names the rebuilt earlier trial inside the final files. Development runs and final files never
 mix: the page says which it shows. Also needed: --table (the odds table, whose names for the product types the page
-repeats), --chemicals and --awards (epa_rates.json and sbir_rates.json), --out.
+repeats), --labels (what became of each name, from extract.py), --chemicals and --awards (epa_rates.json and sbir_rates.json), --out.
 """
 import argparse
 import json
+
+import duckdb
 
 
 def read(score):
@@ -90,12 +92,23 @@ def average(path):
     return dict(cases=row['n'], rate=row['rate'], years=[int(y[:4]) for y in row['years'].split(' to ')])
 
 
+STEPS = (2009, 2012)
+
+
+def steps(labels):
+    """What became of every name filed in some years, whether or not the office allowed it. A split-off case is no new name."""
+    n, allowed, launched, stayed = duckdb.execute(f"""select count(*), avg(cleared::int), avg((cleared and launched)::int),
+        avg((cleared and launched and coalesce(survived_7_5, false))::int)
+        from '{labels}' where not is_divided_child and year(filing_dt) between {STEPS[0]} and {STEPS[1]}""").fetchone()
+    return dict(filed=list(range(STEPS[0], STEPS[1] + 1)), names=n, allowed=round(allowed, 5), launched=round(launched, 5), stayed=round(stayed, 5))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--launch', action='append', required=True)
     p.add_argument('--survival', action='append', required=True)
     p.add_argument('--earlier')
-    for name in ['table', 'chemicals', 'awards', 'out']:
+    for name in ['table', 'labels', 'chemicals', 'awards', 'out']:
         p.add_argument('--' + name, required=True)
     a = p.parse_args()
     with open(a.table) as f:
@@ -108,7 +121,7 @@ def main():
     kinds = launch_kind | survival_kind
     if len(kinds) > 1:
         raise SystemExit('development runs and final files do not mix')
-    out = dict(status='final' if kinds == {True} else 'development', launch=launch, survival=survival,
+    out = dict(status='final' if kinds == {True} else 'development', launch=launch, survival=survival, steps=steps(a.labels),
                averages=dict(chemicals=average(a.chemicals), awards=average(a.awards)))
     with open(a.out, 'w') as f:
         json.dump(out, f, indent=1)

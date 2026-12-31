@@ -288,7 +288,7 @@ function Averages({ averages: { chemicals, awards } }: Pick<LaunchOddsAccuracy, 
 
 /** How accurate the odds learned from US trademark filings are, and where they fail. A Pippin model, not Cooper's. */
 export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy }) {
-  const { status, launch, survival, averages } = accuracy;
+  const { status, launch, survival, averages, steps: { filed, allowed, launched, stayed } } = accuracy;
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-6">
@@ -308,15 +308,20 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
         <dl className="grid max-w-3xl gap-x-6 gap-y-3 sm:grid-cols-[6rem_1fr]">
           <dt className="font-semibold">Launch</dt>
           <dd>
-            How often names like yours reached the market. That means the US trademark office registered the name, which needs proof that it
-            is in use in commerce.
+            How often names like yours reached the market: the US trademark office allowed the name, then registered it with the owner’s
+            sworn statement that it is in use in US commerce. An owner abroad can register a name without one, and that does not count.
           </dd>
           <dt className="font-semibold">Staying</dt>
           <dd>
-            How often a registered name was still registered 7.5 years later. The owner has to show about six years in that it is still used,
+            How often a name that reached the market was still registered 7.5 years later. The owner has to show about six years in that it is still used,
             or loses it.
           </dd>
         </dl>
+        <p className="max-w-prose">
+          Of 100 names filed from {yearsText(filed)}, {wholePercent(allowed)} were allowed, {wholePercent(launched)} then reached the market
+          and {wholePercent(stayed)} were still registered 7.5 years later. The odds start from an allowed name, so for one that is only an
+          idea they are too high.
+        </p>
         <p className="max-w-prose">
           Neither says that a product sold. They are not Pc, the chance of commercial success, so never enter them as Pc. A product launched
           under another name counts as one that did not reach the market.
@@ -341,8 +346,8 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
           </li>
           <li>Services count as well as goods, and so do spare names: a company may reserve several and use one.</li>
           <li>
-            Facts that change after a launch are left out, because they give the answer away: the lawyer’s name, the length of the description
-            and the number of classes.
+            Facts that the file rewrites after a launch are left out, because they give the answer away: whether a lawyer filed, the length of
+            the description and the number of classes.
           </li>
           <li>
             {status === 'final'

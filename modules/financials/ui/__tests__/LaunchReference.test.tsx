@@ -104,7 +104,7 @@ describe('Names like this one', () => {
     expect(shown).toHaveTextContent('75% reached the market');
     expect(shown).toHaveTextContent('50% of those were still registered 7.5 years later');
     expect(shown).toHaveTextContent('2,247 of 4,809 names for cosmetics, from companies with 5 to 19 earlier filings, reached the market');
-    expect(shown).toHaveTextContent('This counts names put to use, not products that made money.');
+    expect(shown).toHaveTextContent('Of names the US trademark office allowed. It counts names put to use, not products that made money.');
     expect(within(shown).getByRole('link', { name: 'How accurate is this?' })).toHaveAttribute('href', '/methodology/launch-odds');
     expect(within(shown).queryByRole('button', { name: /^Use/ })).toBeNull();
   });

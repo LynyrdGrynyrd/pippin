@@ -148,12 +148,12 @@ export const ProjectAnswerSchema = z.object({
     launchReference: z
       .object({
         reachedMarket: z.string().describe('Share of those names that were put to use'),
-        stillRegistered: z.string().describe('Share of the ones registered that still were 7.5 years later'),
+        stillRegistered: z.string().describe('Share of the ones put to use that were still registered 7.5 years later'),
         savedAt: z.string().describe('The odds are as they stood then'),
       })
       .nullable()
       .optional()
-      .describe('What became of real product names like this one, from US trademark filings. It counts names put to use, not products that made money: it is no chance of success, and no figure uses it. Null when nobody has answered its questions'),
+      .describe('What became of real product names like this one, from US trademark filings that the office allowed. It counts names put to use, not products that made money: it is no chance of success, and no figure uses it. Null when nobody has answered its questions'),
     prismCriteria: z.array(z.object({ name: z.string(), score: z.number().nullable() })),
     brief: z.record(z.string(), z.string()),
     charter: z.record(z.string(), z.string()),

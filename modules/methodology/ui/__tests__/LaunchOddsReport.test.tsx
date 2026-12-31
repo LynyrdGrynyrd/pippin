@@ -71,6 +71,12 @@ describe('LaunchOddsReport', () => {
     expect(screen.getByRole('figure', { name: '39% of the tenth with the best odds reached the market, and 12% of the tenth with the worst' })).toBeInTheDocument();
   });
 
+  it('says how few of the names filed get through each step', () => {
+    const steps = { filed: [2009, 2010, 2011, 2012], names: 1000, allowed: 0.8, launched: 0.41, stayed: 0.2 };
+    render(<LaunchOddsReport accuracy={{ ...FINAL, steps }} />);
+    expect(text()).toContain('Of 100 names filed from 2009 to 2012, 80 were allowed, 41 then reached the market and 20 were still registered 7.5 years later.');
+  });
+
   it('says when the scores come from the years the method was built on, and only then', () => {
     const { unmount } = render(<LaunchOddsReport accuracy={DEVELOPMENT} />);
     expect(screen.getByText('Scored on 2016 and 2017 names while the method was still being built.')).toBeInTheDocument();

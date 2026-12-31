@@ -64,6 +64,8 @@ export const LaunchOddsAccuracySchema = z.strictObject({
   status: z.enum(['development', 'final']),
   launch: TargetSchema,
   survival: TargetSchema,
+  /** Of all the names filed in some years: the shares allowed, then put to use, then still registered 7.5 years later. */
+  steps: z.strictObject({ filed: z.array(year).min(1), names: count, allowed: share, launched: share, stayed: share }),
   /** Two weaker sources, shown as one average each. */
   averages: z.strictObject({ chemicals: AverageSchema, awards: AverageSchema }),
 });

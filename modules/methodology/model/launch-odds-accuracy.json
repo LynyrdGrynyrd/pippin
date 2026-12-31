@@ -1024,6 +1024,18 @@
    ]
   }
  },
+ "steps": {
+  "filed": [
+   2009,
+   2010,
+   2011,
+   2012
+  ],
+  "names": 597973,
+  "allowed": 0.77281,
+  "launched": 0.40367,
+  "stayed": 0.18518
+ },
  "averages": {
   "chemicals": {
    "cases": 22493,

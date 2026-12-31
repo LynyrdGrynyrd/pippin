@@ -1,7 +1,7 @@
 /**
  * "Names like this one": what became of real product names like a project's. Of the US trademark filings made
- * before a product was on sale (intent to use), how many names were put to use, and how many of the ones registered
- * were still registered 7.5 years later. The odds come from a table of points per answer, learned from those filings
+ * before a product was on sale (intent to use) and allowed by the trademark office, how many names were put to use, and
+ * how many of those were still registered 7.5 years later. The odds come from a table of points per answer, learned from those filings
  * by the scripts in `scripts/launch-odds/`; launch-odds-table.json carries its version and the years it was learned on.
  *
  * A Pippin model, not Cooper's, and a reference only. It says that a name was used, not that the product met its
@@ -18,7 +18,7 @@ export const LAUNCH_REFERENCE_TEXT = {
   average: (percent: string) => `all names: ${percent}`,
   counted: (reached: string, names: string, productType: string, filings: string) =>
     `${reached} of ${names} names for ${productType}, from companies with ${filings} earlier filings, reached the market`,
-  caveat: 'This counts names put to use, not products that made money.',
+  caveat: 'Of names the US trademark office allowed. It counts names put to use, not products that made money.',
   accuracy: 'How accurate is this?',
   what: 'What it is, in a few words (optional)',
   known: (words: readonly string[]) => (words.length > 0 ? `Words that count: ${words.join(', ')}` : 'None of these words count'),
