@@ -16,6 +16,6 @@ The comparator checks numbers exactly, including unrounded model outputs, and ch
 
 ## Observed result
 
-The local comparison matched both demos, Specialty Materials and Cooper Case Studies. It covered 19 projects, 18 PRISM evaluations and 11 simulations. The 17,730 numeric occurrences included 11,000 simulated samples and repeated values in different views. All 19 new launch reference fields were null. In a separate scratch run, changing one calculated ECV by $1 caused a failure at that field.
+The local comparison matched both demos, Specialty Materials and Cooper Case Studies. It covered 19 projects, 18 PRISM evaluations and 11 simulations. The 17,730 numeric occurrences included 11,000 simulated samples and repeated values in different views. All 38 new launch reference fields were null across the 19 list rows and 19 detail responses. In a separate scratch run, changing one calculated ECV by $1 caused a failure at that field.
 
 This is a regression check using fictional examples. It does not assess customer accuracy, timing, migration, the rendered UI, HTTP delivery, storage or behavior under another dependency set.

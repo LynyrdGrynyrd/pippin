@@ -1,12 +1,15 @@
 import { strToU8, zipSync } from 'fflate';
 import type { ProjectSummarySchema } from '@/composition/mcp/portfolio-answers';
+import type { PrismProject } from '@/modules/projects/model';
 import type * as z from '@/shared/lib/zod';
 
 type Project = z.output<typeof ProjectSummarySchema>;
 type Value = string | number | null | undefined;
 
-// A single sheet of v1 answers, in API order, with no formulas or references to other workbooks.
-const columns: [string, number, (p: Project) => Value][] = [
+type Column<Row> = [string, number, (p: Row) => Value];
+
+// The same ordered v1 answers in both the interactive download and the standalone connector.
+const columns: Column<Project>[] = [
   ['Project', 45, p => p.name],
   ['Stage', 20, p => p.stage],
   ['Gate number', 15, p => p.gateNumber],
@@ -26,6 +29,9 @@ const columns: [string, number, (p: Project) => Value][] = [
   ['PRISM score', 17, p => p.prismScore],
   ['Project ID', 40, p => p.id],
   ['Project version', 29, p => p.version],
+  ['US trademark names reaching market', 39, p => p.launchReference?.reachedMarket],
+  ['Of those, still registered at 7.5 years', 42, p => p.launchReference?.stillRegistered],
+  ['Launch reference saved', 29, p => p.launchReference?.savedAt],
 ];
 
 function cell(value: Value, reference: string): string {
@@ -42,37 +48,61 @@ const spec = 'http://schemas.openxmlformats.org';
 const relationships = `${spec}/officeDocument/2006/relationships`;
 const sheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 
-function relationship(type: string, target: string) {
+function sheet<Row>(entries: readonly Row[], columns: Column<Row>[]) {
+  if (entries.length >= 1_048_576) throw new Error('This report exceeds the Excel row limit.');
+  const widths = columns.map(([, width], i) =>
+    `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join('');
+  const rows = [undefined, ...entries].map((project, i) => {
+    const cells = columns.map(([title, , read], j) =>
+      cell(project === undefined ? title : read(project), `${String.fromCharCode(65 + j)}${i + 1}`)).join('');
+    return `<row r="${i + 1}">${cells}</row>`;
+  });
+  const spreadsheet = `${spec}/spreadsheetml/2006/main`;
+  return strToU8(`<worksheet xmlns="${spreadsheet}">
+      <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+      <cols>${widths}</cols><sheetData>${rows.join('')}</sheetData>
+      <autoFilter ref="A1:${String.fromCharCode(64 + columns.length)}${rows.length}"/>
+    </worksheet>`);
+}
+
+function links(type: string, targets: string[]) {
   return strToU8(`<Relationships xmlns="${spec}/package/2006/relationships">
-    <Relationship Id="rId1" Type="${relationships}/${type}" Target="${target}"/>
+    ${targets.map((target, i) => `<Relationship Id="rId${i + 1}" Type="${relationships}/${type}" Target="${target}"/>`).join('')}
   </Relationships>`);
 }
 
-export function projectWorkbook(projects: readonly Project[]) {
-  if (projects.length >= 1_048_576) throw new Error('This report exceeds the Excel row limit.');
-  const widths = columns.map(([, width], i) =>
-    `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join('');
-  const rows = [undefined, ...projects].map((project, i) => {
-    const cells = columns.map(([title, , read], j) =>
-      cell(project ? read(project) : title, `${String.fromCharCode(65 + j)}${i + 1}`)).join('');
-    return `<row r="${i + 1}">${cells}</row>`;
-  });
+/** Only the interactive download can opt into source excerpts. The connector sees just the API rows. */
+export function projectWorkbook(projects: readonly Project[], originals: readonly PrismProject[] = []) {
+  const sheets = [{ name: 'Projects', bytes: sheet(projects, columns) }];
+  const evidence = new Map(originals.map(p => [p.id, p.financials.importEvidence]));
+  const sources = projects.flatMap(project => (evidence.get(project.id) ?? []).map(source => ({ project, source })));
+  if (sources.length) {
+    sheets.push({ name: 'Imported sources', bytes: sheet(sources, [
+      ['Project', 45, row => row.project.name],
+      ['Input', 28, row => row.source.field],
+      ['Original heading', 30, row => row.source.label],
+      ['Choice at import', 18, row => row.source.selected ? 'Selected' : 'Alternative'],
+      ['Value at import', 22, row => row.source.value],
+      ['Original text', 44, row => row.source.raw],
+      ['File', 34, row => row.source.file],
+      ['Location', 36, row => row.source.location],
+      ['Project ID', 40, row => row.project.id],
+      ['Project version', 29, row => row.project.version],
+    ]) });
+  }
+  const paths = sheets.map((_, i) => `worksheets/sheet${i + 1}.xml`);
   const spreadsheet = `${spec}/spreadsheetml/2006/main`;
   return zipSync({
     '[Content_Types].xml': strToU8(`<Types xmlns="${spec}/package/2006/content-types">
       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
       <Override PartName="/xl/workbook.xml" ContentType="${sheetType}.sheet.main+xml"/>
-      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="${sheetType}.worksheet+xml"/>
+      ${paths.map(path => `<Override PartName="/xl/${path}" ContentType="${sheetType}.worksheet+xml"/>`).join('')}
     </Types>`),
-    '_rels/.rels': relationship('officeDocument', 'xl/workbook.xml'),
-    'xl/_rels/workbook.xml.rels': relationship('worksheet', 'worksheets/sheet1.xml'),
+    '_rels/.rels': links('officeDocument', ['xl/workbook.xml']),
+    'xl/_rels/workbook.xml.rels': links('worksheet', paths),
     'xl/workbook.xml': strToU8(`<workbook xmlns="${spreadsheet}" xmlns:r="${relationships}">
-      <sheets><sheet name="Projects" sheetId="1" r:id="rId1"/></sheets>
+      <sheets>${sheets.map(({ name }, i) => `<sheet name="${name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>
     </workbook>`),
-    'xl/worksheets/sheet1.xml': strToU8(`<worksheet xmlns="${spreadsheet}">
-      <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-      <cols>${widths}</cols><sheetData>${rows.join('')}</sheetData>
-      <autoFilter ref="A1:${String.fromCharCode(64 + columns.length)}${rows.length}"/>
-    </worksheet>`),
+    ...Object.fromEntries(sheets.map(({ bytes }, i) => [`xl/${paths[i]}`, bytes])),
   });
 }

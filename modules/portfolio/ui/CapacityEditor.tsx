@@ -1,13 +1,15 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { isActiveProject, type PrismProject } from '@/modules/projects/model';
+import { hasPermission } from '@/platform/auth/permissions';
 import { FieldError } from '@/shared/components/FieldError';
 import { DiscardDraftConfirm } from '@/shared/components/DiscardDraftConfirm';
 import { todayIso } from '@/shared/lib/format-utils';
 import { newId } from '@/shared/lib/new-id';
+import * as z from '@/shared/lib/zod';
 import { Button } from '@/shared/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
 import {
@@ -71,12 +73,56 @@ function AssignmentFields({ work, people, projects }: {
   );
 }
 
-function PersonFields({ person }: { person: CapacityPerson | undefined }) {
+const roster = z.array(z.object({ id: z.string().min(1), name: z.string().trim() }));
+
+async function planningNames(signal: AbortSignal) {
+  const response = await fetch('/api/dal/members', { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Team unavailable');
+  // Directory accounts can default to an email address when no display name was supplied.
+  const members = roster.parse(await response.json()).filter(({ name }) => name && !name.includes('@'));
+  return Promise.all(members.map(async ({ id, name }) => {
+    // Recognize a renamed member without putting the account ID in a shared plan or export.
+    const bytes = new TextEncoder().encode('pippin:capacity:' + id);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return { id: Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join(''), name };
+  }));
+}
+
+function TeamMember({ people, prefill }: { people: CapacityPerson[]; prefill: (name: string) => void }) {
+  const [members, setMembers] = useState<Awaited<ReturnType<typeof planningNames>> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void planningNames(controller.signal)
+      .then((list) => { if (!controller.signal.aborted) setMembers(list); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, []);
+  if (failed) return <p role="status">Team unavailable. Enter a name below.</p>;
+  const planned = new Set(people.map(({ id }) => id));
+  const options = members?.filter(({ id }) => !planned.has(id));
+  if (options?.length === 0) return null;
+  return (
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor="team-member">Team member</Label>
+      <select id="team-member" name="teamMember" className={selectClass} defaultValue="" disabled={!options}
+        onChange={(event) => prefill(options?.find(({ id }) => id === event.target.value)?.name ?? '')}>
+        <option value="">{options ? 'Enter a name manually' : 'Loading members…'}</option>
+        {options?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function PersonFields({ person, people }: { person: CapacityPerson | undefined; people: CapacityPerson[] }) {
+  const directorId = useStore((s) => s.viewerRole && hasPermission(s.viewerRole, 'manage:users') ? s.viewer?.id : null);
+  const [name, setName] = useState(person?.name ?? '');
   return (
     <>
+      {!person && directorId && <TeamMember key={directorId} people={people} prefill={setName} />}
       <div className="grid gap-2">
         <Label htmlFor="person-name">Name</Label>
-        <Input id="person-name" name="name" maxLength={100} required defaultValue={person?.name} />
+        <Input id="person-name" name="name" maxLength={100} required value={name} onChange={(event) => setName(event.target.value)} />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="person-role">Role</Label>
@@ -136,10 +182,11 @@ export default function CapacityEditor({ edit, base, projects, close, trigger }:
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const id = edit.record?.id ?? newId();
+    const id = edit.record?.id ?? (String(data.get('teamMember') ?? '') || newId());
     if (edit.kind === 'person') {
       const person = { id, name: String(data.get('name')), role: String(data.get('role')), availableHours: Number(data.get('available')) };
-      void persist({ ...plan, people: replace(plan.people, person) }, 'Person saved');
+      const people = edit.record ? replace(plan.people, person) : [...plan.people, person];
+      void persist({ ...plan, people }, 'Person saved');
     } else {
       const work = {
         id, personId: String(data.get('personId')), projectId: String(data.get('projectId')),
@@ -167,7 +214,7 @@ export default function CapacityEditor({ edit, base, projects, close, trigger }:
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
         <form onSubmit={submit} onChange={() => { setChanged(true); setError(''); }} className="grid min-w-0 gap-4">
           {edit.kind === 'person'
-            ? <PersonFields person={edit.record} />
+            ? <PersonFields person={edit.record} people={plan.people} />
             : <AssignmentFields work={edit.record} people={plan.people} projects={projects} />}
           {error && <FieldError>{error}</FieldError>}
           <DialogFooter>

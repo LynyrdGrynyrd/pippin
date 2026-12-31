@@ -4,11 +4,16 @@ Use a fresh browser profile with fictional data. A browser stores its own edits 
 
 ## Walk through a gate meeting
 
-1. Open **Enterprise**. On a new Specialty Materials portfolio choose **Plan capacity**. Kenji Watanabe has a shortfall of eight hours. Change the Laser-Marking assignment to eight hours a week and reload. Only assignments to active projects reserve hours. People in this plan are independent of sign-in accounts.
+1. Open **Enterprise**. On a new Specialty Materials portfolio choose **Plan capacity**. Kenji Watanabe has a shortfall of eight hours. Change the Laser-Marking assignment to eight hours a week and reload. Only assignments to active projects reserve hours. In team mode, a director can choose **Add person → Team member** to copy a display name once, then enter a staffing role and available hours. A stable planning ID prevents picking the same account twice. Account changes leave the plan intact and staffing changes leave access intact. Manual entry works in both modes.
 2. Choose **Migration → Try fictional files**. Compare the $160,000 spreadsheet entry with the $180,000 meeting note. Select one or skip the field, review changes, then confirm. Open **Imported sources** to see the location and original excerpt, including the alternative. Check the current financials and use the source link to return. A later manual edit can differ from an imported estimate.
-3. Open **Enterprise → Open review**. Check the gate, funding and staffing decisions with the portfolio owner. The [connectors](connectors.md) panel offers a sample workbook and fictional examples independent of the current portfolio.
+3. Open **Enterprise → Open review**. Check the gate, funding and staffing decisions with the portfolio owner. In **Launch odds** choose a product and open **Financials → Names like this one**. Save answers, then return to **Enterprise** to see the two percentages at the time of saving, the model version and the accuracy page. These refer to US trademark use and registration. They never set Pc or change ECV, PRISM or funding decisions.
+4. Under [Connectors → Excel](connectors.md), download the current portfolio. Include imported sources only if the recipients may read the filenames and excerpts. The sample download always uses the original fictional portfolio.
 
-The reader accepts CSV, TSV and XLSX tables with a Project column, plus labelled text in PPTX, DOCX and TXT. Put the project name first, for example `Project: Harbor Weave`, followed by lines such as `Development cost: $160,000`. Repeat the project name on each slide. Split batches at 20 files, 10 MB or 5,000 inputs. Give each file a distinct name.
+The reader accepts tables in CSV, TSV, XLSX, PPTX and DOCX. Include a Project or Name column and at least one input such as Development cost. Repeat the header whenever columns change order. Leave missing cells blank. Numbers on cover sheets without a project column appear under **Left out**. A reference such as `Slide 1 · Table 2!C3` points to the third column and third row of the second table on the first slide, counting the header. Separate nested tables and unmerge Word or PowerPoint data cells before importing.
+
+For a portfolio export, check the original headings under **Review inputs**. For example, Project Manager Name maps to Lead, Pipeline Status to Status, Current Gate to Gate number and Estimated Development Cost (USD) to Development cost. Pippin accepts its own stage and status names regardless of case, spaces or hyphens. Check **Left out** for unfamiliar workflow terms, ambiguous headings such as Owner or Total Cost, and calculated results. Correct the source file and reload it to include a missing input.
+
+For labelled text in PPTX, DOCX or TXT, start with `Project: Harbor Weave`, followed by lines such as `Development cost: $160,000`. Repeat the project name on each slide and after a project table. Split batches at 20 files, 10 MB or 5,000 inputs. Give each file a distinct name.
 
 Check skipped fields and every conflict. The reader has no OCR or general prose interpretation. It sends no document to a model. A skipped field leaves an existing value alone. The normal project importer calculates derived values using Pippin's own formulas. Project financials keep the latest imported source set for each selected field, up to 250 references per project. Excerpts and filenames travel with project data. Keep the original files separately under the company's retention policy.
 
@@ -27,12 +32,13 @@ To provision users, also set a separate random `PIPPIN_DIRECTORY_TOKEN` of at le
 | Operation | Contract |
 | --- | --- |
 | POST /Users | Set userName to the email and externalId to the exact OIDC subject for this client. An optional displayName is supported. New members start as viewers. The director assigns roles in Settings. |
-| GET /Users | Active directory users for this issuer. Supports userName eq "value", startIndex and count, up to 100 per page. |
+| GET /ServiceProviderConfig, /ResourceTypes, /Schemas | Discover supported operations and User attributes with the same bearer token. Individual records are available at /ResourceTypes/User and /Schemas/{schema URN}. |
+| GET /Users | Active directory users for this issuer. Supports `userName eq "value"` and `externalId eq "value"`, startIndex and count, up to 100 per page. Subjects are case sensitive. |
 | GET /Users/{id} | Fetch one directory-managed member by the returned Pippin ID. |
-| PATCH /Users/{id} | A single Replace operation with path active and boolean false removes the account, sessions and API tokens. The last director must remain. |
+| PATCH /Users/{id} | Replace userName or displayName in one request using named paths or an object of attributes. For removal, send a single Replace operation with path active and boolean false. This removes the account, sessions and API tokens. The last director must remain. |
 | DELETE /Users/{id} | Same removal. Provision again to return as a viewer with a new ID. |
 
-Group sync, directory renames and dormant account reactivation require further work. Check the subject mapping, callback URL and provisioning requests with a test tenant before relying on automatic removal.
+Renaming a member preserves the Pippin ID, issuer, subject and role. Changing the email ends current sessions, cancels pending password links for the member and clears email verification. If another member has the new address, the entire update fails with HTTP 409. Group sync and dormant account reactivation require further work. Check the subject mapping, callback URL and provisioning requests with a test tenant before relying on automatic removal.
 
 ### Audit and recovery
 

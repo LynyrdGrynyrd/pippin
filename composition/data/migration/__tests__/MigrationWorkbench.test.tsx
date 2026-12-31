@@ -54,6 +54,31 @@ it('keeps source choices and excerpts accessible', async () => {
   expect((await axe(document.body)).violations).toEqual([]);
 });
 
+it('shows original portfolio headings before saving through the standard project importer', async () => {
+  const user = userEvent.setup();
+  render(<main><MigrationWorkbench /></main>);
+  const file = new File([
+    'Project Name,Current Stage,Current Gate,Pipeline Status,Project Manager Name,Estimated Development Cost (USD)\n' +
+    'Dune,Development,Gate 3,Active,Alex Reed,24000',
+  ], 'Pipeline.csv', { type: 'text/csv' });
+  await user.upload(screen.getByLabelText('Project files'), file);
+  expect(await screen.findByText('From Pipeline Status')).toBeVisible();
+  expect(screen.getByText('From Estimated Development Cost (USD)')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Review changes' }));
+  const preview = await screen.findByRole('alertdialog');
+  await user.click(within(preview).getByRole('button', { name: 'Add and update' }));
+  await waitFor(() => expect(useStore.getState().prismProjects).toHaveLength(1));
+  await act(() => reloadSharedData());
+  const [project] = useStore.getState().prismProjects;
+  expect(project).toMatchObject({
+    name: 'Dune', lead: 'Alex Reed', stage: 'development', gateNumber: 3, status: 'active',
+    financials: { devCost: 24000 },
+  });
+  expect(project!.financials.importEvidence).toContainEqual(expect.objectContaining({
+    field: 'gate_number', file: 'Pipeline.csv', label: 'Current Gate', raw: 'Gate 3', value: '3', location: 'C2',
+  }));
+});
+
 it('keeps the import controls out of view for a viewer', () => {
   useStore.setState({ viewerRole: 'viewer' });
   render(<MigrationWorkbench />);

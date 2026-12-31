@@ -114,6 +114,9 @@ describe('what the MCP server answers', () => {
     const data = withProjects([roboPicker, asked]);
     const [without, answer] = [getProject(data, roboPicker.id).project, getProject(data, 'asked').project];
     expect(without.launchReference).toBeNull();
+    const rows = listProjects(data, {}).projects;
+    expect(rows.find(p => p.id === asked.id)?.launchReference).toEqual(answer.launchReference);
+    expect(rows.find(p => p.id === roboPicker.id)?.launchReference).toBeNull();
     expect(answer.launchReference).toEqual({ reachedMarket: '65%', stillRegistered: '48%', savedAt: launchReference.at });
     expect({ ...answer, id: without.id, name: without.name, rank: without.rank, launchReference: null }).toEqual(without);
   });

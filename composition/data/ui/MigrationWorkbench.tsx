@@ -19,7 +19,7 @@ import type { CsvUpdate, ImportProblems } from './replace-all-requests';
 function exampleFiles() {
   return [
     new File([
-      'Project,Stage,Development cost,Testing cost,Launch cost,Payoff PV,Pd,Pv,Pc\n' +
+      'Project Name,Current Stage,Estimated Development Cost (USD),Testing cost,Launch cost,Payoff PV,Pd,Pv,Pc\n' +
       'Harbor Weave,development,160000,90000,120000,1800000,85%,75%,60%',
     ], 'Estimates.csv'),
     new File(['Project: Harbor Weave\nDevelopment cost: $180,000\nLaunch cost: $120,000'], 'Minutes.txt'),
@@ -65,11 +65,16 @@ function ReviewField({ input, value, choose }: { input: Input; value: string | u
   const options = choicesFor(input);
   const multiple = options.length > 1;
   const label = fieldName(input.field);
+  const headings = [...new Set(input.sources.map((source) => source.label))]
+    .filter((heading) => heading.toLowerCase().replaceAll('_', ' ') !== label.toLowerCase());
   return (
     <div className="grid items-start gap-2 py-3 text-sm md:grid-cols-[13rem_1fr]">
-      <div className="flex flex-wrap items-center gap-2 font-medium">
-        {label}
-        {value === undefined && <StatusBadge tone="warning">Conflict</StatusBadge>}
+      <div>
+        <div className="flex flex-wrap items-center gap-2 font-medium">
+          {label}
+          {value === undefined && <StatusBadge tone="warning">Conflict</StatusBadge>}
+        </div>
+        {headings.length > 0 && <p className="text-xs wrap-anywhere text-muted-foreground">From {headings.join(', ')}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-1" role={multiple ? 'radiogroup' : 'group'} aria-label={label}>
         {options.map((option) => (
@@ -256,8 +261,9 @@ function FilePicker() {
         <details className="text-sm">
           <summary className="cursor-pointer font-medium">How to label your files</summary>
           <div className="mt-2 flex flex-col gap-2">
-            <p>Use a Project or Name column in each sheet. Match names across files to combine their inputs.</p>
-            <p>Start each slide or minutes entry with “Project: Harbor Weave”. Put each labelled value on its own line, such as “Development cost: $160,000” or “Pc: 60%”.</p>
+            <p>Give each spreadsheet, slide or document table a Project or Name column and a field such as Development cost. Repeat the header if columns change. Match project names across files to combine inputs.</p>
+            <p>For portfolio exports, use specific headings such as Project Lead, Pipeline Status, Current Gate and Estimated Development Cost. Check where each heading maps before you save.</p>
+            <p>For notes, start each slide or entry with “Project: Harbor Weave”. Repeat the project after a table. Put each labelled value on its own line, such as “Development cost: $160,000” or “Pc: 60%”.</p>
             <p>Use dollar amounts and percentages or decimal probabilities. Calculated results and spreadsheet formulas stay out. Pippin saves the selected fields and their source excerpts, including competing values.</p>
             <a className="underline underline-offset-4" href="/pippin-import-template.csv" download>Download CSV template</a>
           </div>

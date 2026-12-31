@@ -15,6 +15,28 @@ The command creates a private temporary directory for two local SQLite files and
 
 The summary reports counts, conflict retries, elapsed milliseconds for the edit workload, restored tables and backup bytes. Timing excludes setup and recovery. It depends on the machine and other running jobs. Keep the actual backup and database files out of logs.
 
-## Limits
+### Limits of the database rehearsal
 
 This exercises one local company on one server process with synthetic users. The HTTP adapter skips the Next.js proxy, TLS, browsers and external identity providers. The interruption happens inside an actual database transaction after the HTTP workload, before commit. The test does not establish behavior under a lost network acknowledgment, arbitrary simultaneous field edits, multiple hosts or a power failure. A production restore also needs the corresponding deployment configuration and secrets kept separately. Company isolation, outside review and real customer migration remain independent checks.
+
+## Concurrent edits in the production team UI
+
+Run this separate check with Chromium installed for Playwright, or set `PLAYWRIGHT_CHROMIUM_PATH` to a local Chromium executable. From the checkout root, prepare a production team build and its static files. Skip the first two commands if those files are ready.
+
+```sh
+NEXT_PUBLIC_AUTH_ENABLED=true npm run build
+node scripts/standalone-assets.mjs
+npx tsx scripts/enterprise-browser-rehearsal.ts
+npx tsx scripts/enterprise-browser-rehearsal.ts --pairs 2 --projects 1000
+```
+
+The default is two pairs of editors and 20 projects. Choose 1 to 8 pairs and at least one project per pair, up to 1,000. Each editor needs a Chromium profile with the portfolio open. Start small on a machine with limited memory. To reuse a separate trusted copy of the same build, pass `--build-dir` and the directory containing `server.js`, `public`, `.next/static` and `drizzle`. Keep environment files out of the build.
+
+The script starts the standalone Next.js server on loopback with its own secret, temporary SQLite file and fictional owner. It accepts no server URL. It removes the database and its backups on exit. Allow up to ten minutes. The invite and import steps use the signed-in director’s normal API. Each editor signs up through the form in a separate browser profile.
+
+1. Each pair opens one shared project. One editor changes Lead and the other changes Sponsor. Everyone finishes typing before anyone clicks Save. The check requires both saves to start from the same version, one HTTP 409 and a successful retry by Pippin. It reads both values back.
+2. Both editors now propose different sponsors. The script checks that the losing editor sees the saved sponsor alongside their own unsaved text. It reads back the winning value and checks the audit history before that editor explicitly combines the two names and saves again.
+3. Each accepted edit must have one audit entry matching its project, actor and changed field. The two refusals per pair must add none. The script checks for unexpected browser errors, allowing the expected HTTP 409 diagnostics and the form’s refused save.
+4. The script closes every profile and restarts the production server on the same database. The owner signs in with a fresh profile. The script compares all project data and each shared project’s audit history with the pre-restart records, then reopens the forms and checks both fields.
+
+The summary counts browser editors, shared projects, retries, conflict resolutions and acknowledged edits. The elapsed time covers both editing rounds and the intervening checks. This is a small browser concurrency check on one machine. The 200-editor database run above uses a different client and workload. Neither run measures service capacity for a paying customer.

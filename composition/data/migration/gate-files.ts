@@ -1,11 +1,11 @@
-import { PROJECT_NAME_MAX } from '@/modules/projects/model';
+import { InnovationTypeSchema, PROJECT_NAME_MAX, PrismProjectStatusSchema, StageGateStageSchema } from '@/modules/projects/model';
 import type { ProjectFinancials } from '@/modules/financials/model';
 import {
   CSV_COLUMNS, csvNameKey, findSeparator, parseAmount, parseCsv, parseProbability, withDecimalPoint,
   type CsvColumn,
 } from '../csv-import';
 import { decodeImportFile } from '../read-import-file';
-import type { GridRow, Page } from './office';
+import type { Grid, Page } from './office';
 
 export type Evidence = NonNullable<ProjectFinancials['importEvidence']>[number];
 export type Source = Pick<Evidence, 'file' | 'location' | 'label' | 'raw'>;
@@ -17,9 +17,15 @@ export interface GateFiles {
 
 // Only unambiguous inputs. In particular, a reported Ps, Pt, ECV or score never becomes an input.
 const aliases = new Map<string, CsvColumn>([
+  ...CSV_COLUMNS.map((column) => [column.replaceAll('_', ''), column] as const),
   ['project', 'name'], ['projectname', 'name'], ['projecttitle', 'name'],
-  ['projectlead', 'lead'], ['projectmanager', 'lead'], ['projectsponsor', 'sponsor'],
-  ['projectstage', 'stage'], ['gate', 'gate_number'], ['technologyreadinesslevel', 'trl'],
+  ['projectdescription', 'description'], ['projectstartdate', 'start_date'],
+  ['projectlead', 'lead'], ['projectmanager', 'lead'], ['projectleadname', 'lead'], ['projectmanagername', 'lead'],
+  ['projectsponsor', 'sponsor'], ['projectsponsorname', 'sponsor'],
+  ['projectstatus', 'status'], ['pipelinestatus', 'status'], ['currentstatus', 'status'],
+  ['projectstage', 'stage'], ['pipelinestage', 'stage'], ['currentstage', 'stage'],
+  ['gate', 'gate_number'], ['gate#', 'gate_number'], ['currentgate', 'gate_number'], ['currentgatenumber', 'gate_number'],
+  ['technologyreadinesslevel', 'trl'],
   ['payoff', 'payoff_pv'], ['presentvalue', 'payoff_pv'],
   ['devcost', 'development_cost'], ['developmentestimate', 'development_cost'],
   ['testingcost', 'validation_cost'], ['validationestimate', 'validation_cost'],
@@ -32,21 +38,38 @@ const aliases = new Map<string, CsvColumn>([
   ['feasibilityprobability', 'prob_feasibility'],
 ]);
 
+const compact = (text: string) => text.toLowerCase().replace(/[\s_-]/g, '');
+
 function fieldOf(label: string): CsvColumn | undefined {
   if (label === 'Pv') return 'prob_validation';
   if (label === 'PV') return 'payoff_pv';
-  const key = label.toLowerCase().replace(/\s*\((?:\$|usd)\)$/, '').replace(/[\s_-]/g, '');
-  return CSV_COLUMNS.find((column) => column.replaceAll('_', '') === key) ?? aliases.get(key);
+  const key = compact(label.replace(/\s*\((?:\$|usd)\)$/i, ''));
+  const field = aliases.get(key);
+  if (field) return field;
+  // Only expand estimates of an explicit stage cost. Never allocate a total or a budget.
+  const cost = aliases.get(key.replace(/^estimated|estimate$/g, ''));
+  return cost?.endsWith('_cost') ? cost : undefined;
 }
+
+const options: Partial<Record<CsvColumn, readonly string[]>> = {
+  stage: StageGateStageSchema.options,
+  status: PrismProjectStatusSchema.options,
+  innovation_type: InnovationTypeSchema.options,
+};
 
 function normalized(field: CsvColumn, raw: string, decimalComma: boolean): string | null {
   if (/^=/.test(raw)) return null;
-  if (field === 'gate_number' || field === 'trl') return /^\d+$/.test(raw) ? String(Number(raw)) : null;
+  const choices = options[field];
+  if (choices) return choices.find((choice) => compact(choice) === compact(raw)) ?? null;
+  if (field === 'gate_number' || field === 'trl') {
+    const digits = field === 'gate_number' ? raw.replace(/^gate\s*#?\s*/i, '') : raw;
+    return /^\d+$/.test(digits) && Number.isSafeInteger(Number(digits)) ? String(Number(digits)) : null;
+  }
   const probability = field.startsWith('prob_');
   if (!(probability || field === 'payoff_pv' || field.endsWith('_cost'))) return raw;
   const text = decimalComma ? withDecimalPoint(raw) : raw;
   // An accounting dash is ambiguous in minutes and old gate decks.
-  if (!text || !/\d/.test(text)) return null;
+  if (!text || !/\d/.test(text) || /[\r\n\t]/.test(text)) return null;
   const value = probability ? parseProbability(text) : parseAmount(text);
   if (value === null || value < 0 || value > Number.MAX_SAFE_INTEGER) return null;
   return String(value);
@@ -62,28 +85,48 @@ function columnName(index: number) {
 
 type RecordSource = (name: string, source: Source) => void;
 
-function readTable(file: string, sheet: string, rows: GridRow[], record: RecordSource) {
-  const start = rows.findIndex(({ cells }) => cells.some((label) => fieldOf(label.trim()) === 'name'));
-  if (start < 0) throw new Error(`${sheet || 'Table'} needs a Project or Name column.`);
-  const headers = rows[start]!.cells.map((label) => label.trim());
-  const names = headers.flatMap((label, i) => fieldOf(label) === 'name' ? [i] : []);
-  if (names.length !== 1) throw new Error('Keep just one project name column.');
-  for (const { index, cells } of rows.slice(start + 1)) {
-    const name = cells[names[0]!] ?? '';
-    if (cells.length > headers.length && cells.slice(headers.length).some((cell) => cell.trim())) {
+const isName = (label = '') => fieldOf(label.trim()) === 'name';
+
+/** Distinguish a project grid from a two-column list such as "Project | Seafoam". */
+function isGridHeader(cells: string[]) {
+  return cells.some(isName) && cells.some((label) => {
+    const field = fieldOf(label.trim());
+    return field && field !== 'name';
+  });
+}
+
+function readTable(file: string, { sheet, rows }: Grid, record: RecordSource) {
+  let headers: string[] = [];
+  let projectColumn = -1;
+  for (const { index, cells } of rows) {
+    // A later gate review may repeat the header with a different set or order of fields.
+    if (cells.some(isName) && (projectColumn < 0 || isGridHeader(cells) || !cells.some((cell) => /\d/.test(cell)))) {
+      headers = cells.map((label) => label.trim());
+      projectColumn = headers.findIndex(isName);
+      if (headers.slice(projectColumn + 1).some(isName)) throw new Error('Keep just one project name column.');
+      continue;
+    }
+    const name = cells[projectColumn] ?? '';
+    if (projectColumn >= 0 && cells.length > headers.length && cells.slice(headers.length).some((cell) => cell.trim())) {
       throw new Error(`Row ${index} is wider than its header. Check delimiters and quote any amount with commas.`);
     }
     cells.forEach((cell, i) => {
-      if (i === names[0] || !cell.trim()) return;
+      if (i === projectColumn || !cell.trim()) return;
       const location = `${sheet ? sheet + '!' : ''}${columnName(i)}${index}`;
       record(name, { file, location, label: headers[i] || 'Unlabelled', raw: cell.trim() });
     });
   }
+  return projectColumn >= 0;
 }
 
-function readLines(file: string, lines: string[], unit: string, record: RecordSource, slide?: number) {
+function readLines(file: string, lines: (string | Grid)[], unit: string, record: RecordSource, slide?: number) {
   let name = '';
   lines.forEach((line, i) => {
+    if (typeof line !== 'string') {
+      readTable(file, line, record);
+      name = '';
+      return;
+    }
     const location = slide ? `Slide ${slide}` : `${unit} ${i + 1}`;
     for (const term of line.split(';')) {
       const match = /^\s*([^:=\t]+?)\s*[:=\t]\s*(.*?)\s*$/.exec(term);
@@ -101,14 +144,27 @@ async function pagesOf(file: File, kind: string) {
     const decoded = decodeImportFile(bytes, file.name, 'csv');
     if ('error' in decoded) throw new Error(decoded.error);
     if (kind === 'txt') return { pages: [{ lines: decoded.text.split(/\r\n?|\n/) }], decimalComma: false };
-    const { separator, body } = findSeparator(decoded.text);
+    const { body, separator: initial } = findSeparator(decoded.text);
     const offset = body === decoded.text ? 1 : 2;
-    const rows = parseCsv(body, separator).map((cells, i) => ({ cells, index: i + offset }));
+    let separator = initial;
+    let table = parseCsv(body, separator);
+    // A title before the header can hide the delimiter. Respect any explicit sep= declaration.
+    if (offset === 1 && !table.some(isGridHeader)) {
+      for (const candidate of [';', '\t', ','] as const) {
+        if (candidate === initial || !body.includes(candidate)) continue;
+        const alternative = parseCsv(body, candidate);
+        if (!alternative.some(isGridHeader)) continue;
+        if (separator !== initial) throw new Error('Specify one delimiter with a sep= line.');
+        separator = candidate;
+        table = alternative;
+      }
+    }
+    const rows = table.map((cells, i) => ({ cells, index: i + offset }));
     return { pages: [{ rows, sheet: '' }], decimalComma: separator === ';' };
   }
   if (!['xlsx', 'pptx', 'docx'].includes(kind)) throw new Error('Choose CSV, TSV, XLSX, PPTX, DOCX or TXT.');
   const { readOffice } = await import('./office');
-  return { pages: readOffice(bytes, kind), decimalComma: false };
+  return { pages: readOffice(bytes, kind, isGridHeader), decimalComma: false };
 }
 
 /** Keep all candidates across files until the user has reviewed the differing values. */
@@ -128,7 +184,7 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
         const name = title.trim();
         const { label, raw, location } = source;
         const field = fieldOf(label);
-        if (!field && !/\d/.test(raw)) return;
+        if (!field && label === 'Unlabelled' && !/\d/.test(raw)) return;
         if (++count > 5000) throw new Error('Split the import into batches of 5,000 inputs or fewer.');
         if (!name || name.length > PROJECT_NAME_MAX || name.startsWith('=')) {
           skipped.push({ ...source, reason: 'Missing or invalid project name' });
@@ -143,7 +199,8 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
           : [raw];
         const readings = values.map((part) => normalized(field, part, decimalComma));
         if (!readings.every((value) => value !== null)) {
-          skipped.push({ ...source, reason: 'Check the value or units' });
+          const reason = options[field] ? `Use one of ${options[field].join(', ')}` : 'Check the value or units';
+          skipped.push({ ...source, reason });
           return;
         }
         const key = csvNameKey(name);
@@ -154,10 +211,16 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
         else project.fields.push({ field, sources });
         projects.set(key, project);
       };
+      let readable = false;
       for (const page of pages) {
-        if ('rows' in page) readTable(file.name, page.sheet, page.rows, record);
-        else readLines(file.name, page.lines, kind === 'txt' ? 'Line' : 'Paragraph', record, page.slide);
+        if ('rows' in page) {
+          if (readTable(file.name, page, record)) readable = true;
+        } else {
+          readLines(file.name, page.lines, kind === 'txt' ? 'Line' : 'Paragraph', record, page.slide);
+          readable = true;
+        }
       }
+      if (!readable) throw new Error('Include a table with a Project or Name column.');
     } catch (error) {
       throw new Error(`${file.name} — ${error instanceof Error ? error.message : 'Could not read this file.'}`);
     }

@@ -47,7 +47,7 @@ function compare(original, current) {
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const field = path ? path + '.' + key : key;
       // The later optional launch reference has no equivalent in version 0.10.0.
-      if (!Object.hasOwn(before, key) && after[key] === null && /^\w+\.api\.details\.[^.]+\.project\.launchReference$/.test(field)) {
+      if (!Object.hasOwn(before, key) && after[key] === null && /^\w+\.api\.(?:details\.[^.]+\.project|projects\.projects\.\d+)\.launchReference$/.test(field)) {
         additions++;
         continue;
       }

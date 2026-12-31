@@ -62,7 +62,11 @@ async function identityService(source: 'ID token' | 'UserInfo') {
   return { paths, authorize(value: string) { nonce = value; } };
 }
 
-it.each(['ID token', 'UserInfo'] as const)('signs in the provisioned viewer with profile claims from %s', async (source) => {
+it.each([
+  { source: 'ID token', rename: false },
+  { source: 'UserInfo', rename: false },
+  { source: 'ID token', rename: true },
+] as const)('signs in a provisioned viewer with $source claims (email changed: $rename)', async ({ source, rename }) => {
   vi.resetModules();
   const dir = mkdtempSync(join(tmpdir(), 'pippin-sign-in-'));
   const token = randomBytes(32).toString('hex');
@@ -82,13 +86,21 @@ it.each(['ID token', 'UserInfo'] as const)('signs in the provisioned viewer with
     const db = getDb()!;
     await db.insert(user).values({ id: 'owner', role: 'director', name: 'Owner', email: 'owner@example.test', createdAt: new Date(), updatedAt: new Date() });
     const directory = await import('@/app/api/scim/v2/Users/[[...id]]/route');
+    const directoryHeaders = { authorization: 'Bearer ' + token, 'content-type': 'application/scim+json' };
     const created = await directory.POST(new Request(site + '/api/scim/v2/Users', {
       method: 'POST',
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/scim+json' },
-      body: JSON.stringify({ userName: profile.email, displayName: profile.name, externalId: profile.sub }),
+      headers: directoryHeaders,
+      body: JSON.stringify({ userName: rename ? 'kai.old@example.test' : profile.email, displayName: profile.name, externalId: profile.sub }),
     }), { params: Promise.resolve({}) });
     expect(created.status).toBe(201);
     const { id } = await created.json();
+    if (rename) {
+      const updated = await directory.PATCH(new Request(site + '/api/scim/v2/Users/' + id, {
+        method: 'PATCH', headers: directoryHeaders,
+        body: JSON.stringify({ Operations: [{ op: 'Replace', path: 'userName', value: profile.email }] }),
+      }), { params: Promise.resolve({ id: [id] }) });
+      expect(updated.status).toBe(200);
+    }
 
     const auth = await import('@/app/api/auth/[...all]/route');
     const start = await auth.POST(new Request(site + '/api/auth/sign-in/social', {

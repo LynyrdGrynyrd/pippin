@@ -5,6 +5,7 @@ import { PageHeader } from '@/shared/components/PageHeader';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { isAuthEnabled } from '@/platform/runtime/auth-flag';
+import { LaunchReferences } from './launch-references';
 import { EnterpriseOverview } from './overview';
 import { AuditHistory } from './audit-history';
 
@@ -25,6 +26,7 @@ export default function EnterprisePage() {
       {team && <HydrationGate><AuditHistory /></HydrationGate>}
       <HydrationGate>
         <EnterpriseOverview />
+        <LaunchReferences />
         <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
           <ConnectorPreview />
         </div>

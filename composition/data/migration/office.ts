@@ -5,48 +5,86 @@ export interface GridRow {
   cells: string[];
 }
 
-export type Page =
-  | { sheet: string; rows: GridRow[] }
-  | { lines: string[]; slide?: number };
+export type Grid = { sheet: string; rows: GridRow[] };
+export type Page = Grid | { lines: (string | Grid)[]; slide?: number };
+type IsHeader = (cells: string[]) => boolean;
 
 function elements(parent: Document | Element, tag: string) {
   return Array.from(parent.getElementsByTagNameNS('*', tag));
 }
 
 function text(node: Element) {
-  return elements(node, 't').map((part) => part.textContent).join('');
+  // Formatting splits a number across runs. A line break or tab may separate two numbers.
+  return elements(node, '*').map((part) => {
+    if (part.localName === 't') return part.textContent;
+    if (part.localName === 'br' || part.localName === 'cr') return '\n';
+    if (part.localName === 'tab') return '\t';
+    return '';
+  }).join('');
 }
 
-/** A two-cell table row can hold one label and value. Preserve the value paragraph's index. */
-function paragraphs(page: Document) {
+function irregular(row: Element) {
+  // Word can omit cells entirely, while PowerPoint marks continuations on the cell itself.
+  return ['gridSpan', 'gridBefore', 'hMerge', 'vMerge'].some((tag) => elements(row, tag).length)
+    || elements(row, 'tc').some((cell) => ['gridSpan', 'rowSpan', 'hMerge', 'vMerge'].some((attr) => cell.hasAttribute(attr)));
+}
+
+/** Substitute each project grid once, without renumbering the surrounding paragraphs. */
+function paragraphs(page: Document, isHeader: IsHeader, slide?: number) {
   const parts = elements(page, 'p');
-  const lines = parts.map(text);
+  const lines: (string | Grid)[] = parts.map(text);
   const positions = new Map(parts.map((part, i) => [part, i]));
-  for (const row of elements(page, 'tr')) {
-    const cells = elements(row, 'tc');
-    if (cells.length !== 2) continue;
-    const [first, second] = cells.map((cell) => elements(cell, 'p'));
-    if (first?.length !== 1 || second?.length !== 1) continue;
-    const label = positions.get(first[0]!)!;
-    const value = positions.get(second[0]!)!;
-    if (lines[label]!.includes(':') || !lines[value]) continue;
-    lines[value] = `${lines[label]}: ${lines[value]}`;
-    lines[label] = '';
+  for (const [i, table] of elements(page, 'tbl').entries()) {
+    const sheet = `${slide ? `Slide ${slide} · ` : ''}Table ${i + 1}`;
+    if (elements(table, 'tbl').length) throw new Error(`${sheet} has nested tables. Separate them before importing.`);
+    const source = elements(table, 'tr');
+    const rows = source.map((row, j) => {
+      const cells = elements(row, 'tc').map((cell) => elements(cell, 'p').map(text).join('\n').trim());
+      if (cells.length > 512) throw new Error('Keep the first 512 columns or fewer.');
+      return { cells, index: j + 1 };
+    });
+    const header = rows.findIndex(({ cells }) => isHeader(cells));
+    if (header >= 0) {
+      if (source.slice(header).some(irregular)) throw new Error(`${sheet} has merged or offset cells. Unmerge them before importing.`);
+      const paragraphs = elements(table, 'p');
+      for (const part of paragraphs) lines[positions.get(part)!] = '';
+      lines[positions.get(paragraphs[0]!)!] = { sheet, rows };
+      continue;
+    }
+    // A vertical two-cell row can hold one label and value. Keep the value paragraph's index.
+    for (const row of source) {
+      const cells = elements(row, 'tc');
+      if (cells.length !== 2) continue;
+      const [first, second] = cells.map((cell) => elements(cell, 'p'));
+      if (first?.length !== 1 || second?.length !== 1) continue;
+      const label = positions.get(first[0]!)!;
+      const value = positions.get(second[0]!)!;
+      const key = text(first[0]!);
+      if (key.includes(':') || !lines[value]) continue;
+      lines[value] = `${key}: ${lines[value]}`;
+      lines[label] = '';
+    }
   }
   return lines;
 }
 
 /** Keep original row and column coordinates even when Excel omits empty cells. */
 function spreadsheet(sheet: Document, strings: string[]): GridRow[] {
-  return elements(sheet, 'row').map((row, rowIndex) => {
+  let previous = 0;
+  return elements(sheet, 'row').map((row) => {
     const cells: string[] = [];
-    let index = Number(row.getAttribute('r')) || rowIndex + 1;
+    let index = row.hasAttribute('r') ? Number(row.getAttribute('r')) : undefined;
     for (const cell of elements(row, 'c')) {
-      const address = /^([A-Z]{1,3})(\d+)$/.exec(cell.getAttribute('r') ?? '');
+      const reference = cell.getAttribute('r');
+      const address = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(reference ?? '');
       let column = cells.length;
+      if (reference !== null && !address) throw new Error('Invalid cell reference. Re-export the worksheet.');
       if (address) {
-        index = Number(address[2]);
+        index ??= Number(address[2]);
         column = Array.from(address[1]!).reduce((n, char) => n * 26 + char.charCodeAt(0) - 64, 0) - 1;
+        if (index !== Number(address[2]) || cells[column] !== undefined) {
+          throw new Error(`Inconsistent or duplicate cell reference ${reference}. Re-export the worksheet.`);
+        }
       }
       if (column >= 512) throw new Error('Keep the first 512 columns or fewer.');
       const value = elements(cell, 'v')[0]?.textContent ?? '';
@@ -58,12 +96,15 @@ function spreadsheet(sheet: Document, strings: string[]): GridRow[] {
       else if (type === 'inlineStr') cells[column] = text(cell);
       else cells[column] = type === 'b' || type === 'e' ? `=${value}` : value;
     }
+    index ??= previous + 1;
+    if (!Number.isInteger(index) || index <= previous || index > 1048576) throw new Error('Invalid worksheet row number.');
+    previous = index;
     return { index, cells };
   });
 }
 
 /** Resolve actual worksheet and slide order. Office may keep slide6.xml as the first slide after a reorder. */
-export function readOffice(data: Uint8Array, kind: string): Page[] {
+export function readOffice(data: Uint8Array, kind: string, isHeader: IsHeader): Page[] {
   let expanded = 0;
   let entries = 0;
   const parts = unzipSync(data, {
@@ -84,7 +125,7 @@ export function readOffice(data: Uint8Array, kind: string): Page[] {
     if (elements(parsed, 'parsererror').length) throw new Error(`Cannot read ${path}.`);
     return parsed;
   }
-  if (kind === 'docx') return [{ lines: paragraphs(documentAt('word/document.xml')) }];
+  if (kind === 'docx') return [{ lines: paragraphs(documentAt('word/document.xml'), isHeader) }];
 
   const deck = kind === 'pptx';
   const folder = deck ? 'ppt' : 'xl';
@@ -100,7 +141,7 @@ export function readOffice(data: Uint8Array, kind: string): Page[] {
     const path = relation && paths.get(relation.value);
     if (!path) throw new Error('The Office file is missing a sheet or slide reference.');
     const page = documentAt(path.startsWith('/') ? path.slice(1) : `${folder}/${path}`);
-    if (deck) return { lines: paragraphs(page), slide: i + 1 };
+    if (deck) return { lines: paragraphs(page, isHeader, i + 1), slide: i + 1 };
     return { rows: spreadsheet(page, strings), sheet: entry.getAttribute('name') ?? `Sheet ${i + 1}` };
   });
 }

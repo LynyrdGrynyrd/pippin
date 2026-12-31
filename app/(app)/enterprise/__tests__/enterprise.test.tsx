@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { MATERIALS_SET } from '@/composition/demo/materials-set';
@@ -64,7 +64,7 @@ it('finds a project by name, keeps its current name alongside the audit ID, and 
   vi.stubGlobal('fetch', request);
   const { container } = render(<EnterprisePage />);
   const chooser = screen.getByRole('combobox', { name: 'Project' });
-  expect(screen.getByRole('option', { name: project.name })).toHaveValue(project.id);
+  expect(within(chooser).getByRole('option', { name: project.name })).toHaveValue(project.id);
   fireEvent.change(chooser, { target: { value: project.id } });
   expect(screen.getByLabelText('Record ID')).toHaveValue(project.id);
   fireEvent.click(screen.getByText('View changes'));
@@ -98,4 +98,21 @@ it('labels sign-ins and session endings without losing the original session even
   expect(start).toHaveTextContent('Kai (user1)');
   expect(start).toHaveTextContent('create · session · session42');
   expect(screen.getByText('Session ended').closest('li')).toHaveTextContent('delete · session · session42');
+});
+
+it('opens a saved launch reference first, keeps unanswered projects blank and links back to financials', () => {
+  const [first, second] = MATERIALS_SET.projects;
+  const launchReference = { answers: { productType: '3' }, launch: 0.651, survival: 0.4751, at: '2026-12-30T12:00:00.000Z', version: '2026-model' };
+  const saved = { ...second!, financials: { ...second!.financials, launchReference } };
+  useStore.setState({ prismProjects: [first!, saved] });
+  render(<EnterprisePage />);
+  const section = screen.getByRole('region', { name: 'Launch odds' });
+  for (const text of ['1 of 2', '65%', '48%', '2026-model', 'ECV']) expect(section).toHaveTextContent(text);
+  expect(screen.getByRole('link', { name: 'Open financials' })).toHaveAttribute('href', `/pipeline/${saved.id}/financials`);
+  expect(screen.getByRole('link', { name: 'How accurate is this?' })).toHaveAttribute('href', '/methodology/launch-odds');
+  fireEvent.change(screen.getByLabelText('Product name'), { target: { value: first!.id } });
+  expect(section).not.toHaveTextContent('65%');
+  expect(section).toHaveTextContent('Names like this one');
+  act(() => useStore.setState({ loadFailures: ['projects'] }));
+  expect(screen.queryByRole('region', { name: 'Launch odds' })).toBeNull();
 });

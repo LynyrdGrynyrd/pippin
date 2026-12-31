@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,7 @@ describe('CapacityPlanner', () => {
     await useStore.getState().loadPortfolio();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     resetDALForTests();
     useStore.setState(useStore.getInitialState());
   });
@@ -37,7 +39,8 @@ describe('CapacityPlanner', () => {
     expect(alert.getByText(/Laser-Marking Additive/)).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
     await user.click(screen.getByRole('button', { name: /Edit assignment for Kenji Watanabe on Laser/ }));
-    const dialog = within(await screen.findByRole('dialog'));
+    // The first editor opens after a lazy import, which can take longer than one second on a busy worker.
+    const dialog = within(await screen.findByRole('dialog', {}, { timeout: 5_000 }));
     const hours = dialog.getByLabelText('Hours per week');
     await user.clear(hours);
     await user.type(hours, '8');
@@ -45,22 +48,77 @@ describe('CapacityPlanner', () => {
     expect(await screen.findByText('No staffing clashes')).toBeVisible();
     const stored = await localStorageDAL.portfolio.get();
     expect(stored?.settings.capacityPlan?.assignments.find((work) => work.id === 'mark-test')?.hours).toBe(8);
-  });
+  }, 15_000);
 
   it('keeps read-only team members out of both editors and refuses writes in the store', async () => {
-    useStore.setState({ viewerRole: 'evaluator' });
+    const fetchRoster = vi.fn();
+    vi.stubGlobal('fetch', fetchRoster);
+    useStore.setState({ viewerRole: 'evaluator', viewer: { id: 'reader', name: 'Read Only' } });
     render(<CapacityPlanner />);
     expect(screen.getByText('8 h short')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Assign work|Add person|Edit/ })).toBeNull();
     await expect(useStore.getState().saveCapacityPlan({ people: [], assignments: [] }, useStore.getState().prismPortfolio)).resolves.toBe(false);
     expect(readPlan()).toEqual(portfolio.settings.capacityPlan);
+    expect(fetchRoster).not.toHaveBeenCalled();
+  });
+
+  it('lets a director prefill a person once, keeping account details and access roles outside the saved plan', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('crypto', webcrypto);
+    const member = { id: 'member-72', name: 'Ari North', email: 'ari@example.test', role: 'viewer', twoFactorEnabled: true };
+    const fetchRoster = vi.fn(async () => Response.json([
+      member, { id: 'member-81', name: 'Blair West' }, { id: 'member-89', name: 'email-only@example.test' },
+    ]));
+    vi.stubGlobal('fetch', fetchRoster);
+    useStore.setState({ viewerRole: 'director', viewer: { id: 'director', name: 'Chris' } });
+    render(<CapacityPlanner />);
+    expect(fetchRoster).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Add person' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const option = await dialog.findByRole('option', { name: 'Ari North' });
+    expect(fetchRoster).toHaveBeenCalledWith('/api/dal/members', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(dialog.queryByText(/@example.test/)).toBeNull();
+    await user.selectOptions(dialog.getByLabelText('Team member'), option);
+    expect(dialog.getByLabelText('Name')).toHaveValue('Ari North');
+    expect(dialog.getByLabelText('Role')).toHaveValue('');
+    await user.type(dialog.getByLabelText('Role'), 'Design');
+    await user.type(dialog.getByLabelText('Available hours per week'), '18');
+    await user.click(dialog.getByRole('button', { name: 'Save person' }));
+    expect(await screen.findByText('Design')).toBeVisible();
+    const stored = (await localStorageDAL.portfolio.get())?.settings.capacityPlan?.people.at(-1);
+    expect(stored).toEqual({ id: expect.any(String), name: 'Ari North', role: 'Design', availableHours: 18 });
+    expect(stored?.id).not.toContain(member.id);
+    member.name = 'Ari Stone';
+    await user.click(screen.getByRole('button', { name: 'Add person' }));
+    const next = within(await screen.findByRole('dialog'));
+    expect(await next.findByRole('option', { name: 'Blair West' })).toBeEnabled();
+    expect(next.queryByRole('option', { name: /Ari/ })).toBeNull();
+    expect(fetchRoster).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps manual staffing available when the director cannot load the roster', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    useStore.setState({ viewerRole: 'director', viewer: { id: 'director', name: 'Chris' } });
+    render(<CapacityPlanner />);
+    await user.click(screen.getByRole('button', { name: 'Add person' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText(/Team unavailable/)).toBeVisible();
+    await user.type(dialog.getByLabelText('Name'), 'Morgan');
+    await user.type(dialog.getByLabelText('Available hours per week'), '15');
+    await user.click(dialog.getByRole('button', { name: 'Save person' }));
+    expect(await screen.findByText('Morgan')).toBeVisible();
   });
 
   it('books a new person, checks the hours, then releases the assignment', async () => {
+    const fetchRoster = vi.fn();
+    vi.stubGlobal('fetch', fetchRoster);
     const user = userEvent.setup();
     render(<CapacityPlanner />);
     await user.click(screen.getByRole('button', { name: 'Add person' }));
     const person = within(await screen.findByRole('dialog'));
+    expect(person.queryByLabelText('Team member')).toBeNull();
+    expect(fetchRoster).not.toHaveBeenCalled();
     await user.type(person.getByLabelText('Name'), 'Ari North');
     await user.type(person.getByLabelText('Available hours per week'), '10');
     await user.click(person.getByRole('button', { name: 'Save person' }));

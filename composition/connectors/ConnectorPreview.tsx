@@ -1,7 +1,7 @@
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { NO_VALUE, formatCurrency, formatDate } from '@/shared/lib/format-utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
-import { DownloadWorkbook } from './DownloadWorkbook';
+import { DownloadWorkbook, PortfolioWorkbook } from './DownloadWorkbook';
 import { connectorExamples } from './examples';
 
 export function ConnectorPreview() {
@@ -19,14 +19,17 @@ export function ConnectorPreview() {
               <TabsTrigger key={name} value={name} className="px-2 sm:px-4">{name}</TabsTrigger>
             ))}
           </TabsList>
-          <p className="text-muted-foreground">Fictional data · Offline preview</p>
+          <p className="text-muted-foreground">Offline · No data sent</p>
         </div>
-        <TabsContent value="Excel" className="mt-0 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-semibold">Specialty Materials · {projects.length} projects</p>
-            <p>Gate dates, ECV, PI, scores and source versions</p>
+        <TabsContent value="Excel" className="mt-0 grid gap-3">
+          <PortfolioWorkbook />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">Specialty Materials · {projects.length} projects</p>
+              <p>Fictional sample · Gate dates, ECV, PI, scores and source versions</p>
+            </div>
+            <DownloadWorkbook projects={projects} />
           </div>
-          <DownloadWorkbook projects={projects} />
         </TabsContent>
         <TabsContent value="Jira" className="mt-0">
           <p className="font-semibold">{idea.title} → Pippin idea</p>

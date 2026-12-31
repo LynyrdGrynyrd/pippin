@@ -1,6 +1,10 @@
 # Pippin connectors
 
-Open **Enterprise → Connectors** to download the fictional Specialty Materials workbook, inspect a Jira idea, read a Teams card and compare a SAP purchase item with the project's costs. The examples use Pippin's original sample data, independent of any edits in this browser. They make no external calls.
+Open **Enterprise → Connectors → Excel** and choose **Download portfolio workbook** for the current browser or team portfolio. The export recalculates the figures using the same functions as the API. The last three columns show the saved percentages for US trademark names like the product and the time they were saved. They stay blank until someone answers the questions in Financials. The workbook omits those answers. Name use and registration never determine commercial success or funding.
+
+If the portfolio has imported evidence, **Include imported sources** adds a second sheet with file locations, original text and each choice or alternative at import. Later edits can change current figures. Treat the filenames and excerpts as company data. The option starts off and the command-line export omits the sheet.
+
+The separate **Download sample workbook** button, Jira idea, Teams card and SAP purchase comparison always use the original fictional Specialty Materials data. These examples and workbook downloads make no calls to vendor services.
 
 From the repository root after `npm ci`, run the same examples offline.
 
