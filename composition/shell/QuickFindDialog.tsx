@@ -112,15 +112,17 @@ export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
     <Dialog open onOpenChange={onClose}>
       <DialogContent
         aria-describedby={undefined}
-        className="top-[5dvh] max-h-[90dvh] w-[calc(100%-1rem)] translate-y-0 gap-3 rounded-xl bg-card p-4 sm:max-w-xl sm:p-5 md:top-[10dvh] md:max-h-[85dvh]"
+        className="@container top-[5dvh] max-h-[90dvh] w-[calc(100%-1rem)] translate-y-0 grid-cols-1 gap-[min(.75rem,12px)] rounded-xl bg-card px-[min(1rem,16px)] py-4 sm:max-w-xl sm:p-5 md:top-[10dvh] md:max-h-[85dvh]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (!navigating.current) opener?.focus({ preventScroll: true });
         }}
       >
-        <DialogTitle className="pr-8 text-base">Search projects and pages</DialogTitle>
+        <DialogTitle className="pr-8 text-base">
+          Search<span className="@max-[16rem]:sr-only"> projects and pages</span>
+        </DialogTitle>
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground @max-[16rem]:hidden" />
           <Input
             ref={input}
             role="combobox"
@@ -129,11 +131,12 @@ export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
             aria-autocomplete="list"
             aria-controls={listId}
             aria-activedescendant={selected && optionId(results.indexOf(selected))}
-            placeholder="Project, lead, tag or page"
+            placeholder="Name or lead"
+            title="Search by project name, lead, tag or page name"
             autoComplete="off"
             spellCheck={false}
             value={query}
-            className="pl-9 pr-10"
+            className="pl-9 pr-10 text-ellipsis @max-[16rem]:pl-2 @max-[16rem]:pr-8 @max-[16rem]:placeholder-shown:pr-2"
             onChange={(event) => search(event.target.value)}
             onKeyDown={handleKeys}
           />
@@ -142,7 +145,7 @@ export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
               variant="ghost"
               size="icon"
               aria-label="Clear search"
-              className="absolute right-0 top-0 text-muted-foreground"
+              className="absolute right-0 top-0 text-muted-foreground @max-[16rem]:w-8"
               onClick={() => search('')}
             >
               <CircleX />
@@ -150,8 +153,8 @@ export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
           )}
         </div>
         {newTab && <p className="text-sm">Results open in a new tab to keep your edits here.</p>}
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          <span role="status" className="flex-1">{status()}</span>
+        <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+          <span role="status" className="flex-1 wrap-anywhere @max-[16rem]:basis-full">{status()}</span>
           {term && lastPage > 0 && (
             <>
               <Button variant="outline" size="icon" aria-label="Previous projects" disabled={page === 0} onClick={() => search(query, page - 1)}>
@@ -187,7 +190,7 @@ export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
                     role="option"
                     tabIndex={-1}
                     aria-selected={selected === item}
-                    className="flex min-h-11 items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted aria-selected:bg-primary/10 aria-selected:text-primary"
+                    className="flex min-h-11 items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted aria-selected:bg-primary/10 aria-selected:text-primary @max-[16rem]:aria-selected:outline-2 @max-[16rem]:aria-selected:-outline-offset-2"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={(event) => {
                       navigating.current = !newTab && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
@@ -195,17 +198,17 @@ export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
                       onClose();
                     }}
                   >
-                    <Icon className="size-4 shrink-0" />
+                    <Icon className="size-4 shrink-0 @max-[16rem]:hidden" />
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 wrap-anywhere font-medium" title={item.title}>{item.title}</span>
+                      <span className="line-clamp-2 wrap-anywhere font-medium @max-[16rem]:line-clamp-none" title={item.title}>{item.title}</span>
                       {item.project && (
-                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                          <ProjectStatusBadge status={item.project.status} killReason={item.project.killReason} className="shrink-0 px-1.5 py-0" />
-                          <span className="truncate">{item.project.lead}</span>
+                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground @max-[16rem]:flex-wrap @max-[16rem]:gap-y-1">
+                          <ProjectStatusBadge status={item.project.status} killReason={item.project.killReason} className="max-w-full shrink-0 px-1.5 py-0 wrap-anywhere" />
+                          <span className="wrap-anywhere @min-[16rem]:truncate">{item.project.lead}</span>
                         </span>
                       )}
                     </span>
-                    {newTab ? <ExternalLink className="size-4 shrink-0" /> : selected === item && <ArrowRight className="size-4 shrink-0" />}
+                    {newTab ? <ExternalLink className="size-4 shrink-0 @max-[16rem]:hidden" /> : selected === item && <ArrowRight className="size-4 shrink-0 @max-[16rem]:hidden" />}
                   </Link>
                 );
               })}

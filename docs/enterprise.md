@@ -6,9 +6,17 @@ Use a fresh browser profile with fictional data. A browser stores its own edits 
 
 1. Open **Portfolio Review → Start meeting**. You can also press Ctrl K or Command K and find **Gate meeting**. Projects needing attention come first, in the order on the dashboard. Other eligible projects follow. The order stays fixed until you leave the meeting or reload.
 2. Use **Next** or choose a project. Check the funding request, the date of the next review, staffing clashes and high risks. **Gate sheet** opens the supporting detail in another tab. **Print brief** prints the current project.
-3. In **What if**, select projects to exclude. On the unchanged Specialty Materials sample, try Laser-Marking and Halogen-Free together. Check the remaining expected commercial value (ECV), its coverage and how many people would be over capacity in each week. The selection is temporary. It leaves bookings and funding unchanged.
-4. Return to **Agenda**. An editor can choose **Record decision** to open the same gate review form used on the project. Recording applies the decision immediately. A viewer can follow the agenda and compare options.
-5. Open **Decisions**, choose the review date and select **Print minutes**. The minutes collect the portfolio’s decisions on that date, including reviews made from project pages. Each entry links to the recorded sheet. **End meeting** returns to the review pack. Reopen **Decisions** to retrieve the minutes later.
+3. In **What if**, select projects to exclude. On the unchanged Specialty Materials sample, try Laser-Marking and Halogen-Free together. Compare the remaining expected commercial value (ECV), its coverage and total staffing clashes across all scheduled weeks. One person over capacity for two weeks counts as two clashes. The selection leaves bookings and funding unchanged.
+4. Return to **Agenda**. In team mode, only directors can choose **Record decision**. Recording applies the decision immediately. Evaluators and viewers can follow the agenda, compare options and print.
+5. Open **Decisions**, choose the review date and select **Print minutes**. Pippin builds the minutes from all portfolio decisions for that date, including reviews made from project pages. **End meeting** returns to the review pack without saving a separate copy of the minutes. Keep an approved printout or PDF if you need a fixed record. A director can use **Undo decision** on a project’s latest eligible review under **Gate Reviews**, which removes it from future copies.
+
+## Update or export projects
+
+In **Pipeline → Grid**, check the projects you want. Filtering removes hidden rows from the selection. Choose **Export selected to CSV** for checked rows only. The top **Export CSV** button includes all projects by default, even hidden killed and completed projects. With a search or filter applied, it exports the matching rows.
+
+**Assign people** lets a director change the lead or sponsor name on the checked projects. Review the changes before saving. This does not book hours, grant access or send messages.
+
+Use **Undo** after saving or **Settings → Data Management → Previous Data → Put Back** later. Batch assignments, imports and data replacements share one saved copy. A later edit to an affected project can prevent Undo. In team mode, the copy stays in the same tab until you close it or sign out.
 
 ## Prepare the supporting evidence
 

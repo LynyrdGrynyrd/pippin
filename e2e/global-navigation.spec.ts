@@ -41,3 +41,21 @@ test('opens a project directly from the compact header', async ({ page }) => {
   await expect(page).toHaveURL(/\/pipeline\/proj-laser-mark$/);
   await expect(dialog).toBeHidden();
 });
+
+test('project names and leads stay readable in search with doubled text on a phone', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page.getByRole('button', { name: 'Start Fresh' })).toBeVisible();
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole('button', { name: 'Search projects and pages' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Search projects and pages' });
+  await dialog.getByRole('combobox').fill('laser');
+  const result = dialog.getByRole('option', { selected: true });
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(result.getByText('Kenji Watanabe')).toBeVisible();
+    const name = result.getByText('Laser-Marking Additive for Dark Polymers');
+    expect(await name.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});

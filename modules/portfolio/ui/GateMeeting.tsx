@@ -54,6 +54,17 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
     });
   });
   const [tab, setTab] = useState('agenda');
+  const brief = useRef<HTMLElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  // Radix uses orientation for arrow keys. Follow the tab layout, including enlarged text.
+  useEffect(() => {
+    const list = tabs.current;
+    if (!list || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setStacked(getComputedStyle(list).display === 'grid'));
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
   const [position, setPosition] = useState(0);
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -91,9 +102,9 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
           <Button asChild variant="outline" size="sm"><Link href="/portfolio/review">End meeting</Link></Button>
         </div>
       } />
-      <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+      <Tabs orientation={stacked ? 'vertical' : 'horizontal'} value={tab} onValueChange={setTab} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList aria-label="Gate meeting" className="max-w-full @max-[16rem]:grid @max-[16rem]:h-auto @max-[16rem]:w-full print:hidden">
+          <TabsList ref={tabs} aria-label="Gate meeting" className="max-w-full @max-[16rem]:grid @max-[16rem]:h-auto @max-[16rem]:w-full print:hidden">
             <TabsTrigger value="agenda">Agenda</TabsTrigger>
             <TabsTrigger value="compare">What if</TabsTrigger>
             <TabsTrigger value="decisions">Decisions</TabsTrigger>
@@ -114,6 +125,10 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
                 {entries.length > 8 && (
                   <Input type="search" className="mb-2 @max-[48rem]:hidden" aria-label="Search agenda" placeholder="Search agenda" value={query} onChange={(e) => setQuery(e.target.value)} />
                 )}
+                <a href="#decision-brief" onClick={(event) => { event.preventDefault(); brief.current?.focus(); }}
+                  className="sr-only rounded-sm text-sm font-medium underline focus:not-sr-only focus:block focus:p-2 @max-[48rem]:hidden">
+                  Skip to decision brief
+                </a>
                 <ol className="max-h-[60dvh] divide-y overflow-y-auto rounded-lg border bg-card @max-[48rem]:hidden">
                   {visible.map(({ id, name, gate, index, decision }) => {
                     const count = signals.get(id)?.signals.length ?? 0;
@@ -122,12 +137,15 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
                         <button ref={position === index ? active : null} aria-current={position === index ? 'step' : undefined}
                           className={cn('flex w-full gap-3 border-l-4 p-3 text-left text-sm wrap-anywhere hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                             position === index ? 'border-primary bg-primary/5' : 'border-transparent')}
-                          onClick={() => setPosition(index)}>
+                          onClick={(event) => {
+                            setPosition(index);
+                            if (event.detail === 0) brief.current?.focus();
+                          }}>
                           <span className="shrink-0 tabular-nums text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
                           <span className="min-w-0">
                             <span className="block font-medium">{name}</span>
                             <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                              Gate {gate} · {decision ? <><CheckCircle2 aria-hidden="true" className="size-3" />{decisionText(decision)}</> : count + (count === 1 ? ' signal' : ' signals')}
+                              Gate {gate} · {decision ? <><CheckCircle2 aria-hidden="true" className="size-3" />{decisionText(decision)}</> : count + (count === 1 ? ' monitor flag' : ' monitor flags')}
                             </span>
                           </span>
                         </button>
@@ -137,8 +155,9 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
                 </ol>
                 {!visible.length && <p role="status" className="py-2 @max-[48rem]:hidden">No matching projects.</p>}
               </nav>
-              <div className="min-w-0 space-y-3">
-                <SectionHeader title="Decision brief" className="sr-only" />
+              <section id="decision-brief" ref={brief} aria-labelledby="brief-title" tabIndex={-1}
+                className="min-w-0 scroll-mt-16 space-y-3 rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+                <SectionHeader id="brief-title" title="Decision brief" className="sr-only" />
                 <div className="flex items-center justify-between gap-2 print:hidden">
                   <Button variant="outline" size="sm" className="max-sm:px-2" aria-label="Previous project" disabled={position === 0} onClick={() => { setQuery(''); setPosition(position - 1); }}>
                     <ChevronLeft aria-hidden="true" /> <span className="@max-[16rem]:sr-only">Previous</span>
@@ -155,7 +174,7 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
                     decision={current.decision} hold={hold && holdText(hold)}
                     clashes={clashes.filter((load) => load.assignments.some(({ assignment }) => assignment.projectId === current.id))} />
                 ) : <p role="status">This project is no longer available.</p>}
-              </div>
+              </section>
             </div>
           )}
         </TabsContent>

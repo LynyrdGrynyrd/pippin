@@ -59,3 +59,26 @@ test('the meeting controls reflow with doubled text in every meeting view', asyn
     }
   }
 });
+
+test('a keyboard user can skip the queue and follow the direction of stacked tabs', async ({ page }) => {
+  await page.goto('/portfolio/review?meeting=1');
+  const agenda = page.getByRole('tab', { name: 'Agenda' });
+  await agenda.focus();
+  const skip = page.getByRole('link', { name: 'Skip to decision brief' });
+  await expect(skip).toBeAttached({ timeout: 4000 });
+  await page.keyboard.press('Tab');
+  if (await page.getByRole('tabpanel').evaluate((el) => el === document.activeElement)) await page.keyboard.press('Tab');
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Decision brief' })).toBeFocused();
+  const first = page.getByRole('navigation', { name: 'Meeting agenda' }).getByRole('button').first();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Decision brief' })).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await expect(page.getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical');
+  await agenda.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('tab', { name: 'What if' })).toBeFocused();
+});
