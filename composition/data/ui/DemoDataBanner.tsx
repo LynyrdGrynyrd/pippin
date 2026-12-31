@@ -2,7 +2,7 @@
 
 import { Fragment, lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Compass, Download, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowRight, Compass, Download, Files, Plus, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { allows } from '@/platform/auth/permissions';
@@ -23,6 +23,7 @@ const AddPrismProjectModal = lazy(() =>
 
 /** The strip's actions: one row of small buttons. */
 const ACTION = 'h-auto min-h-9 max-w-full gap-1 px-2 py-1 text-xs whitespace-normal md:min-h-7 [&_svg]:size-3';
+const EMPTY_ACTION = 'h-auto min-h-10 max-w-full px-3 py-2 whitespace-normal';
 
 /**
  * The dashboard's first-visit strip. Over sample data it names the set and offers the
@@ -71,7 +72,7 @@ export function DemoDataBanner() {
   const importActions = (
     // Keyed, so Start Fresh's button does not become this one, focus and all, when the strip changes.
     <Fragment key="import">
-      <Button variant="outline" size="sm" className={ACTION} onClick={() => fileInputRef.current?.click()}>
+      <Button variant="outline" size="sm" className={demo ? ACTION : EMPTY_ACTION} onClick={() => fileInputRef.current?.click()}>
         <Upload aria-hidden="true" />
         Import
       </Button>
@@ -113,30 +114,32 @@ export function DemoDataBanner() {
   }
 
   const addProject = (
-    <Button size="sm" className={ACTION} onClick={() => setAddOpen(true)}>
+    <Button size="sm" className={EMPTY_ACTION} onClick={() => setAddOpen(true)}>
       <Plus aria-hidden="true" />
       Add Project
     </Button>
   );
   const caseStudy = (
-    <Button variant="outline" size="sm" className={ACTION} asChild>
+    <Button variant={demo ? 'outline' : 'ghost'} size="sm" className={demo ? ACTION : EMPTY_ACTION} asChild>
       <Link href="/case-study">Case Study</Link>
     </Button>
   );
 
   return (
-    <div role="status" className="relative flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm print:hidden">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+    <div role="status" className={demo
+      ? 'relative flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm print:hidden'
+      : 'rounded-lg border bg-card p-4 shadow-sm sm:p-5 print:hidden'}>
+      <div className={demo ? 'flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2' : 'flex flex-col gap-4'}>
         <p className={demo ? 'pr-9 md:pr-0' : undefined}>
-          <span className="font-medium">{label}</span>{' '}
-          <span className="text-xs text-muted-foreground">
+          <span className={demo ? 'font-medium' : 'block text-lg font-semibold'}>{label}</span>{' '}
+          <span className={demo ? 'text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>
             {notice}
           </span>
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {demo ? (
             <>
-              <Button size="sm" className={ACTION} asChild>
+              <Button variant="outline" size="sm" className={ACTION} asChild>
                 <Link href="/portfolio/review" prefetch={false}>Review portfolio <ArrowRight aria-hidden="true" /></Link>
               </Button>
               {tourProjectId(projects) && (
@@ -149,7 +152,7 @@ export function DemoDataBanner() {
               {canReplace && (
                 <>
                   {importActions}
-                  <Button variant="outline" size="sm" className={ACTION} onClick={() => setRequest(startFreshRequest())}>
+                  <Button variant="ghost" size="sm" className={ACTION} onClick={() => setRequest(startFreshRequest())}>
                     <Trash2 aria-hidden="true" />
                     Start Fresh
                   </Button>
@@ -166,8 +169,15 @@ export function DemoDataBanner() {
                     <AddPrismProjectModal open={addOpen} onOpenChange={setAddOpen} trigger={addProject} />
                   </Suspense>
                 ))}
-              {canReplace && importActions}
-              {canReplace && <ExploreDemoData />}
+              {canReplace && (
+                <>
+                  <Button variant="outline" size="sm" className={EMPTY_ACTION} asChild>
+                    <Link href="/migration" prefetch={false}><Files aria-hidden="true" />Review gate files</Link>
+                  </Button>
+                  {importActions}
+                  <ExploreDemoData />
+                </>
+              )}
               {caseStudy}
             </>
           )}

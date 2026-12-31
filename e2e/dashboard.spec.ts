@@ -1,5 +1,21 @@
 import { expect, test } from '@playwright/test';
 
+test('after dismissal the first phone screen still opens the meeting at the first flagged project', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).press('Enter');
+  const start = page.getByRole('link', { name: 'Start meeting' });
+  await expect(start).toBeInViewport({ ratio: 1 });
+  const queue = page.getByRole('list', { name: 'Projects to review' });
+  const firstSheet = queue.getByRole('link', { name: /^Gate \d+ sheet$/ }).first();
+  await expect(firstSheet).toHaveAccessibleDescription('Chemically Recycled PE Film Grade');
+  const href = await firstSheet.getAttribute('href');
+  await start.press('Enter');
+  await expect(page).toHaveURL(/\/portfolio\/review\?meeting=1$/);
+  await expect(page.getByRole('navigation', { name: 'Meeting agenda' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Gate sheet', exact: true })).toHaveAttribute('href', href!);
+});
+
 test('a risk outside the top five still tells the team its review is overdue', async ({ page }) => {
   await page.goto('/pipeline/proj-bio-tpe');
   // The sample already has three more severe risks. The last one added here falls below the five.

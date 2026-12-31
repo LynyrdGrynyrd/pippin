@@ -100,6 +100,7 @@ describe('DemoDataBanner, the first-visit strip', () => {
     const strip = screen.getByRole('status');
     expect(within(strip).getByText('No projects yet.')).toBeInTheDocument();
     expect(within(strip).getByText(NOTICE)).toBeInTheDocument();
+    expect(within(strip).getByRole('link', { name: 'Review gate files' })).toHaveAttribute('href', '/migration');
     for (const name of ['Load Sample Data', 'Import', 'Add Project']) {
       expect(within(strip).getByRole('button', { name })).toBeInTheDocument();
     }
@@ -121,6 +122,7 @@ describe('DemoDataBanner, the first-visit strip', () => {
     expect(strip.queryByText(/this browser/)).toBeNull();
     expect(strip.getByRole('link', { name: 'Case Study' })).toBeInTheDocument();
     expect(strip.queryAllByRole('button')).toHaveLength(0);
+    expect(strip.queryByRole('link', { name: 'Review gate files' })).toBeNull();
   });
 
   it('omits the tour when the remaining sample projects are all closed', () => {

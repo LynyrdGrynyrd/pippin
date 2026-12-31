@@ -28,8 +28,25 @@ describe('CapacityPlanner', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     resetDALForTests();
     useStore.setState(useStore.getInitialState());
+  });
+
+  it.each(['2026-12-24', '2027-01-08'])('opens the dashboard’s next clash as of %s and keeps earlier weeks reachable', async (today) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${today}T12:00:00`) });
+    const user = userEvent.setup();
+    const plan = readPlan()!;
+    const earlier = { id: 'earlier', personId: 'tm-gl', projectId: 'proj-pcr-color-concentrate', monday: '2026-12-14', weeks: 1, hours: 30 };
+    const capacityPlan = { ...plan, assignments: [...plan.assignments, earlier] };
+    useStore.setState({ prismPortfolio: { ...portfolio, settings: { ...portfolio.settings, capacityPlan } } });
+    render(<CapacityPlanner />);
+    const clashes = within(screen.getByRole('region', { name: 'Staffing clashes' }));
+    expect(clashes.getByText('Week of Jan 4, 2027')).toBeVisible();
+    expect(clashes.getByText('Kenji Watanabe')).toBeVisible();
+    await user.click(clashes.getByRole('button', { name: 'Previous clash' }));
+    expect(clashes.getByText('Week of Dec 14, 2026')).toBeVisible();
+    expect(clashes.getByText('Grace Liu')).toBeVisible();
   });
 
   it('shows who is short and why, then persists a change to the assignment', async () => {

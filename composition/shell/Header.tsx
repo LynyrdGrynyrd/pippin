@@ -11,6 +11,7 @@ import { Separator } from '@/shared/ui/separator';
 import { useStore } from '@/composition/store';
 import { isProductProject } from '@/modules/projects/model';
 import { SCREEN_TITLES } from './nav';
+import { QuickFind } from './QuickFind';
 
 /** Names for the pages under a screen; the screens themselves are named in nav.ts. */
 const PAGE_LABELS: Record<string, string> = {
@@ -63,8 +64,9 @@ function Breadcrumbs({ frameworkNames }: { frameworkNames: Readonly<Record<strin
         else label = (index === 1 ? frameworkName : undefined) ?? SCREEN_TITLES[href] ?? PAGE_LABELS[segment] ?? segment;
 
         const isLast = index === segments.length - 1;
-        // A project name has no length limit: one truncated line, the whole name on hover.
-        const fit = isProject ? { className: 'block min-w-0 max-w-72 truncate', title: label } : { className: '' };
+        // Leave room for header controls. The whole name is available on hover.
+        const canTruncate = isProject || (isLast && frameworkName !== undefined);
+        const fit = canTruncate ? { className: 'block min-w-0 max-w-72 truncate', title: label } : { className: '' };
 
         let crumb: ReactNode;
         if (isProject && !isHydrated) {
@@ -86,7 +88,7 @@ function Breadcrumbs({ frameworkNames }: { frameworkNames: Readonly<Record<strin
         }
 
         return (
-          <span key={href} className={`flex items-center gap-1.5 ${isProject ? 'min-w-0' : 'shrink-0'}`}>
+          <span key={href} className={`flex items-center gap-1.5 ${canTruncate ? 'min-w-0' : 'shrink-0'}`}>
             {(index > 0 || segments[0] !== 'dashboard') && <span className="text-muted-foreground/50">/</span>}
             {crumb}
           </span>
@@ -108,21 +110,22 @@ export function Header({ frameworkNames }: { frameworkNames: Readonly<Record<str
   const { isMobile, open, openMobile } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
+    <header className="sticky top-0 z-30 @container flex h-14 items-center gap-[min(.75rem,12px)] border-b bg-background/95 px-[min(1rem,16px)] backdrop-blur-sm supports-backdrop-filter:bg-background/60">
       {/* The 28px icon keeps its look; an invisible ::after grows the hit area to 44px. */}
       <SidebarTrigger
         aria-expanded={isMobile ? openMobile : open}
         className="relative after:absolute after:-inset-2 after:content-['']"
       />
       <Separator orientation="vertical" className="mr-1 h-4" />
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="text-lg font-semibold tracking-tight text-primary md:hidden">
+      <div className="@container/trail flex min-w-0 flex-1 items-center gap-3">
+        <span className="text-lg font-semibold tracking-tight text-primary @max-[4rem]/trail:hidden md:hidden">
           Pippin
         </span>
-        <div className="hidden min-w-0 md:block">
+        <div className="hidden min-w-0 md:@min-[25rem]/trail:block">
           <Breadcrumbs frameworkNames={frameworkNames} />
         </div>
       </div>
+      <QuickFind />
       <Button
         variant="ghost"
         size="icon"

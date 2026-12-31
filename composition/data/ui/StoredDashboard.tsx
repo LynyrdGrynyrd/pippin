@@ -10,6 +10,8 @@ export function StoredDashboard() {
   return (
     <PrismDashboard
       agendaIncomplete={unread('gateReviews') || unread('projects') || unread('scorecards')}
+      planIncomplete={unread('portfolio') || unread('projects')}
+      meetingUnavailable={unread('portfolio') || unread('objectives')}
       banner={<><DemoDataBanner /><ShortLivedStorageNotice /></>}
     />
   );

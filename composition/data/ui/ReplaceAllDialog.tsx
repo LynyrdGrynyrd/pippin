@@ -14,6 +14,7 @@ import { replaceAll } from '@/composition/data/replace-all';
 import { saveProjects } from '@/composition/data/save-projects';
 import { savesSettled } from '@/composition/store/shared-records';
 import { flushQueuedPrismProjectWrites } from '@/modules/projects/state';
+import { allows } from '@/platform/auth/permissions';
 import { isAuthEnabled } from '@/platform/runtime/auth-flag';
 import * as z from '@/shared/lib/zod';
 import { STATUS_TONE } from '@/shared/components/status-tone';
@@ -118,15 +119,37 @@ function applyCsvUpdate({ file, added, changes }: CsvUpdate, keepCopy: boolean):
     ...changes.map(({ before, after }) => ({ id: before.id, base: before.updatedAt, project: after })),
     ...added.map((project) => ({ id: project.id, base: null, project })),
   ];
+  return applyProjectUpdate({
+    writes,
+    source: file,
+    keepCopy,
+    done: `${file}: ${countsText([[changes.length, 'updated'], [added.length, 'added']])}`,
+    failed: `${file} was not imported.`,
+    stale: 'One of its projects has changed since the list was made. Choose the file again.',
+  });
+}
+
+/** The same atomic write, conflict check and Undo for a reviewed file or a selection in the pipeline. */
+export function applyProjectUpdate({ writes, source, keepCopy, done, failed, stale }: {
+  writes: PreviousUpdate['writes'];
+  source: string;
+  keepCopy: boolean;
+  done: string;
+  failed: string;
+  stale: string;
+}): Promise<boolean> {
+  const member = useStore.getState().viewer?.id;
   let previous: PreviousUpdate | null = null;
   return storeAndSay({
     write: async () => {
-      previous = await saveProjects(writes, keepCopy ? { replacedBy: file } : 'leave');
+      const { viewerRole, viewer } = useStore.getState();
+      if (viewer?.id !== member || !allows(viewerRole, 'edit:projects')) throw new DalHttpError('Project editing unavailable', 403);
+      previous = await saveProjects(writes, keepCopy ? { replacedBy: source } : 'leave');
       return previous !== null;
     },
-    done: `${file}: ${countsText([[changes.length, 'updated'], [added.length, 'added']])}`,
-    failed: `${file} was not imported.`,
-    refusal: (error) => (isChanged(error) ? 'One of its projects has changed since the list was made. Choose the file again.' : refusalOf(error)),
+    done,
+    failed,
+    refusal: (error) => isChanged(error) ? stale : refusalOf(error),
     undo: () => previous && void undoUpdate(previous),
   });
 }

@@ -322,7 +322,7 @@ test.describe('DB mode', () => {
 
     // Killed above, so out of the pipeline's first view.
     await page.goto('/pipeline?status=all');
-    const row = page.getByRole('row', { name: /^E2E Low-Haze Film / });
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'E2E Low-Haze Film', exact: true }) });
     await expect(row).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add Project' })).toHaveCount(0);
 
@@ -366,7 +366,8 @@ test.describe('DB mode', () => {
 
     // Killed in the first test, so out of the pipeline's first view.
     await page.goto('/pipeline?status=all');
-    await expect(page.getByRole('row', { name: /^E2E Low-Haze Film / })).toBeVisible();
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'E2E Low-Haze Film', exact: true }) });
+    await expect(row).toBeVisible();
     await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' })).toHaveCount(0);
     expect(refused).toEqual([]);
     expect(await (await director.request.get('/api/dal/projects')).json()).toHaveLength(team.length);

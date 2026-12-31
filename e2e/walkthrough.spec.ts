@@ -50,8 +50,14 @@ test.describe('Two-minute walkthrough', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('columnheader', { name: 'PI' })).toHaveAttribute('aria-sort', 'descending');
     await expect(page.locator('tbody tr').nth(1)).toContainText(named(FLAGSHIP));
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-    await expect(page.locator('tbody tr').nth(1).getByRole('link')).toBeFocused();
+    // From PI, Tab reaches its explanation and then each row's selection control and project link.
+    await page.keyboard.press('Tab');
+    for (const row of [page.locator('tbody tr').first(), page.locator('tbody tr').nth(1)]) {
+      await page.keyboard.press('Tab');
+      await expect(row.getByRole('checkbox')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(row.getByRole('link')).toBeFocused();
+    }
     await page.keyboard.press('Enter');
 
     // 0:45 Project overview

@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { type ComponentType, useState, useCallback, useMemo, useRef } from 'react';
 import { Download, Plus, LayoutGrid, Search, TableProperties } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { useStore } from '@/composition/store';
-import { exportProjectsToCsv } from '@/modules/projects/model/project-csv';
-import { downloadCsv } from '@/shared/lib/download-csv';
+import { exportPipeline } from './export-pipeline';
 import { PipelineFilterBar } from './PipelineFilterBar';
-import { ProjectGridView } from './ProjectGridView';
+import { ProjectGridView, type SelectionProps } from './ProjectGridView';
 import { PortfolioOnAPageView } from '@/modules/portfolio/ui/PortfolioOnAPageView';
 import { AddPrismProjectModal } from './AddPrismProjectModal';
 import type { PrismProject } from '@/modules/projects/model';
@@ -28,14 +27,13 @@ function stageOptions(projects: PrismProject[]) {
 
 const labelled = <T extends string>(values: T[]) => values.map((value) => ({ value, label: labelize(value) }));
 
-export function PipelinePageContent() {
+export function PipelinePageContent({ exportProblem, SelectionActions }: {
+  exportProblem: () => string | null;
+  SelectionActions: ComponentType<SelectionProps>;
+}) {
   const [view, changeView] = usePipelineView();
   const [addModalOpen, setAddModalOpen] = useState(false);
   const prismProjects = useStore((s) => s.prismProjects);
-
-  const handleExportCsv = useCallback(() => {
-    downloadCsv('pippin-pipeline.csv', exportProjectsToCsv(prismProjects));
-  }, [prismProjects]);
 
   const search = useRef<HTMLInputElement>(null);
   const handleClearFilters = useCallback(() => {
@@ -59,6 +57,11 @@ export function PipelinePageContent() {
 
   const { shown, ended } = useMemo(() => filterPipeline(prismProjects, view), [prismProjects, view]);
 
+  // Keep the complete portfolio export on the default view, including projects that have ended.
+  const filtered = filterCounts(view).all > 0;
+  const exportRows = filtered ? shown : prismProjects;
+  const exportLabel = filtered ? `Export ${shown.length} to CSV` : 'Export CSV';
+
   // Adding a project takes edit:projects in DB mode.
   const canAdd = useStore((s) => allows(s.viewerRole, 'edit:projects'));
   const addProject = canAdd && (
@@ -66,9 +69,9 @@ export function PipelinePageContent() {
       open={addModalOpen}
       onOpenChange={setAddModalOpen}
       trigger={
-        <Button>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Project
+        <Button size="sm" className="px-2 sm:px-3" aria-label="Add Project">
+          <Plus aria-hidden="true" />
+          <span>Add<span className="hidden sm:inline"> Project</span></span>
         </Button>
       }
     />
@@ -88,8 +91,8 @@ export function PipelinePageContent() {
     <div className="flex flex-col gap-3">
       <div className="flex justify-end">
         {/* Wraps on a phone: unwrapped, justify-end pushed the view toggle off the left edge. */}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <div className="flex items-center rounded-md border">
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
+          <div className="mr-auto flex items-center rounded-md border">
             <Button
               variant={view.layout === 'grid' ? 'default' : 'ghost'}
               size="sm"
@@ -113,9 +116,18 @@ export function PipelinePageContent() {
               <span className="ml-1 hidden sm:inline">Page</span>
             </Button>
           </div>
-          <Button variant="outline" size="sm" onClick={handleExportCsv}>
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
+          <Button
+            variant="outline"
+            size="sm"
+            className="px-2 sm:px-3"
+            aria-label={exportLabel}
+            title={filtered ? exportLabel : `Export all ${prismProjects.length} projects, including killed and completed`}
+            disabled={exportRows.length === 0}
+            onClick={() => exportPipeline(exportRows, filtered ? 'filtered' : 'all', exportProblem())}
+          >
+            <Download aria-hidden="true" />
+            <span className="hidden sm:inline">{filtered ? exportLabel : `Export CSV · All ${prismProjects.length}`}</span>
+            <span className="sm:hidden">CSV · {exportRows.length}</span>
           </Button>
           {addProject}
         </div>
@@ -165,6 +177,7 @@ export function PipelinePageContent() {
         ) : view.layout === 'grid' ? (
           <ProjectGridView
             projects={shown}
+            selection={{ Actions: SelectionActions, exportCsv: (selected) => exportPipeline(selected, 'selected', exportProblem()) }}
             sort={view.sort}
             direction={view.direction}
             onSort={(sort, direction) => changeView({ sort, direction })}

@@ -10,7 +10,7 @@ import { Button } from '@/shared/ui/button';
  * The assumptions due by this gate that nobody has tested. An answer saves at once and stays if the
  * review does not: it is a fact, not part of the decision. None of them blocks a Go.
  */
-export function DueAssumptions({ project, gate }: { project: PrismProject; gate: number }) {
+export function DueAssumptions({ project, gate, readOnly = false }: { project: PrismProject; gate: number; readOnly?: boolean }) {
   const updatePrismProject = useStore((s) => s.updatePrismProject);
   // Those due when the form opened stay listed once settled, so no row moves under a double-click.
   const [dueIds] = useState(() => assumptionsDue(project, gate).map(({ id }) => id));
@@ -39,7 +39,7 @@ export function DueAssumptions({ project, gate }: { project: PrismProject; gate:
             </span>
             {assumption.result ? (
               <AssumptionBadge assumption={assumption} />
-            ) : (
+            ) : readOnly ? null : (
               <span className="flex gap-2">
                 {[true, false].map((held) => (
                   <Button

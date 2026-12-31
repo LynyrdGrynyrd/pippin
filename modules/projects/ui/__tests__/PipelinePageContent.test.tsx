@@ -1,9 +1,16 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { axe } from 'vitest-axe';
+import 'vitest-axe/extend-expect';
+import { toast } from 'sonner';
+import * as csv from '@/shared/lib/download-csv';
+import { localStorageDAL } from '@/composition/data/dal-client';
+import { readPreviousData } from '@/composition/data/previous-data';
+import { setDAL, resetDALForTests } from '@/composition/store/dal-provider';
 import { useStore } from '@/composition/store';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
-import { PipelinePageContent } from '../PipelinePageContent';
+import { Pipeline as PipelinePageContent } from '@/composition/data/ui/Pipeline';
 
 /** Next gives a component a replaced address later, in a transition: `deliver` is that moment. */
 const address = vi.hoisted(() => ({ seen: '', listeners: new Set<() => void>() }));
@@ -259,5 +266,107 @@ describe('PipelinePageContent', () => {
 
       expect(rowNames()).toEqual(['Alpha', 'Beta']);
     });
+  });
+});
+
+describe('Pipeline actions', { timeout: 20_000 }, () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  const checkbox = (name: string) => screen.getByRole('checkbox', { name });
+  beforeEach(async () => {
+    localStorage.clear();
+    setDAL(localStorageDAL);
+    await Promise.all(PROJECTS.map((project) => localStorageDAL.projects.create(project)));
+    useStore.setState({ prismProjects: PROJECTS, viewerRole: null, loadFailures: [] });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      localStorage.clear();
+      resetDALForTests();
+      useStore.setState({ viewerRole: null, loadFailures: [] });
+    });
+  });
+
+  it('shows the applied filters and removes one without losing the search or keyboard focus', async () => {
+    openAt('?stage=development&type=incremental&q=a');
+    const user = userEvent.setup();
+    button('Remove Incremental filter').focus();
+    await user.keyboard('{Enter}');
+    expect(rowNames()).toEqual(['Alpha', 'Beta']);
+    expect(screen.getByRole('textbox', { name: 'Search projects' })).toHaveFocus();
+    expect(window.location.search).toBe('?q=a&stage=development');
+  });
+
+  it('exports only filtered or selected results and drops a hidden selection permanently', async () => {
+    const download = vi.spyOn(csv, 'downloadCsv').mockImplementation(() => {});
+    const user = userEvent.setup();
+    openAt('?stage=development');
+    await user.click(button('Export 2 to CSV'));
+    expect(download.mock.lastCall?.[1]).toContain('Alpha');
+    expect(download.mock.lastCall?.[1]).not.toContain('Gamma');
+    await user.click(checkbox('Select all 2 shown projects'));
+    await user.click(button('Name'));
+    await user.type(screen.getByRole('textbox', { name: 'Search projects' }), 'alp');
+    await user.clear(screen.getByRole('textbox', { name: 'Search projects' }));
+    expect(checkbox('Select Beta')).not.toBeChecked();
+    expect(checkbox('Select Alpha')).toBeChecked();
+    expect(checkbox('Select all 2 shown projects')).toBePartiallyChecked();
+    await user.click(button('Export selected to CSV'));
+    expect(download.mock.lastCall?.[1]).toContain('Alpha');
+    expect(download.mock.lastCall?.[1]).not.toContain('Beta');
+    await user.click(button('Clear selection'));
+    expect(checkbox('Select all 2 shown projects')).toHaveFocus();
+  });
+
+  it('allows viewers to select for export only and refuses any short export', async () => {
+    useStore.setState({ viewerRole: 'viewer', loadFailures: ['ideas'] });
+    const download = vi.spyOn(csv, 'downloadCsv').mockImplementation(() => {});
+    openAt('');
+    await userEvent.click(checkbox('Select Alpha'));
+    expect(screen.queryByRole('button', { name: 'Assign people' })).toBeNull();
+    await userEvent.click(button('Export selected to CSV'));
+    await userEvent.click(button('Export CSV'));
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('previews the exact projects, excludes unchanged records and keeps the previous copies for Undo', async () => {
+    const user = userEvent.setup();
+    openAt('?stage=development');
+    checkbox('Select all 2 shown projects').focus();
+    await user.keyboard(' ');
+    await user.click(button('Assign people'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Assign people' }, { timeout: 10_000 }));
+    expect(dialog.getByText('Alpha')).toBeVisible();
+    expect(dialog.getByText('Beta')).toBeVisible();
+    expect(dialog.queryByText('Gamma')).toBeNull();
+    const lead = dialog.getByRole('textbox', { name: 'New project lead' });
+    await user.type(lead, 'John Lead');
+    expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
+    await user.clear(lead);
+    await user.type(lead, '  Morgan  ');
+    expect(useStore.getState().prismProjects).toEqual(PROJECTS);
+    expect(await axe(screen.getByRole('dialog'))).toHaveNoViolations();
+    await user.click(button('Update 2 projects'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const projects = await localStorageDAL.projects.list();
+    expect(projects.find((p) => p.id === 'a')).toMatchObject({ lead: 'Morgan', financials: { ecv: 1112500 } });
+    expect(projects.find((p) => p.id === 'b')?.lead).toBe('Morgan');
+    expect(projects.find((p) => p.id === 'c')?.lead).toBe('John Lead');
+    expect(readPreviousData()).toMatchObject({ writes: [{ id: 'a' }, { id: 'b' }] });
+  });
+
+  it('refuses the entire assignment if a reviewed project changed in another tab', async () => {
+    const user = userEvent.setup();
+    const error = vi.spyOn(toast, 'error');
+    openAt('?stage=development');
+    await user.click(checkbox('Select all 2 shown projects'));
+    await user.click(button('Assign people'));
+    await user.click(await screen.findByRole('button', { name: 'Sponsor' }, { timeout: 10_000 }));
+    await user.type(screen.getByRole('textbox', { name: 'New sponsor' }), 'Kai');
+    await localStorageDAL.projects.update('b', { ...PROJECTS[1]!, sponsor: 'Lee', updatedAt: '2026-03-20T00:00:00.000Z' });
+    await user.click(button('Update 2 projects'));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/changed/i)));
+    const projects = await localStorageDAL.projects.list();
+    expect(projects.find((p) => p.id === 'a')?.sponsor).toBe('Jane Sponsor');
+    expect(projects.find((p) => p.id === 'b')?.sponsor).toBe('Lee');
+    expect(readPreviousData()).toBeNull();
   });
 });
