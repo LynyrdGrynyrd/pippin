@@ -45,3 +45,17 @@ test('the phone picker keeps the current decision brief under a named heading', 
   await expect(page.getByRole('button', { name: 'Previous project' })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('the meeting controls reflow with doubled text in every meeting view', async ({ page }) => {
+  await page.goto('/portfolio/review?meeting=1');
+  await expect(page.getByRole('tab', { name: 'Agenda' })).toBeVisible();
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 375, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 760 });
+    for (const name of ['Agenda', 'What if', 'Decisions']) {
+      await page.getByRole('tab', { name }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), name + ' at ' + width).toBeLessThanOrEqual(width);
+    }
+  }
+});

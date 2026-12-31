@@ -42,11 +42,11 @@ export function QuickFind() {
         aria-haspopup="dialog"
         aria-expanded={search !== null}
         onClick={() => setSearch(openSearch())}
-        className="gap-2 border-border bg-card px-3 text-muted-foreground md:max-lg:w-10 lg:min-w-48"
+        className="gap-2 border-border bg-card px-3 text-muted-foreground @max-[17rem]:w-10 @max-[17rem]:px-0 md:max-lg:w-10 @min-[50rem]:min-w-48"
       >
         <Search />
-        <span className="md:max-lg:sr-only">Search</span>
-        <kbd className="ml-auto hidden rounded border bg-muted px-1.5 py-0.5 font-sans text-xs lg:inline">{shortcut}</kbd>
+        <span className="@max-[17rem]:sr-only md:max-lg:sr-only">Search</span>
+        <kbd className="ml-auto hidden rounded border bg-muted px-1.5 py-0.5 font-sans text-xs @min-[50rem]:inline">{shortcut}</kbd>
       </Button>
       {search && (
         <Suspense fallback={<span role="status" className="sr-only">Opening search…</span>}>

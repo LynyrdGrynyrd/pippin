@@ -46,12 +46,12 @@ export function MeetingComparison({ projects, excluded, onChange }: {
   const selected = open.filter((project) => excluded.has(project.id));
   const visible = open.filter((project) => [project.name, project.lead].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div>
         <SectionHeader title="What if we exclude these projects?" />
         <p className="text-sm">Select projects to exclude their value and bookings from the comparison. No changes are saved. Each staffing clash counts one person over capacity for one week.</p>
       </div>
-      <div aria-live="polite" aria-atomic="true" className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
+      <div aria-live="polite" aria-atomic="true" className="grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2 print:grid-cols-2">
         <Totals label="Current portfolio" projects={open} />
         <Totals label="Without selection" projects={remaining} highlight />
       </div>
@@ -62,10 +62,10 @@ export function MeetingComparison({ projects, excluded, onChange }: {
         <div className="space-y-3 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Input type="search" className="max-w-sm" placeholder="Search by project or lead" aria-label="Search open projects" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <Button variant="outline" disabled={!excluded.size} onClick={() => onChange(new Set())}>Clear selection</Button>
+            <Button variant="outline" className="h-auto min-h-10 whitespace-normal" disabled={!excluded.size} onClick={() => onChange(new Set())}>Clear selection</Button>
           </div>
           {!visible.length && <p role="status">No matching projects.</p>}
-          <div className="grid gap-2 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 @min-[48rem]:grid-cols-2">
             {visible.map((project) => (
               <label key={project.id} className="flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 text-sm wrap-anywhere hover:bg-muted has-checked:border-primary has-checked:bg-primary/5">
                 <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={excluded.has(project.id)}

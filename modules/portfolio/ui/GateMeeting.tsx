@@ -82,10 +82,10 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
   const printLabel = tab === 'agenda' ? 'Print brief' : tab === 'compare' ? 'Print comparison' : 'Print minutes';
 
   return (
-    <article data-wide className="mx-auto grid w-full max-w-[100rem] gap-4 print:gap-2">
+    <article data-wide className="@container mx-auto grid w-full max-w-[100rem] grid-cols-1 gap-4 wrap-anywhere print:gap-2">
       <PageHeader title="Portfolio Review" label={<StatusBadge tone="info" icon={Presentation}>Gate meeting</StatusBadge>} actions={
         <div className="flex flex-wrap gap-2 print:hidden">
-          <Button size="sm" variant="outline" onClick={() => window.print()} disabled={tab === 'agenda' && !current}>
+          <Button size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => window.print()} disabled={tab === 'agenda' && !current}>
             <Printer aria-hidden="true" /> {printLabel}
           </Button>
           <Button asChild variant="outline" size="sm"><Link href="/portfolio/review">End meeting</Link></Button>
@@ -93,7 +93,7 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
       } />
       <Tabs value={tab} onValueChange={setTab} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList aria-label="Gate meeting" className="print:hidden">
+          <TabsList aria-label="Gate meeting" className="max-w-full @max-[16rem]:grid @max-[16rem]:h-auto @max-[16rem]:w-full print:hidden">
             <TabsTrigger value="agenda">Agenda</TabsTrigger>
             <TabsTrigger value="compare">What if</TabsTrigger>
             <TabsTrigger value="decisions">Decisions</TabsTrigger>
@@ -102,19 +102,19 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
         </div>
         <TabsContent value="agenda" className="mt-4">
           {!current ? <p>No projects awaiting a gate</p> : (
-            <div className="grid gap-4 lg:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)] xl:gap-6 print:block">
+            <div className="grid gap-4 grid-cols-1 @min-[48rem]:grid-cols-[minmax(16rem,28%)_minmax(0,1fr)] xl:gap-6 print:block">
               <nav aria-label="Meeting agenda" className="min-w-0 print:hidden">
-                <select aria-label="Select agenda project" className="h-11 w-full rounded-md border bg-card px-2 text-base lg:hidden"
+                <select aria-label="Select agenda project" className="h-11 w-full rounded-md border bg-card px-2 text-base @min-[48rem]:hidden"
                   value={position} onChange={(e) => setPosition(Number(e.target.value))}>
                   {entries.map(({ id, name, index, decision }) => (
                     <option key={id} value={index}>{index + 1} · {name}{decision && ' · ' + decisionText(decision)}</option>
                   ))}
                 </select>
-                <SectionHeader title="Review order" className="max-lg:hidden" />
+                <SectionHeader title="Review order" className="@max-[48rem]:hidden" />
                 {entries.length > 8 && (
-                  <Input type="search" className="mb-2 max-lg:hidden" aria-label="Search agenda" placeholder="Search agenda" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <Input type="search" className="mb-2 @max-[48rem]:hidden" aria-label="Search agenda" placeholder="Search agenda" value={query} onChange={(e) => setQuery(e.target.value)} />
                 )}
-                <ol className="max-h-[60dvh] divide-y overflow-y-auto rounded-lg border bg-card max-lg:hidden">
+                <ol className="max-h-[60dvh] divide-y overflow-y-auto rounded-lg border bg-card @max-[48rem]:hidden">
                   {visible.map(({ id, name, gate, index, decision }) => {
                     const count = signals.get(id)?.signals.length ?? 0;
                     return (
@@ -135,19 +135,19 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
                     );
                   })}
                 </ol>
-                {!visible.length && <p role="status" className="py-2 max-lg:hidden">No matching projects.</p>}
+                {!visible.length && <p role="status" className="py-2 @max-[48rem]:hidden">No matching projects.</p>}
               </nav>
               <div className="min-w-0 space-y-3">
                 <SectionHeader title="Decision brief" className="sr-only" />
                 <div className="flex items-center justify-between gap-2 print:hidden">
                   <Button variant="outline" size="sm" className="max-sm:px-2" aria-label="Previous project" disabled={position === 0} onClick={() => { setQuery(''); setPosition(position - 1); }}>
-                    <ChevronLeft aria-hidden="true" /> Previous
+                    <ChevronLeft aria-hidden="true" /> <span className="@max-[16rem]:sr-only">Previous</span>
                   </Button>
                   <p className="text-sm tabular-nums" aria-live="polite">
                     {position + 1} of {entries.length}<span className="sr-only"> · {current.name}</span>
                   </p>
                   <Button variant="outline" size="sm" aria-label="Next project" disabled={position === entries.length - 1} onClick={() => { setQuery(''); setPosition(position + 1); }}>
-                    Next <ChevronRight aria-hidden="true" />
+                    <span className="@max-[16rem]:sr-only">Next</span> <ChevronRight aria-hidden="true" />
                   </Button>
                 </div>
                 {current.project ? (

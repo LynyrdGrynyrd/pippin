@@ -110,18 +110,18 @@ export function Header({ frameworkNames }: { frameworkNames: Readonly<Record<str
   const { isMobile, open, openMobile } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
+    <header className="sticky top-0 z-30 @container flex h-14 items-center gap-[min(.75rem,12px)] border-b bg-background/95 px-[min(1rem,16px)] backdrop-blur-sm supports-backdrop-filter:bg-background/60">
       {/* The 28px icon keeps its look; an invisible ::after grows the hit area to 44px. */}
       <SidebarTrigger
         aria-expanded={isMobile ? openMobile : open}
         className="relative after:absolute after:-inset-2 after:content-['']"
       />
       <Separator orientation="vertical" className="mr-1 h-4" />
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="text-lg font-semibold tracking-tight text-primary md:hidden">
+      <div className="@container/trail flex min-w-0 flex-1 items-center gap-3">
+        <span className="text-lg font-semibold tracking-tight text-primary @max-[4rem]/trail:hidden md:hidden">
           Pippin
         </span>
-        <div className="hidden min-w-0 md:block">
+        <div className="hidden min-w-0 md:@min-[25rem]/trail:block">
           <Breadcrumbs frameworkNames={frameworkNames} />
         </div>
       </div>

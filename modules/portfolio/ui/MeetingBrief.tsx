@@ -33,7 +33,7 @@ export function MeetingBrief({ project, gate, changed, decision, clashes, hold }
   const current = !changed && reviewGate(project) === gate;
   // Keep the form mounted until it closes, including while the optimistic write changes the gate.
   return (
-    <div ref={panel} tabIndex={-1} className="grid gap-3 rounded-md wrap-anywhere outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+    <div ref={panel} tabIndex={-1} className="grid grid-cols-1 gap-3 rounded-md wrap-anywhere outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
       {(reviewing || current) && (
         <div className="space-y-4 rounded-lg border bg-card p-4 shadow-xs sm:p-5 print:shadow-none">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -59,9 +59,9 @@ export function MeetingBrief({ project, gate, changed, decision, clashes, hold }
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             {canDecide && (
               <GateReviewDialog projectId={project.id} gate={gate} onOpenChange={setReviewing} onFocusLost={() => panel.current?.focus()}
-                trigger={<Button><PenLine aria-hidden="true" />Record decision</Button>} />
+                trigger={<Button className="h-auto min-h-10 whitespace-normal"><PenLine aria-hidden="true" />Record decision</Button>} />
             )}
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" className="h-auto min-h-10 whitespace-normal">
               <Link href={`/pipeline/${project.id}/one-pager`} target="_blank" rel="noopener" title="Open gate sheet in a new tab">
                 Gate sheet<ExternalLink aria-hidden="true" />
               </Link>
