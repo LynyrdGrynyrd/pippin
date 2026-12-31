@@ -46,6 +46,8 @@ test('dragging a booking previews the destination and saves the confirmed person
   const booking = timeline.getByRole('button', { name: /Move Laser-Marking.*Kenji.*Jan 4/ });
   await expect(booking).toBeVisible({ timeout: 20_000 });
   const destination = timeline.getByRole('row', { name: /Grace Liu/ }).locator('[data-week="2027-01-11"]');
+  // Scrolling between pointer down and drag start can put a different element under the pointer.
+  await destination.scrollIntoViewIfNeeded();
   await booking.dragTo(destination);
   const dialog = page.getByRole('dialog', { name: 'Move assignment' });
   await expect(dialog.getByLabel('Person', { exact: true })).toHaveValue('tm-gl');
