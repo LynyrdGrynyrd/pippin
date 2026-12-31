@@ -19,13 +19,14 @@ export function reconcile(batch: GateFiles, choices: ReadonlyMap<Input, string>,
     const key = csvNameKey(name);
     reasons.set(key, [reasons.get(key), reason].filter(Boolean).join(' '));
   }
+  const decisions = new Map<Input, string | undefined>();
   const projects = batch.projects.map(({ name, fields }) => {
     const key = csvNameKey(name);
     const before = matches.get(key);
     const match = !stored ? 'Unavailable' : before === null ? 'Duplicate name' : before ? 'Existing project' : 'New project';
-    const decisions = fields.map((input) => selectedValue(input, choices));
-    const selected = decisions.filter(Boolean).length;
-    const conflicts = decisions.filter((decision) => decision === undefined).length;
+    for (const input of fields) decisions.set(input, selectedValue(input, choices));
+    const selected = fields.filter((input) => decisions.get(input)).length;
+    const conflicts = fields.filter((input) => decisions.get(input) === undefined).length;
     const reason = conflicts ? 'Resolve conflicts' : !selected ? 'All skipped'
       : !stored ? 'Portfolio unavailable' : before === null ? 'Rename duplicate projects or skip their inputs'
       : reasons.get(key);
@@ -38,7 +39,7 @@ export function reconcile(batch: GateFiles, choices: ReadonlyMap<Input, string>,
   const selected = projects.reduce((sum, p) => sum + p.selected, 0);
   const conflicts = projects.reduce((sum, p) => sum + p.conflicts, 0);
   return {
-    batch, choices, projects, attention, selected, conflicts, skipped,
+    batch, choices, decisions, projects, matches, attention, selected, conflicts, skipped,
     ready: projects.length - attention - skipped,
     skippedInputs: fields.length - selected - conflicts,
     disagreements: fields.filter((input) => choicesFor(input).length > 1).length,
@@ -66,7 +67,7 @@ export type Receipt = ReturnType<typeof receiptFor>;
 
 /** One rectangular table to filter by record type. Send every cell through the same spreadsheet guards as Pipeline. */
 export function reconciliationCsv(review: Reconciliation, at: string, receipt?: Receipt) {
-  const { batch, projects, selected, conflicts, skippedInputs, disagreements, choices } = review;
+  const { batch, projects, selected, conflicts, skippedInputs, disagreements, decisions } = review;
   const columns = [
     'Report', 'Recorded (UTC)', 'Record', 'Project', 'Project ID', 'Match', 'Result', 'Field', 'File',
     'Location', 'Heading', 'Source text', 'Reading', 'Before', 'Selected', 'After', 'Decision', 'Reason', 'Measure', 'Count',
@@ -96,22 +97,24 @@ export function reconciliationCsv(review: Reconciliation, at: string, receipt?: 
   function context(name: string | undefined) {
     const key = name && csvNameKey(name);
     const project = key ? byName.get(key) : undefined;
+    const before = key ? review.matches.get(key) : undefined;
     const result = key ? receipt?.results.get(key) : undefined;
     const info = {
-      Project: project?.name ?? name, 'Project ID': result?.project.id ?? project?.before?.id, Match: project?.match,
+      Project: project?.name ?? name, 'Project ID': result?.project.id ?? before?.id,
+      Match: project?.match ?? (!key ? undefined : before === null ? 'Duplicate name' : before ? 'Existing project' : 'No match'),
       Result: result?.result ?? (project?.attention ? 'Needs attention' : project?.selected ? 'Ready for review' : 'Excluded'),
     };
-    return { info, project, result };
+    return { info, project, before, result };
   }
   function sourceRow(name: string | undefined, source: Source, decision: string, reason?: string, reading?: string) {
-    const { info, project, result } = context(name);
+    const { info, project, before, result } = context(name);
     const field = fieldOf(source.label);
     const input = field && project?.fields.find((input) => input.field === field);
     write('Source', {
       ...info, Field: field, File: source.file, Location: source.location, Heading: source.label,
       'Source text': source.raw, Reading: reading,
-      Before: field && project?.before ? exportedCell(project.before, field) : undefined,
-      Selected: input ? selectedValue(input, choices) : undefined,
+      Before: field && before ? exportedCell(before, field) : undefined,
+      Selected: input ? decisions.get(input) : undefined,
       After: field && result ? exportedCell(result.project, field) : undefined,
       Decision: decision, Reason: reason,
     });
@@ -120,7 +123,7 @@ export function reconciliationCsv(review: Reconciliation, at: string, receipt?: 
     const { info, result } = context(name);
     write('Project', { ...info, Reason: result?.warnings.join(' ') ?? reason, Measure: 'Selected inputs', Count: selected });
     for (const input of fields) {
-      const choice = selectedValue(input, choices);
+      const choice = decisions.get(input);
       for (const source of input.sources) {
         const decision = choice === undefined ? 'Conflict' : choice === '' ? 'Skipped'
           : choice === source.value ? 'Selected' : 'Not selected';

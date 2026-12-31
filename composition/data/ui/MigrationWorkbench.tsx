@@ -10,10 +10,11 @@ import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
+import { csvNameKey } from '../csv-import';
 import { dataProblem } from '../data-problem';
 import { readGateFiles, type GateFiles, type Input } from '../migration/gate-files';
 import { receiptFor, reconcile, type Receipt, type Reconciliation, type ReviewIssue } from '../migration/reconciliation';
-import { migrationRequest, reviewedRows } from '../migration/review';
+import { migrationRequest, missingPayoffMessage, reviewedRows } from '../migration/review';
 import { Input as SearchInput } from '@/shared/ui/input';
 import { matchesSource, MigrationInputs, SourceLink } from './MigrationInputs';
 import { MigrationReport, MigrationReceipt } from './MigrationReport';
@@ -145,9 +146,11 @@ function Review({ batch, onStored, saving, setSaving, problem }: {
           goToReview={() => submit.current?.focus()}
           choose={(input, value) => {
             setChoices(new Map(choices).set(input, value));
-            setError('');
-            setIncomplete([]);
-            setIssues([]);
+            const key = review.projects.find((project) => project.fields.includes(input))?.key;
+            const other = incomplete.filter(({ name }) => csvNameKey(name) !== key);
+            setError(missingPayoffMessage(other));
+            setIncomplete(other);
+            setIssues(issues.filter(({ name }) => csvNameKey(name) !== key));
           }}
         />
         <Button

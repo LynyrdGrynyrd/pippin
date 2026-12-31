@@ -13,7 +13,7 @@ import { Input as SearchInput } from '@/shared/ui/input';
 import { csvNameKey } from '../csv-import';
 import type { Input, Source } from '../migration/gate-files';
 import type { Reconciliation } from '../migration/reconciliation';
-import { choicesFor, selectedValue } from '../migration/review';
+import { choicesFor } from '../migration/review';
 import { fieldName, shown } from './migration-format';
 
 export function SourceLink({ source }: { source: Source }) {
@@ -208,7 +208,7 @@ export function MigrationInputs({ review, choose, busy, goToReview, error, incom
     setJump({ input });
   }
   function findConflict() {
-    reveal(fields.find((input) => selectedValue(input, choices) === undefined));
+    reveal(fields.find((input) => review.decisions.get(input) === undefined));
   }
 
   useEffect(() => {
@@ -281,7 +281,7 @@ export function MigrationInputs({ review, choose, busy, goToReview, error, incom
                 <ReviewField
                   key={input.field}
                   input={input}
-                  value={selectedValue(input, choices)}
+                  value={review.decisions.get(input)}
                   current={project.before ? exportedCell(project.before, input.field) : undefined}
                   target={jump?.input === input}
                   nextConflict={conflicts ? findConflict : undefined}

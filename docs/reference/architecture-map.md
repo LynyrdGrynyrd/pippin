@@ -48,6 +48,7 @@ API routes: `app/api/dal/` (the DB-mode DAL over HTTP), `app/api/v1/` and `app/a
 - [Board pack and shortcuts](../board-pack.md) covers the shared print and presentation model in `modules/portfolio/ui/board-pack.ts` and personal navigation in `composition/shell/WorkspaceLinks.tsx`.
 - [Migration review](../migration-review.md) and [resource planning](../resource-planning.md) cover source selection, reconciliation and staffing.
 - [Gate collaboration](../gate-collaboration.md) adds per-project discussions and review requests in format 1.13.0 with migration 0068.
+- [Backup checks](../operations-readiness.md) covers the read-only readiness report before a restore rehearsal.
 
 ## The store
 

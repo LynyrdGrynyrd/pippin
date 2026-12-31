@@ -1,12 +1,11 @@
-import { byRecorded, gateAsk, type GateReviewRecord } from '@/modules/gates/model';
-import { openGateActions } from '@/modules/gates/model/gate-actions';
+import { byRecorded, openGateActions, gateAsk, type GateReviewRecord } from '@/modules/gates/model';
 import { decisionText, handoffText, reviewSheetPath } from '@/modules/gates/ui/gate-review-meta';
 import { itemText } from '@/modules/gates/ui/SignalList';
 import type { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
 import { isActiveProject, type PrismProject } from '@/modules/projects/model';
 import { formatCurrencyShort, formatDate, NO_VALUE } from '@/shared/lib/format-utils';
-import { staffingSchedule, type CapacityPlan } from '../model/capacity';
-import { generatePortfolioKpis } from '../model/portfolio-analytics';
+import { staffingSchedule, type CapacityPlan } from '@/modules/portfolio/model/capacity';
+import { generatePortfolioKpis } from '@/modules/portfolio/model/portfolio-analytics';
 import { ecvCoverage, ecvWarnings } from './PortfolioKpiCards';
 
 interface Inputs {
