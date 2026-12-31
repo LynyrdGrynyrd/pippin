@@ -10,13 +10,17 @@ import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
+import { dataProblem } from '../data-problem';
 import { readGateFiles, type GateFiles, type Input } from '../migration/gate-files';
+import { receiptFor, reconcile, type Receipt, type Reconciliation, type ReviewIssue } from '../migration/reconciliation';
 import { migrationRequest, reviewedRows } from '../migration/review';
 import { Input as SearchInput } from '@/shared/ui/input';
 import { matchesSource, MigrationInputs, SourceLink } from './MigrationInputs';
+import { MigrationReport, MigrationReceipt } from './MigrationReport';
 import { fieldName, shown } from './migration-format';
 import { ReplaceAllDialog } from './ReplaceAllDialog';
 import type { CsvUpdate, ImportProblems } from './replace-all-requests';
+import { useUnreadData } from './use-unread-data';
 
 function exampleFiles() {
   return [
@@ -72,14 +76,22 @@ function Excerpts({ project }: { project: PrismProject }) {
   );
 }
 
-function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void }) {
+function Review({ batch, onStored, saving, setSaving, problem }: {
+  batch: GateFiles;
+  onStored: (receipt: Receipt) => void;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
+  problem: string | null;
+}) {
   const [choices, setChoices] = useState(new Map<Input, string>());
-  const [request, setRequest] = useState<CsvUpdate | ImportProblems | null>(null);
+  const [request, setRequest] = useState<(CsvUpdate & { review: Reconciliation }) | ImportProblems | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const preparing = useRef(false);
-  const review = useMemo(() => reviewedRows(batch, choices), [batch, choices]);
   const [incomplete, setIncomplete] = useState<{ name: string; gaps: string }[]>([]);
+  const [issues, setIssues] = useState<ReviewIssue[]>([]);
+  const stored = useStore((s) => s.prismProjects);
+  const review = useMemo(() => reconcile(batch, choices, problem ? null : stored, issues), [batch, choices, problem, stored, issues]);
   const section = useRef<HTMLElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const heading = useId();
@@ -88,18 +100,28 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
 
   async function preview() {
     // Keep the opener focusable for Cancel while guarding even clicks before the busy state renders.
-    if (preparing.current) return;
+    if (preparing.current || saving || problem) return;
     preparing.current = true;
     setBusy(true);
     setError('');
     setIncomplete([]);
+    setIssues([]);
     try {
-      const next = await migrationRequest(review);
+      const next = await migrationRequest(reviewedRows(batch, choices));
       if ('error' in next) {
         setError(next.error);
-        if ('incomplete' in next) setIncomplete(next.incomplete);
-      } else if ('problems' in next) setRequest(next);
-      else setRequest({ ...next, file: 'Reviewed files', reviewedGateFiles: true });
+        if ('incomplete' in next) {
+          setIncomplete(next.incomplete);
+          setIssues(next.incomplete.map(({ name, gaps }) => ({ name, reason: `Confirm ${gaps}` })));
+        }
+      } else if ('problems' in next) {
+        setIssues(next.problems.map(({ project, column, problem }) => ({ name: project, reason: `${fieldName(column)} · ${problem}` })));
+        setRequest(next);
+      } else {
+        // CSV validation refreshed the store. Freeze exactly that comparison before the dialog opens.
+        const review = reconcile(batch, choices, useStore.getState().prismProjects, []);
+        setRequest({ ...next, file: 'Reviewed files', reviewedGateFiles: true, review });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare the project changes.');
     } finally {
@@ -109,51 +131,68 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
   }
 
   return (
-    <section ref={section} tabIndex={-1} aria-labelledby={heading} className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-hidden">
-      <SectionHeader id={heading} title="Review inputs" />
+    <section ref={section} tabIndex={-1} data-editing aria-labelledby={heading} className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-hidden">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader id={heading} title="Review inputs" className="mb-0 flex-1" />
+        <MigrationReport review={review} disabled={!!problem || busy || saving} />
+      </div>
       <div className="flex flex-col gap-3">
         <MigrationInputs
-          batch={batch}
-          choices={choices}
-          busy={busy}
-          conflicts={review.conflicts}
-          error={error}
+          review={review}
+          busy={busy || saving}
+          error={problem ?? error}
           incomplete={incomplete}
           goToReview={() => submit.current?.focus()}
           choose={(input, value) => {
             setChoices(new Map(choices).set(input, value));
             setError('');
             setIncomplete([]);
+            setIssues([]);
           }}
         />
         <Button
           ref={submit}
-          disabled={!!review.conflicts || !review.evidence.size}
+          disabled={!!problem || saving || !!review.conflicts || !review.selected}
           aria-disabled={busy || undefined}
           onClick={preview}
           className="h-auto min-h-10 whitespace-normal aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:self-end"
         >
-          {busy ? 'Checking changes…' : 'Review changes'}
+          {saving ? 'Saving changes…' : busy ? 'Checking changes…' : 'Review changes'}
         </Button>
       </div>
-      <ReplaceAllDialog request={request} onClose={() => setRequest(null)} onCsvStored={onStored} />
+      <ReplaceAllDialog
+        request={request}
+        onClose={() => setRequest(null)}
+        onCsvSaving={() => setSaving(true)}
+        onCsvFailed={() => {
+          setSaving(false);
+          setError('Save could not be confirmed. Check the portfolio and review changes again. Your choices are still here.');
+        }}
+        onCsvStored={() => {
+          setSaving(false);
+          if (request && 'review' in request) onStored(receiptFor(request.review, request, new Date().toISOString()));
+        }}
+      />
     </section>
   );
 }
 
-function FilePicker() {
+function FilePicker({ problem }: { problem: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const [batch, setBatch] = useState<GateFiles | null>(null);
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   async function read(files: File[]) {
-    if (reading || !files.length) return;
+    if (reading || saving || !files.length) return;
     setError('');
     setReading(true);
     setBatch(null);
     try {
       setBatch(await readGateFiles(files));
+      setReceipt(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read these files.');
     } finally {
@@ -178,16 +217,16 @@ function FilePicker() {
           </div>
           <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <input
-              type="file" multiple hidden ref={input} aria-label="Project files" accept=".csv,.tsv,.xlsx,.pptx,.docx,.txt"
+              type="file" multiple hidden disabled={reading || saving} ref={input} aria-label="Project files" accept=".csv,.tsv,.xlsx,.pptx,.docx,.txt"
               onChange={(event) => {
                 void read(Array.from(event.target.files ?? []));
                 event.target.value = '';
               }}
             />
-            <Button className="h-auto min-h-10 whitespace-normal" disabled={reading} onClick={() => input.current?.click()}>
+            <Button className="h-auto min-h-10 whitespace-normal" disabled={reading || saving} onClick={() => input.current?.click()}>
               <Upload aria-hidden />{reading ? 'Reading files…' : 'Choose files'}
             </Button>
-            <Button className="h-auto min-h-10 whitespace-normal" disabled={reading} variant="outline" onClick={() => read(exampleFiles())}>
+            <Button className="h-auto min-h-10 whitespace-normal" disabled={reading || saving} variant="outline" onClick={() => read(exampleFiles())}>
               <FolderOpen aria-hidden />Try fictional files
             </Button>
           </div>
@@ -204,13 +243,21 @@ function FilePicker() {
         </details>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </Card>
-      {batch && <Review batch={batch} onStored={() => setBatch((shown) => shown === batch ? null : shown)} />}
+      {batch && <Review batch={batch} saving={saving} setSaving={setSaving} problem={problem} onStored={(receipt) => {
+        setReceipt(receipt);
+        setBatch(null);
+      }} />}
+      {receipt && <MigrationReceipt receipt={receipt} problem={problem} />}
     </>
   );
 }
 
 export function MigrationWorkbench() {
   const canImport = useStore((s) => allows(s.viewerRole, 'manage:settings'));
+  const viewer = useStore((s) => s.viewer?.id);
+  useStore((s) => s.loadFailures);
+  useUnreadData();
+  const problem = dataProblem();
   const projects = useStore((s) => s.prismProjects).filter((project) => project.financials.importEvidence?.length);
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();
@@ -218,8 +265,8 @@ export function MigrationWorkbench() {
     || project.financials.importEvidence?.some((source) => fieldName(source.field).toLowerCase().includes(term) || matchesSource(source, term)));
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      {canImport ? <FilePicker /> : <p className="text-sm">A director can import project files.</p>}
-      {projects.length > 0 && (
+      {canImport ? <FilePicker key={viewer} problem={problem} /> : <p className="text-sm">A director can import project files.</p>}
+      {!problem && projects.length > 0 && (
         <section className="flex flex-col gap-3">
           <SectionHeader title="Imported sources" className="mb-0" />
           <SearchInput type="search" className="min-w-0 max-w-sm" aria-label="Search imported sources"

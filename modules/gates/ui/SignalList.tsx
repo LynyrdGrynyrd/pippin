@@ -34,7 +34,7 @@ const UNDER_PLAN = { Icon: TrendingDown, tone: 'neutral' } as const;
 const downFromPlan = (metric: string, { change, spentCounted }: { change: number; spentCounted: boolean }) =>
   `${metric} down ${Math.round(-change * 100)}% from plan${spentCounted ? ', counting money spent' : ''}`;
 
-function itemText(item: AgendaItem): string {
+export function itemText(item: AgendaItem): string {
   switch (item.kind) {
     case 'red-flag':
       return 'Red flag';

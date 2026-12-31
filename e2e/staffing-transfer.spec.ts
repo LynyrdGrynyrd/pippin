@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { collectErrors } from './page-errors';
 
@@ -33,5 +34,43 @@ test('a director compares both workloads and moves the full assignment on a phon
   const assignment = page.getByRole('button', { name: /Edit assignment for Grace Liu on Laser-Marking/ });
   await assignment.click();
   await expect(dialog.getByLabel('Hours per week')).toHaveValue('16');
+  expect(errors).toEqual([]);
+});
+
+test('dragging a booking previews the destination and saves the confirmed person and start week', async ({ page }) => {
+  const errors: string[] = [];
+  collectErrors(page, errors);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.goto('/capacity');
+  const timeline = page.getByRole('region', { name: 'Weekly hours', exact: true });
+  const booking = timeline.getByRole('button', { name: /Move Laser-Marking.*Kenji.*Jan 4/ });
+  await expect(booking).toBeVisible({ timeout: 20_000 });
+  const destination = timeline.getByRole('row', { name: /Grace Liu/ }).locator('[data-week="2027-01-11"]');
+  await booking.dragTo(destination);
+  const dialog = page.getByRole('dialog', { name: 'Move assignment' });
+  await expect(dialog.getByLabel('Person', { exact: true })).toHaveValue('tm-gl');
+  await expect(dialog.getByLabel('First Monday')).toHaveValue('2027-01-11');
+  await expect(dialog.getByRole('status')).toContainText('1 new clash');
+  await expect(dialog.getByRole('status')).toContainText('1 clash resolved');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(booking).toBeFocused();
+  await booking.press('Enter');
+  await expect(dialog.getByLabel('Person', { exact: true })).toHaveValue('tm-kw');
+  await dialog.getByLabel('Person', { exact: true }).selectOption('tm-gl');
+  await expect(dialog.getByRole('status')).toContainText('Shortage 8 h → 0 h');
+  await dialog.getByRole('button', { name: 'Save move' }).click();
+  await expect(page.getByText('No staffing clashes')).toBeVisible();
+  await page.reload();
+  const moved = timeline.getByRole('button', { name: /Move Laser-Marking.*Grace.*Jan 4/ });
+  await expect(moved).toBeVisible();
+  await timeline.getByRole('button', { name: 'Projects' }).click();
+  await expect(moved).toBeVisible();
+  const downloading = page.waitForEvent('download');
+  await timeline.getByRole('button', { name: 'Export weekly CSV' }).click();
+  const csv = await readFile(await (await downloading).path(), 'utf8');
+  expect(csv).toContain('2027-01-04,Grace Liu,Market Development,24,16,8,0,Laser-Marking Additive for Dark Polymers (16 h)');
+  await timeline.getByLabel('Go to date').fill('2027-02-09');
+  await expect(timeline.getByText('No projects booked in these weeks.')).toBeVisible();
+  await expect(timeline.getByRole('columnheader', { name: 'Feb 8, 2027' })).toBeVisible();
   expect(errors).toEqual([]);
 });

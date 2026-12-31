@@ -10,10 +10,11 @@ import { toast } from 'sonner';
 import type { StateCreator } from 'zustand';
 import { assumptionsAtGate, decisionOutcome, gateSnapshot, reviewGate } from '@/modules/gates/model/decision-outcome';
 import { byRecorded, currentHold, hasGateHold, isGoDecision, validHold, type HoldFollowUp, type GateProjectState, type GateReviewRecord } from '@/modules/gates/model/gate-review';
-import { getStageLabel, stagesFor, type KillReason, type LcaStatus, type PrismProject, type StageGateStage } from '@/modules/projects/model';
+import { BROWSER_REVIEWER, discussion, discussionRefusal } from '@/modules/gates/model/discussion';
+import { getStageLabel, stagesFor, DiscussionEntrySchema, type DiscussionEntry, type KillReason, type LcaStatus, type PrismProject, type StageGateStage } from '@/modules/projects/model';
 import type { AppStore } from '@/composition/store/index';
 import { loadShared, recordWriter, withStored } from '@/composition/store/shared-records';
-import { editProject, saveProjectNow } from '@/modules/projects/state';
+import { editProject, flushQueuedPrismProjectWrites, saveProjectNow } from '@/modules/projects/state';
 
 /** A decision as the form gives it; the slice adds the project states and the snapshot. */
 export type GateDecisionInput = Omit<
@@ -44,6 +45,8 @@ const stateOf = ({ stage, gateNumber, status, nextGateDate, gateReviewRequestedA
 // ---------------------------------------------------------------------------
 
 export interface GateReviewSlice {
+  /** A single message, always against the exact project version the author reviewed. */
+  postDiscussion: (id: string, version: string, entry: Omit<DiscussionEntry, 'at'>) => Promise<boolean>;
   /** All persisted gate review records. */
   gateReviews: GateReviewRecord[];
   /** Whether gate review records have been loaded at least once for this app session. */
@@ -96,6 +99,33 @@ export const createGateReviewSlice: StateCreator<AppStore, [], [], GateReviewSli
         writer.remember(gateReviews);
         return { gateReviews, isGateReviewsHydrated: true };
       }),
+
+    async postDiscussion(id, version, input) {
+      // The API sends just the message, so an earlier project edit must land first.
+      if (!(await flushQueuedPrismProjectWrites())) return false;
+      const state = get();
+      const project = state.prismProjects.find((p) => p.id === id);
+      if (!project || project.updatedAt !== version || !state.isGateReviewsHydrated ||
+        state.loadFailures.includes('gateReviews') || state.loadFailures.includes('projects')) return false;
+      const previous = Date.parse(version);
+      const stamp = Math.max(Date.now(), Number.isNaN(previous) ? 0 : previous + 1);
+      const entry = DiscussionEntrySchema.safeParse({ ...input, at: new Date(stamp).toISOString() }).data;
+      if (!entry || entry.author.id !== (state.viewer?.id ?? BROWSER_REVIEWER)) return false;
+      const after = state.gateReviews.filter((review) => review.projectId === id).toSorted(byRecorded).at(-1)?.id ?? null;
+      if (discussionRefusal(discussion(project, after), entry, state.viewerRole)) return false;
+      let saved: PrismProject | undefined;
+      set(produce((draft: AppStore) => {
+        saved = editProject(draft, id, (p) => {
+          (p.gateDiscussion ??= []).push(entry);
+        }, { discussionAt: stamp });
+      }));
+      if (!saved) return false;
+      const updated = saved;
+      const stored = await saveProjectNow(updated, (dal) => dal.projects.appendDiscussion
+        ? dal.projects.appendDiscussion(updated, entry) : dal.projects.update(id, updated));
+      if (!stored) await get().loadGateReviews();
+      return stored;
+    },
 
     recordGateDecision: ({ returnStage, killReason, lcaStatus, hold, ...input }, onSettled) => {
       let recorded: GateReviewRecord | undefined;

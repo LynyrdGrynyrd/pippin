@@ -1,5 +1,6 @@
 'use client';
 
+import { DownloadWorkbook } from '@/composition/connectors/DownloadWorkbook';
 import { useSearchParams } from 'next/navigation';
 import { GateMeeting } from '@/modules/portfolio/ui/GateMeeting';
 import { PortfolioReview } from '@/modules/portfolio/ui/PortfolioReview';
@@ -19,9 +20,9 @@ export function StoredPortfolioReview() {
       </>
     );
   }
-  if (params?.get('meeting') === '1') {
-    const initialTab = params.get('view') === 'actions' ? 'actions' : 'agenda';
-    return <GateMeeting key={initialTab} initialTab={initialTab} gateReviewsUnreadable={unread('gateReviews')} exportProblem={dataProblem} />;
+  if (params?.get('meeting') === '1' || params?.get('pack') === '1') {
+    const initialTab = params.get('pack') === '1' ? 'pack' : params.get('view') === 'actions' ? 'actions' : 'agenda';
+    return <GateMeeting key={initialTab} workbook={<DownloadWorkbook compact />} initialTab={initialTab} gateReviewsUnreadable={unread('gateReviews')} exportProblem={dataProblem} />;
   }
   return <PortfolioReview gateReviewsUnreadable={unread('gateReviews')} />;
 }

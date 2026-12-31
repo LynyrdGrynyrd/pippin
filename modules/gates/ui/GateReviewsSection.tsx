@@ -9,6 +9,7 @@ import { reviewGate } from '@/modules/gates/model/decision-outcome';
 import { byRecorded } from '@/modules/gates/model/gate-review';
 import { getCanvasCompletionStatus, hasBriefRequirements, isBriefComplete } from '@/modules/prism/model';
 import { GateReviewDialog } from './GateReviewDialog';
+import { GateDiscussion } from './GateDiscussion';
 import { GateReviewHistory } from './GateReviewHistory';
 import { ReviewRequested } from './GateMonitor';
 import { keptDraft } from './kept-draft';
@@ -90,6 +91,7 @@ export function GateReviewsSection({
           />
         )}
       </div>
+      {project && reviewsLoaded && <GateDiscussion project={project} after={latestId} disabled={disabled} />}
       <GateReviewHistory projectId={projectId} disabled={disabled || !canDecide} onFocusLost={focusTitle} />
     </div>
   );

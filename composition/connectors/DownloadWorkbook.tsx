@@ -35,7 +35,8 @@ export function PortfolioWorkbook() {
   );
 }
 
-export function DownloadWorkbook({ projects, includeSources }: {
+export function DownloadWorkbook({ projects, includeSources, compact }: {
+  compact?: boolean;
   projects?: ReturnType<typeof connectorExamples>['projects'];
   includeSources?: boolean;
 }) {
@@ -76,10 +77,10 @@ export function DownloadWorkbook({ projects, includeSources }: {
       onClick={(event) => { if (event.detail <= 1) void download(); }}
       aria-busy={busy}
       aria-disabled={busy}
-      variant={projects ? 'outline' : 'default'}
+      variant={projects || compact ? 'outline' : 'default'}
       className="h-auto min-h-10 whitespace-normal aria-disabled:opacity-50"
     >
-      <Download aria-hidden="true" /> {busy ? 'Preparing workbook…' : projects ? 'Download sample workbook' : 'Download portfolio workbook'}
+      <Download aria-hidden="true" /> {busy ? 'Preparing workbook…' : compact ? 'Excel' : projects ? 'Download sample workbook' : 'Download portfolio workbook'}
     </Button>
   );
 }

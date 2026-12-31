@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Presentation, Printer } from 'lucide-react';
 import { useStore } from '@/composition/store';
 import { byRecorded, currentHold, reviewGate, type GateReviewRecord } from '@/modules/gates/model';
@@ -22,10 +23,13 @@ import { staffingSchedule } from '@/modules/portfolio/model/capacity';
 import { MeetingBrief } from './MeetingBrief';
 import { MeetingComparison } from './MeetingComparison';
 
+const BoardPackView = dynamic(() => import('./BoardPackView'), { loading: () => <p role="status">Preparing board pack…</p> });
+
 type Flagged = ReturnType<typeof useGateAgenda>['flagged'];
 
 interface MeetingOptions {
-  initialTab: 'agenda' | 'actions';
+  initialTab: 'agenda' | 'actions' | 'pack';
+  workbook: ReactNode;
   exportProblem: () => string | null;
 }
 
@@ -46,7 +50,7 @@ export function GateMeeting({ gateReviewsUnreadable, ...options }: MeetingOption
 }
 
 /** Freeze the order and gate on entry. A decision must never move the next project under the pointer. */
-function Meeting({ projects, reviews, flagged, initialTab, exportProblem }: MeetingOptions & { projects: PrismProject[]; reviews: GateReviewRecord[]; flagged: Flagged }) {
+function Meeting({ projects, reviews, flagged, initialTab, workbook, exportProblem }: MeetingOptions & { projects: PrismProject[]; reviews: GateReviewRecord[]; flagged: Flagged }) {
   const portfolio = useStore((s) => s.prismPortfolio);
   const plan = portfolio?.settings.capacityPlan;
   const clashes = useMemo(() => plan ? staffingSchedule(plan, projects).clashes : [], [plan, projects]);
@@ -60,6 +64,9 @@ function Meeting({ projects, reviews, flagged, initialTab, exportProblem }: Meet
     });
   });
   const [tab, setTab] = useState<string>(initialTab);
+  const [showPack, setShowPack] = useState(initialTab === 'pack');
+  const [minutesDay, setMinutesDay] = useState(todayIso);
+  const packButton = useRef<HTMLButtonElement>(null);
   const brief = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const [stacked, setStacked] = useState(false);
@@ -70,7 +77,7 @@ function Meeting({ projects, reviews, flagged, initialTab, exportProblem }: Meet
     const observer = new ResizeObserver(() => setStacked(getComputedStyle(list).display === 'grid'));
     observer.observe(list);
     return () => observer.disconnect();
-  }, []);
+  }, [showPack]);
   const [position, setPosition] = useState(0);
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -98,10 +105,20 @@ function Meeting({ projects, reviews, flagged, initialTab, exportProblem }: Meet
   const visible = entries.filter((entry) => entry.name.toLowerCase().includes(query.trim().toLowerCase()));
   const printLabel = tab === 'agenda' ? 'Print brief' : tab === 'compare' ? 'Print comparison' : tab === 'actions' ? 'Print actions' : 'Print minutes';
 
+  if (showPack) {
+    return <BoardPackView projects={projects} reviews={reviews} name={portfolio?.name || 'Portfolio'} today={todayIso()} day={minutesDay}
+      plan={plan} flagged={flagged} excluded={excluded} workbook={workbook} exportProblem={exportProblem}
+      returnToReview={initialTab === 'pack'} onBack={() => {
+        setShowPack(false);
+        requestAnimationFrame(() => packButton.current?.focus());
+      }} />;
+  }
+
   return (
     <article data-wide className="@container mx-auto grid w-full max-w-[100rem] grid-cols-1 gap-4 wrap-anywhere print:gap-2">
       <PageHeader title="Portfolio Review" label={<StatusBadge tone="info" icon={Presentation}>Gate meeting</StatusBadge>} actions={
         <div className="flex flex-wrap gap-2 print:hidden">
+          <Button ref={packButton} size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => setShowPack(true)}>Board pack</Button>
           <Button size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => window.print()} disabled={tab === 'agenda' && !current}>
             <Printer aria-hidden="true" /> {printLabel}
           </Button>
@@ -189,7 +206,7 @@ function Meeting({ projects, reviews, flagged, initialTab, exportProblem }: Meet
           <MeetingComparison projects={projects} excluded={excluded} onChange={setExcluded} />
         </TabsContent>
         <TabsContent value="decisions" className="mt-4">
-          <DecisionMinutes projects={projects} reviews={reviews} />
+          <DecisionMinutes projects={projects} reviews={reviews} initialDay={minutesDay} onDayChange={setMinutesDay} />
         </TabsContent>
         <TabsContent value="actions" className="mt-4">
           <GateActions projects={projects} reviews={reviews} exportProblem={exportProblem} />

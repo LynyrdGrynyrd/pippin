@@ -2,14 +2,17 @@
 
 import { FileSearch } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { exportedCell } from '@/modules/projects/model/project-csv';
 import { FilterChip } from '@/shared/components/FilterChip';
 import { StatusBadge } from '@/shared/components/StatusBadge';
+import { STATUS_TONE } from '@/shared/components/status-tone';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog';
 import { Input as SearchInput } from '@/shared/ui/input';
 import { csvNameKey } from '../csv-import';
-import type { GateFiles, Input, Source } from '../migration/gate-files';
+import type { Input, Source } from '../migration/gate-files';
+import type { Reconciliation } from '../migration/reconciliation';
 import { choicesFor, selectedValue } from '../migration/review';
 import { fieldName, shown } from './migration-format';
 
@@ -34,9 +37,10 @@ export function SourceLink({ source }: { source: Source }) {
   );
 }
 
-function ReviewField({ input, value, choose, goToReview, nextConflict, target }: {
+function ReviewField({ input, value, current, choose, goToReview, nextConflict, target }: {
   input: Input;
   value: string | undefined;
+  current: string | undefined;
   choose: (value: string) => void;
   goToReview: (() => void) | undefined;
   nextConflict: (() => void) | undefined;
@@ -57,6 +61,7 @@ function ReviewField({ input, value, choose, goToReview, nextConflict, target }:
           {value === '' && <StatusBadge tone="neutral">Skipped</StatusBadge>}
           {multiple && value && <StatusBadge tone="success">Selected</StatusBadge>}
         </div>
+        {current !== undefined && <p className="mt-1 text-sm tabular-nums">Current {shown(input.field, current)}</p>}
         {headings.length > 0 && <p className="text-xs wrap-anywhere text-muted-foreground">From {headings.join(', ')}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-1" data-jump={target || undefined} role={multiple ? 'radiogroup' : 'group'} aria-label={label}>
@@ -140,18 +145,32 @@ function Omissions({ label, items, term }: {
   );
 }
 
-type Filter = 'all' | 'disagreements' | 'skipped';
+type Filter = 'all' | 'disagreements' | 'skipped' | 'attention';
 
-export function MigrationInputs({ batch, choices, choose, busy, conflicts, goToReview, error, incomplete }: {
-  batch: GateFiles;
-  choices: ReadonlyMap<Input, string>;
+function ProjectSummary({ project }: { project: Reconciliation['projects'][number] }) {
+  const { attention, selected, name, match, reason } = project;
+  const { Icon, text } = STATUS_TONE[attention ? 'warning' : selected ? 'success' : 'neutral'];
+  return (
+    <summary className="cursor-pointer py-3 wrap-anywhere">
+      <span className="font-semibold">{name}</span>
+      <span className="ml-2 text-sm text-muted-foreground">{match} · {selected} selected</span>
+      <span className={cn('mt-1 flex items-center gap-1.5 text-sm font-medium', text)}>
+        <Icon className="size-4 shrink-0" aria-hidden />
+        {reason ?? 'Ready for review'}
+      </span>
+    </summary>
+  );
+}
+
+export function MigrationInputs({ review, choose, busy, goToReview, error, incomplete }: {
+  review: Reconciliation;
   choose: (input: Input, value: string) => void;
   busy: boolean;
-  conflicts: number;
   goToReview: () => void;
   error: string;
   incomplete: { name: string; gaps: string }[];
 }) {
+  const { batch, choices, conflicts, selected, skippedInputs: skipped, attention } = review;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(0);
@@ -160,9 +179,9 @@ export function MigrationInputs({ batch, choices, choose, busy, conflicts, goToR
   const term = query.trim().toLowerCase();
   const fields = useMemo(() => batch.projects.flatMap((project) => project.fields), [batch]);
   const disputes = useMemo(() => new Set(fields.filter((input) => choicesFor(input).length > 1)), [fields]);
-  const skipped = fields.filter((input) => choices.get(input) === '').length;
-  const selected = fields.length - conflicts - skipped;
-  const projects = batch.projects.flatMap(({ name, fields }) => {
+  const projects = review.projects.flatMap((project) => {
+    const { name, fields } = project;
+    if (filter === 'attention' && !project.attention) return [];
     const byName = name.toLowerCase().includes(term);
     const matching = fields.filter((input) => {
       if (filter === 'disagreements' && !disputes.has(input)) return false;
@@ -170,9 +189,9 @@ export function MigrationInputs({ batch, choices, choose, busy, conflicts, goToR
       return byName || fieldName(input.field).toLowerCase().includes(term)
         || input.sources.some((source) => matchesSource(source, term) || source.value.includes(term));
     });
-    return matching.length ? [{ name, fields: matching }] : [];
+    return matching.length ? [{ project, fields: matching }] : [];
   });
-  const start = page * PAGE_SIZE;
+  const start = Math.min(page, Math.max(0, Math.ceil(projects.length / PAGE_SIZE) - 1)) * PAGE_SIZE;
   const visible = projects.slice(start, start + PAGE_SIZE);
 
   function show(next: Filter) {
@@ -206,14 +225,18 @@ export function MigrationInputs({ batch, choices, choose, busy, conflicts, goToR
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <div role="status" className="flex flex-wrap items-center gap-2">
+          <span>{batch.files.length} {batch.files.length === 1 ? 'file' : 'files'} ·</span>
           <span>{batch.projects.length} {batch.projects.length === 1 ? 'project' : 'projects'}</span>
           <span>· {selected} {selected === 1 ? 'input' : 'inputs'} selected</span>
           {conflicts > 0 && <StatusBadge tone="warning">{conflicts} {conflicts === 1 ? 'conflict' : 'conflicts'} to resolve</StatusBadge>}
+          {attention > 0 && <StatusBadge tone="warning">{attention} {attention === 1 ? 'project needs' : 'projects need'} attention</StatusBadge>}
+          {review.ready > 0 && <StatusBadge tone="success">{review.ready} ready for review</StatusBadge>}
+          {review.skipped > 0 && <StatusBadge tone="neutral">{review.skipped} {review.skipped === 1 ? 'project' : 'projects'} skipped</StatusBadge>}
           {!batch.projects.length && <p>Check the project names and field labels in your files.</p>}
         </div>
         {conflicts > 0 && <Button size="sm" variant="outline" onClick={findConflict}>Find conflict</Button>}
       </div>
-      {fields.length + batch.skipped.length > 0 && (
+      {fields.length + batch.skipped.length + batch.missing.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput type="search" className="min-w-0 max-w-sm" aria-label="Search inputs and sources" placeholder="Project, field or source"
             value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} />
@@ -221,6 +244,9 @@ export function MigrationInputs({ batch, choices, choose, busy, conflicts, goToR
             <FilterChip active={filter === 'all'} onClick={() => show('all')} count={fields.length}>All inputs</FilterChip>
             <FilterChip active={filter === 'disagreements'} onClick={() => show('disagreements')} count={disputes.size}>Disagreements</FilterChip>
             <FilterChip active={filter === 'skipped'} onClick={() => show('skipped')} count={skipped}>Skipped inputs</FilterChip>
+            {(attention > 0 || filter === 'attention') && (
+              <FilterChip active={filter === 'attention'} onClick={() => show('attention')} count={attention}>Needs attention</FilterChip>
+            )}
           </div>
           {(query || filter !== 'all') && (
             <Button size="sm" variant="ghost" onClick={() => { setQuery(''); show('all'); }}>Clear filters</Button>
@@ -239,29 +265,30 @@ export function MigrationInputs({ batch, choices, choose, busy, conflicts, goToR
           {!!projects.length && <span>{start + 1}–{start + visible.length} of {projects.length} {projects.length === 1 ? 'project' : 'projects'}</span>}
           {projects.length > PAGE_SIZE && (
             <div className="flex flex-wrap gap-2 [&_button]:h-auto [&_button]:min-h-9 [&_button]:whitespace-normal">
-              <Button variant="outline" size="sm" onClick={() => setPage(page - 1)} disabled={!page}>Previous projects</Button>
-              <Button variant="outline" size="sm" onClick={() => setPage(page + 1)} disabled={start + visible.length === projects.length}>Next projects</Button>
+              <Button variant="outline" size="sm" onClick={() => setPage(start / PAGE_SIZE - 1)} disabled={!start}>Previous projects</Button>
+              <Button variant="outline" size="sm" onClick={() => setPage(start / PAGE_SIZE + 1)} disabled={start + visible.length === projects.length}>Next projects</Button>
             </div>
           )}
           <p className="basis-full text-muted-foreground">Review includes all selected inputs across the batch.</p>
         </div>
       )}
       <div className="grid min-w-0 grid-cols-1 gap-3" ref={list}>
-        {visible.map(({ name, fields }, i) => (
-          <details key={name} open={i === 0 || !!term || filter !== 'all' || fields.some((input) => disputes.has(input))} className="rounded-lg border bg-card px-2 wrap-anywhere sm:px-4">
-            <summary className="cursor-pointer py-4 font-semibold wrap-anywhere">{name}</summary>
+        {visible.map(({ project, fields }, i) => (
+          <details key={project.name} open={i === 0 || !!term || filter !== 'all' || fields.some((input) => disputes.has(input))} className="rounded-lg border bg-card px-2 wrap-anywhere sm:px-4">
+            <ProjectSummary project={project} />
             <fieldset className="min-w-0 divide-y border-t" disabled={busy}>
               {fields.map((input) => (
                 <ReviewField
                   key={input.field}
                   input={input}
                   value={selectedValue(input, choices)}
+                  current={project.before ? exportedCell(project.before, input.field) : undefined}
                   target={jump?.input === input}
                   nextConflict={conflicts ? findConflict : undefined}
                   goToReview={!conflicts && selected ? goToReview : undefined}
                   choose={(value) => {
                     choose(input, value);
-                    if (filter === 'skipped' && value !== '') reveal(input);
+                    if ((filter === 'skipped' && value !== '') || (filter === 'attention' && project.conflicts <= 1)) reveal(input);
                   }}
                 />
               ))}

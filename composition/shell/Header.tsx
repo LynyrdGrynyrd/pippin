@@ -12,6 +12,7 @@ import { useStore } from '@/composition/store';
 import { isProductProject } from '@/modules/projects/model';
 import { SCREEN_TITLES } from './nav';
 import { QuickFind } from './QuickFind';
+import { WorkspaceLinks } from './WorkspaceLinks';
 
 /** Names for the pages under a screen; the screens themselves are named in nav.ts. */
 const PAGE_LABELS: Record<string, string> = {
@@ -126,6 +127,7 @@ export function Header({ frameworkNames }: { frameworkNames: Readonly<Record<str
         </div>
       </div>
       <QuickFind />
+      <WorkspaceLinks />
       <Button
         variant="ghost"
         size="icon"

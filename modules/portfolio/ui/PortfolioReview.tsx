@@ -79,6 +79,7 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild><Link href="/portfolio#history">Portfolio History</Link></Button>
+          {ready && <Button size="sm" variant="outline" asChild><Link href="/portfolio/review?pack=1">Board pack</Link></Button>}
           <Button size="sm" variant="outline" disabled={!ready} onClick={() => window.print()}>
             <Printer aria-hidden="true" /> Print
           </Button>

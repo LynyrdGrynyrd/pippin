@@ -1,9 +1,9 @@
-import { isActiveProject, type PrismProject } from '@/modules/projects/model';
+import { csvRow, isActiveProject, type PrismProject } from '@/modules/projects/model';
 import { hasLikelyYear } from '@/shared/lib/format-utils';
 import * as z from '@/shared/lib/zod';
 
 // Calendar dates have no time zone. Count whole days so a clock change cannot shift a week.
-function shiftDays(day: string, days: number): string {
+export function shiftDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
@@ -94,6 +94,51 @@ export function staffingSchedule(plan: CapacityPlan, projects: readonly PrismPro
   return { assignments, weeks, clashes };
 }
 
+/** A continuous window includes weeks with no bookings. Someone else's unused hours cannot cover a shortage. */
+export function staffingWindow(weeks: ReturnType<typeof staffingSchedule>['weeks'], team: CapacityPerson[], firstMonday: string, size: number) {
+  const mondays = Array.from({ length: size }, (_, i) => shiftDays(firstMonday, i * 7));
+  const calendar = new Map(weeks.map(({ monday, loads }) => [monday, loads]));
+  const empty = (monday: string) => ({ monday, assignments: [] as Work[], needed: 0, short: 0 });
+  const projects = new Map<string, { id: string; name: string; cells: ReturnType<typeof empty>[] }>();
+  let needed = 0;
+  let short = 0;
+  const people = team.map((person) => {
+    const cells = mondays.map((monday, index) => {
+      const load = calendar.get(monday)?.get(person.id);
+      if (!load) return empty(monday);
+      needed += load.needed;
+      short += load.short;
+      for (const work of load.assignments) {
+        if (!work.project) continue;
+        const { id, name } = work.project;
+        const project = projects.get(id) ?? { id, name, cells: mondays.map(empty) };
+        const cell = project.cells[index]!;
+        cell.needed += work.assignment.hours;
+        cell.assignments.push(work);
+        projects.set(id, project);
+      }
+      return load;
+    });
+    return { person, cells };
+  });
+  const bookings = [...projects.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return { mondays, people, bookings, needed, short };
+}
+
+/** Keep the load on one row per person-week, including when several projects share it. */
+export function staffingCsv(window: ReturnType<typeof staffingWindow>): string {
+  const rows = [csvRow(['Monday', 'Person', 'Role', 'Available hours', 'Assigned hours', 'Free hours', 'Shortage hours', 'Assignments'])];
+  for (const { person, cells } of window.people) {
+    for (const { monday, needed, short, assignments } of cells) {
+      rows.push(csvRow([
+        monday, person.name, person.role, person.availableHours, needed, Math.max(0, person.availableHours - needed), short,
+        assignments.map(({ project, assignment }) => `${project?.name} (${assignment.hours} h)`).join('\n'),
+      ]));
+    }
+  }
+  return rows.join('\r\n');
+}
+
 // The dates and hours can be filled in before choosing a person.
 const BookingSchema = AssignmentSchema.omit({ personId: true });
 
@@ -149,5 +194,6 @@ export function assignmentPreview(plan: CapacityPlan, projects: readonly PrismPr
   const resolved = weeks.filter((row) => row.before > row.person.availableHours && row.after <= row.person.availableHours).length;
   const introduced = weeks.filter((row) => row.before <= row.person.availableHours && row.after > row.person.availableHours).length;
   const ongoing = weeks.filter((row) => row.before > row.person.availableHours && row.after > row.person.availableHours).length;
-  return { options, impact: { project, peak, weeks, resolved, introduced, ongoing } };
+  const shortage = (when: 'before' | 'after') => weeks.reduce((sum, row) => sum + Math.max(0, row[when] - row.person.availableHours), 0);
+  return { options, impact: { project, peak, weeks, resolved, introduced, ongoing, shortBefore: shortage('before'), shortAfter: shortage('after') } };
 }

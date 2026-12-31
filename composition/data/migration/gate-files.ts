@@ -11,8 +11,11 @@ export type Evidence = NonNullable<ProjectFinancials['importEvidence']>[number];
 export type Source = Pick<Evidence, 'file' | 'location' | 'label' | 'raw'>;
 export type Input = { field: CsvColumn; sources: (Source & { value: string })[] };
 export interface GateFiles {
+  files: string[];
   projects: { name: string; fields: Input[] }[];
   skipped: (Source & { project?: string; reason: string })[];
+  /** Keep individual locations for the report, even where a later source fills the gap. */
+  blanks: (Source & { project: string })[];
   missing: (Source & { project: string })[];
 }
 
@@ -41,7 +44,7 @@ const aliases = new Map<string, CsvColumn>([
 
 const compact = (text: string) => text.toLowerCase().replace(/[\s_-]/g, '');
 
-function fieldOf(label: string): CsvColumn | undefined {
+export function fieldOf(label: string): CsvColumn | undefined {
   if (label === 'Pv') return 'prob_validation';
   if (label === 'PV') return 'payoff_pv';
   const key = compact(label.replace(/\s*\((?:\$|usd)\)$/i, ''));
@@ -119,14 +122,12 @@ function readTable(file: string, { sheet, rows }: Grid, record: RecordSource) {
       throw new Error(`Row ${index} is wider than its header. Check delimiters and quote any amount with commas.`);
     }
     const location = (i: number) => `${sheet ? sheet + '!' : ''}${columnName(i)}${index}`;
-    let hasData = false;
     cells.forEach((cell, i) => {
       if (i === projectColumn || !cell.trim()) return;
-      hasData = true;
       record(name, { file, location: location(i), label: headers[i] || 'Unlabelled', raw: cell.trim() });
     });
     // A sparse worksheet can omit the cell entirely. Only a named column on a data row locates a gap.
-    if (hasData && name.trim()) {
+    if (name.trim()) {
       for (const i of inputColumns.values()) {
         if (!cells[i]?.trim()) record(name, { file, location: location(i), label: headers[i]!, raw: '' });
       }
@@ -149,7 +150,7 @@ function readLines(file: string, lines: (string | Grid)[], unit: string, record:
       const label = match?.[1]?.trim() || 'Unlabelled';
       const raw = match?.[2] ?? term.trim();
       if (fieldOf(label) === 'name') name = raw;
-      else if (raw) record(name, { file, location, label, raw });
+      else if (raw || fieldOf(label)) record(name, { file, location, label, raw });
     }
   });
 }
@@ -191,7 +192,7 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
   if (new Set(files.map((file) => file.name)).size !== files.length) throw new Error('Give each file a distinct name for source links.');
   const projects = new Map<string, GateFiles['projects'][number]>();
   const skipped: GateFiles['skipped'] = [];
-  const blanks = new Map<string, Map<CsvColumn, Source>>();
+  const blanks: GateFiles['blanks'] = [];
   let count = 0;
   for (const file of files) {
     const kind = file.name.split('.').at(-1)!.toLowerCase();
@@ -204,10 +205,8 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
         const validName = name && name.length <= PROJECT_NAME_MAX && !name.startsWith('=');
         if (!raw) {
           if (!field || !validName) return;
-          const key = csvNameKey(name);
-          const fields = blanks.get(key) ?? new Map<CsvColumn, Source>();
-          if (!fields.has(field)) fields.set(field, source);
-          blanks.set(key, fields);
+          if (blanks.length >= 5000 * (CSV_COLUMNS.length - 1)) throw new Error('Split the file into smaller batches of project rows.');
+          blanks.push({ ...source, project: name });
           return;
         }
         if (!field && label === 'Unlabelled' && !/\d/.test(raw)) return;
@@ -225,7 +224,8 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
           : [raw];
         const readings = values.map((part) => normalized(field, part, decimalComma));
         if (!readings.every((value) => value !== null)) {
-          const reason = options[field] ? `Use one of ${options[field].join(', ')}` : 'Check the value or units';
+          const reason = raw.startsWith('=') ? 'Formula or unsupported spreadsheet value'
+            : options[field] ? `Use one of ${options[field].join(', ')}` : 'Check the value or units';
           skipped.push({ ...source, project: name, reason });
           return;
         }
@@ -252,11 +252,14 @@ export async function readGateFiles(files: File[]): Promise<GateFiles> {
     }
   }
   // A later file can supply a missing quote, including an explicit zero. A blank is never evidence.
-  const missing: GateFiles['missing'] = [];
-  for (const [key, { name, fields }] of projects) {
-    for (const [field, source] of blanks.get(key) ?? []) {
-      if (!fields.some((input) => input.field === field)) missing.push({ ...source, project: name });
-    }
-  }
-  return { projects: [...projects.values()], skipped, missing };
+  const seen = new Set<string>();
+  const missing = blanks.filter(({ project, label }) => {
+    const key = csvNameKey(project);
+    const field = fieldOf(label);
+    const pair = JSON.stringify([key, field]);
+    if (seen.has(pair)) return false;
+    seen.add(pair);
+    return !projects.get(key)?.fields.some((input) => input.field === field);
+  });
+  return { files: files.map((file) => file.name), projects: [...projects.values()], skipped, blanks, missing };
 }

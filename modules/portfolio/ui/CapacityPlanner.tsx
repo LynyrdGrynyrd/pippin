@@ -9,22 +9,20 @@ import { allows } from '@/platform/auth/permissions';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { STATUS_TONE } from '@/shared/components/status-tone';
-import { useIsMobile } from '@/shared/hooks/use-mobile';
+import { CapacityTimeline } from './CapacityTimeline';
 import { formatDate, todayIso } from '@/shared/lib/format-utils';
 import { Button } from '@/shared/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 import { lastDay, mondayOf, staffingSchedule, type Assignment, type CapacityPlan } from '@/modules/portfolio/model/capacity';
 import type { PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 import type { CapacityEdit } from './CapacityEditor';
 
 const CapacityEditor = lazy(() => import('./CapacityEditor'));
 const EMPTY: CapacityPlan = { people: [], assignments: [] };
-const WEEKS_PER_PAGE = 4;
 const pager = 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-center tabular-nums print:hidden @max-[11rem]:gap-1';
-const hoursCell = 'whitespace-nowrap text-right @max-[17rem]:flex @max-[17rem]:flex-wrap @max-[17rem]:justify-between @max-[17rem]:gap-1 @max-[17rem]:p-2 @max-[14rem]:flex-col @max-[14rem]:items-start';
 type Schedule = ReturnType<typeof staffingSchedule>;
 
-function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
+function StaffingClashes({ clashes, adjust, goTo }: Pick<Schedule, 'clashes'> & {
+  goTo: (monday: string) => void;
   adjust: ((assignment: Assignment, trigger: HTMLElement) => void) | null;
 }) {
   // Open on the clash the dashboard names. Previous still reaches every earlier week.
@@ -59,6 +57,9 @@ function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
                 <span>{clash.needed} h needed · {clash.person.availableHours} h available</span>
               </div>
             </div>
+            <div className="px-4 pt-2 print:hidden">
+              <Button variant="link" className="h-auto whitespace-normal p-0" onClick={() => goTo(clash.monday)}>Show this week</Button>
+            </div>
             <ul className="divide-y">
               {clash.assignments.map(({ assignment, project }) => (
                 <li key={assignment.id} className="flex items-center gap-3 px-4 py-2 @max-[15rem]:flex-col @max-[15rem]:items-start @max-[15rem]:px-2">
@@ -83,87 +84,12 @@ function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
   );
 }
 
-function WeeklyHours({ weeks, people, edit }: Pick<Schedule, 'weeks'> & Pick<CapacityPlan, 'people'> & {
-  edit: ((person: CapacityPlan['people'][number], trigger: HTMLElement) => void) | null;
-}) {
-  const mobile = useIsMobile();
-  const pageSize = mobile ? 1 : WEEKS_PER_PAGE;
-  const [firstWeek, setFirstWeek] = useState(0);
-  const last = Math.max(0, Math.ceil(weeks.length / pageSize) - 1);
-  const current = Math.min(Math.floor(firstWeek / pageSize), last);
-  const visible = weeks.slice(current * pageSize, (current + 1) * pageSize);
-  return (
-    <section aria-labelledby="weekly-hours" className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <SectionHeader title="Weekly hours" id="weekly-hours" className="mb-0 flex-1" />
-        {last > 0 && (
-          <div className={pager}>
-            <Button variant="outline" size={mobile ? 'icon' : 'sm'} aria-label={mobile ? 'Previous week' : 'Earlier weeks'}
-              disabled={current === 0} onClick={() => setFirstWeek((current - 1) * pageSize)}>
-              <ChevronLeft />{!mobile && <span className="@max-[17rem]:sr-only">Earlier weeks</span>}
-            </Button>
-            <span>{current + 1} of {last + 1}</span>
-            <Button variant="outline" size={mobile ? 'icon' : 'sm'} aria-label={mobile ? 'Next week' : 'Later weeks'}
-              disabled={current === last} onClick={() => setFirstWeek((current + 1) * pageSize)}>
-              {!mobile && <span className="@max-[17rem]:sr-only">Later weeks</span>}<ChevronRight />
-            </Button>
-          </div>
-        )}
-      </div>
-      <Table className="max-md:table-fixed @max-[17rem]:grid @max-[17rem]:grid-cols-1" aria-label="Hours needed by week starting Monday" scrollLabel="Weekly hours by person" wrapperClassName="rounded-lg border bg-card">
-        <TableHeader className="@max-[17rem]:sr-only">
-          <TableRow className="bg-muted/50">
-            <TableHead scope="col">Person</TableHead>
-            {!mobile && <TableHead scope="col" className="text-right">Available</TableHead>}
-            {visible.map(({ monday }) => <TableHead scope="col" key={monday} className="text-right max-md:w-32 md:whitespace-nowrap" aria-live="polite">{formatDate(monday)}</TableHead>)}
-          </TableRow>
-        </TableHeader>
-        <TableBody className="@max-[17rem]:grid @max-[17rem]:grid-cols-1">
-          {people.map((person) => (
-            <TableRow key={person.id} className="tabular-nums @max-[17rem]:grid @max-[17rem]:grid-cols-1 @max-[17rem]:py-2">
-              <TableHead scope="row" className="py-2 text-foreground md:min-w-48 @max-[17rem]:h-auto @max-[17rem]:min-w-0 @max-[17rem]:px-2">
-                <div className="flex items-center justify-between gap-2 @max-[17rem]:flex-wrap">
-                  <div className="min-w-0 wrap-anywhere">
-                    {person.name}
-                    {person.role && <span className="block text-xs font-normal text-muted-foreground">{person.role}</span>}
-                    {mobile && <span className="block font-normal">{person.availableHours} h available</span>}
-                  </div>
-                  {edit && (
-                    <Button size="icon" variant="ghost" className="shrink-0 print:hidden" aria-label={`Edit person ${person.name}`} onClick={(event) => edit(person, event.currentTarget)}>
-                      <Pencil />
-                    </Button>
-                  )}
-                </div>
-              </TableHead>
-              {!mobile && (
-                <TableCell className={hoursCell + ' font-medium'}>
-                  <span aria-hidden="true" className="hidden @max-[17rem]:block">Available</span>
-                  <span>{person.availableHours} h</span>
-                </TableCell>
-              )}
-              {visible.map(({ monday, loads }) => {
-                const load = loads.get(person.id);
-                return (
-                  <TableCell key={monday} className={hoursCell}>
-                    <span aria-hidden="true" className="hidden @max-[17rem]:block">{formatDate(monday)}</span>
-                    {load?.short ? (
-                      <StatusBadge tone="warning"><span className="sr-only">Over capacity, </span>{load.needed} h</StatusBadge>
-                    ) : <span>{load?.needed ?? 0} h</span>}
-                  </TableCell>
-                );
-              })}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </section>
-  );
-}
-
-export function CapacityPlanner() {
+export function CapacityPlanner({ exportProblem }: { exportProblem?: () => string | null }) {
   const portfolio = useStore((s) => s.prismPortfolio);
   const projects = useStore((s) => s.prismProjects);
   const canEdit = useStore((s) => allows(s.viewerRole, 'edit:portfolio-config'));
+  const canExport = useStore((s) => allows(s.viewerRole, 'export:reports'));
+  const [start, setStart] = useState<string>();
   const loaded = useStore((s) => s.isHydrated);
   const failed = useStore((s) => s.loadFailures.includes('projects') || s.loadFailures.includes('portfolio'));
   const plan = portfolio?.settings.capacityPlan ?? EMPTY;
@@ -193,8 +119,14 @@ export function CapacityPlanner() {
           </div>
         )}
       </div>
-      {weeks.length > 0 && <StaffingClashes clashes={clashes} adjust={canEdit ? (record, trigger) => edit({ kind: 'assignment', record }, trigger) : null} />}
-      {hasPeople && <WeeklyHours weeks={weeks} people={plan.people} edit={canEdit ? (record, trigger) => edit({ kind: 'person', record }, trigger) : null} />}
+      {weeks.length > 0 && <StaffingClashes clashes={clashes} goTo={(monday) => {
+        setStart(monday);
+        document.getElementById('staffing-timeline')?.focus();
+      }} adjust={canEdit ? (record, trigger) => edit({ kind: 'assignment', record }, trigger) : null} />}
+      {hasPeople && (
+        <CapacityTimeline weeks={weeks} people={plan.people} edit={canEdit ? edit : null}
+          start={start ?? weeks[0]?.monday ?? mondayOf(todayIso())} goTo={setStart} exportProblem={canExport ? exportProblem : undefined} />
+      )}
       {assignments.length > 0 && (
         <section aria-labelledby="assignments">
           <SectionHeader title="Assignments" id="assignments" />
@@ -237,7 +169,8 @@ export function CapacityPlanner() {
         <CapacityEditor edit={editor.edit} base={editor.base} projects={projects} close={() => setEditor(undefined)}
           returnFocus={() => {
             // Resolving a clash can remove the very button that opened the editor.
-            const target = editor.trigger.isConnected ? editor.trigger : document.getElementById('staffing-clashes') ?? planner.current;
+            const moved = editor.edit.kind === 'assignment' && editor.edit.moveTo;
+            const target = editor.trigger.isConnected ? editor.trigger : document.getElementById(moved ? 'staffing-timeline' : 'staffing-clashes') ?? planner.current;
             target?.focus();
           }} />
       </Suspense>}

@@ -42,6 +42,13 @@ The guided tour (`modules/onboarding/ui/GuidedTour.tsx`, in the app shell) walks
 
 API routes: `app/api/dal/` (the DB-mode DAL over HTTP), `app/api/v1/` and `app/api/mcp/route.ts` (the API and MCP address, by token), `app/api/auth/[...all]/route.ts` (Better Auth), and `app/api/health/route.ts` and `app/api/ready/route.ts` (probes). `proxy.ts` sets the nonce CSP and, in DB mode, gates pages behind sign-in. A page that fails shows `shared/components/ErrorScreen.tsx` (`app/(app)/error.tsx`, inside the shell, and `app/(public)/error.tsx`); `app/global-error.tsx` replaces the root layout when it fails. Both offer "Report this problem", a new GitHub issue with the version, the commit and the error filled in for the user to read and send (`issueUrl` in `shared/lib/error-details.ts` leaves out the ids in addresses, the app's own address and text in double quotes, since issues are public), and "Copy details". The app sends nothing itself. `public/sw.js` is the offline copy (AGENTS.md, "Offline"), `instrumentation.ts` logs each server error as one JSON line, and `app/robots.ts` keeps the site out of search engines.
 
+## Portfolio workflows
+
+- [Executive dashboard and comparisons](../executive-dashboard.md) and [workspace setup](../workspace-setup.md) read the current portfolio and its saved snapshots.
+- [Board pack and shortcuts](../board-pack.md) covers the shared print and presentation model in `modules/portfolio/ui/board-pack.ts` and personal navigation in `composition/shell/WorkspaceLinks.tsx`.
+- [Migration review](../migration-review.md) and [resource planning](../resource-planning.md) cover source selection, reconciliation and staffing.
+- [Gate collaboration](../gate-collaboration.md) adds per-project discussions and review requests in format 1.13.0 with migration 0068.
+
 ## The store
 
 One Zustand store (`composition/store/index.ts`) joins these slices. A slice that names the project write saves through `modules/projects/state/prism-project-write.ts`; the others have a `recordWriter`.

@@ -19,12 +19,12 @@ import {
 } from '@/shared/ui/alert-dialog';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { assignmentPreview, CapacityPlanSchema, mondayOf, type Assignment, type CapacityPerson, type CapacityPlan } from '@/modules/portfolio/model/capacity';
+import { assignmentPreview, CapacityPlanSchema, lastDay, mondayOf, type Assignment, type CapacityPerson, type CapacityPlan } from '@/modules/portfolio/model/capacity';
 import type { PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 
 export type CapacityEdit =
   | { kind: 'person'; record?: CapacityPerson }
-  | { kind: 'assignment'; record?: Assignment };
+  | { kind: 'assignment'; record?: Assignment; moveTo?: Pick<Assignment, 'personId' | 'monday'> };
 
 const selectClass = 'h-10 w-full min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm';
 
@@ -34,7 +34,8 @@ function balance(hours: number) {
   return hours < 0 ? `${-hours} h short` : `${hours} h left`;
 }
 
-function AssignmentFields({ work, people, projects, preview }: {
+function AssignmentFields({ work, people, projects, preview, moving }: {
+  moving: Assignment | undefined;
   preview: Preview;
   work: Assignment | undefined;
   people: CapacityPerson[];
@@ -43,6 +44,14 @@ function AssignmentFields({ work, people, projects, preview }: {
   const open = projects.filter(isActiveProject);
   return (
     <>
+      {moving && (
+        <div className="rounded-md border p-3 text-sm">
+          <strong>{open.find((project) => project.id === moving.projectId)?.name}</strong>
+          <p>From {people.find((person) => person.id === moving.personId)?.name} · {moving.hours} h/week</p>
+          <p>{formatDate(moving.monday)} – {formatDate(lastDay(moving))}</p>
+          <input type="hidden" name="projectId" value={moving.projectId} />
+        </div>
+      )}
       <div className="grid min-w-0 gap-2">
         <Label htmlFor="person">Person</Label>
         <select id="person" name="personId" required className={selectClass} defaultValue={work?.personId ?? ''}
@@ -62,14 +71,14 @@ function AssignmentFields({ work, people, projects, preview }: {
           <FieldError id="assignment-overlap">This person is already assigned to that project in one of these weeks. Choose another person or different weeks.</FieldError>
         )}
       </div>
-      <div className="grid min-w-0 gap-2">
+      {!moving && <div className="grid min-w-0 gap-2">
         <Label htmlFor="project">Project</Label>
         <select id="project" name="projectId" className={selectClass} required
           defaultValue={open.find((project) => project.id === work?.projectId)?.id ?? ''}>
           <option value="" disabled>Choose an open project</option>
           {open.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select>
-      </div>
+      </div>}
       <div className="grid grid-cols-1 gap-2">
         <Label htmlFor="monday">First Monday</Label>
         <Input className="min-w-0 @max-[12rem]:px-1" id="monday" name="monday" required type="date" min="2000-01-03" max="2099-12-31" step={7}
@@ -167,7 +176,7 @@ function assignmentFromForm(data: FormData, id: string): Assignment {
 
 type Impact = NonNullable<NonNullable<Preview>['impact']>;
 
-function AssignmentImpact({ peak, project, resolved, introduced, ongoing }: Impact) {
+function AssignmentImpact({ peak, project, resolved, introduced, ongoing, shortBefore, shortAfter }: Impact) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-md border bg-card p-3 text-sm tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -178,6 +187,9 @@ function AssignmentImpact({ peak, project, resolved, introduced, ongoing }: Impa
       </div>
       <span className="wrap-anywhere">{peak.person.name} · {project.name}</span>
       <span>{peak.needed} h needed · {peak.person.availableHours} h available</span>
+      {(shortBefore > 0 || shortAfter > 0) && (
+        <span>Shortage {shortBefore} h → {shortAfter} h across affected weeks</span>
+      )}
       {(resolved > 0 || introduced > 0 || ongoing > 0) && (
         <div className="mt-1 flex flex-wrap gap-2">
           {resolved > 0 && <StatusBadge tone="success">{resolved} {resolved === 1 ? 'clash' : 'clashes'} resolved</StatusBadge>}
@@ -189,9 +201,9 @@ function AssignmentImpact({ peak, project, resolved, introduced, ongoing }: Impa
   );
 }
 
-function WeeklyImpact({ weeks }: Pick<Impact, 'weeks'>) {
+function WeeklyImpact({ weeks, expanded }: Pick<Impact, 'weeks'> & { expanded: boolean }) {
   return (
-    <details className="min-w-0 rounded-md border bg-card text-sm">
+    <details open={expanded} className="min-w-0 rounded-md border bg-card text-sm">
       <summary className="cursor-pointer p-3 font-medium text-primary">Weekly impact</summary>
       <div role="region" aria-label="Hours before and after by week" tabIndex={0}
         className="max-h-[35dvh] overflow-y-auto border-t tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
@@ -225,7 +237,9 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
   returnFocus: () => void;
 }) {
   const [recordId] = useState(() => edit.record?.id ?? newId());
-  const [draft, setDraft] = useState(edit.kind === 'assignment' ? edit.record : undefined);
+  const moving = edit.kind === 'assignment' && edit.moveTo ? edit.record : undefined;
+  const initial = edit.kind === 'assignment' && edit.record ? { ...edit.record, ...edit.moveTo } : undefined;
+  const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [changed, setChanged] = useState(false);
@@ -233,7 +247,9 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
   const plan = useMemo(() => base?.settings.capacityPlan ?? { people: [], assignments: [] }, [base]);
   const preview = useMemo(() => draft ? assignmentPreview(plan, projects, draft) : null, [plan, projects, draft]);
   const save = useStore((s) => s.saveCapacityPlan);
-  const title = edit.record ? 'Edit ' + edit.kind : edit.kind === 'person' ? 'Add person' : 'Assign work';
+  const title = moving ? 'Move assignment' : edit.record ? 'Edit ' + edit.kind : edit.kind === 'person' ? 'Add person' : 'Assign work';
+  const invalidMove = !!moving && (!preview?.impact || !draft || (draft.personId === moving.personId && draft.monday === moving.monday
+    && draft.weeks === moving.weeks && draft.hours === moving.hours));
   const cancel = () => {
     if (busy) return;
     if (changed) setDiscard(true);
@@ -259,6 +275,7 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invalidMove) return;
     const data = new FormData(event.currentTarget);
     const id = String(data.get('teamMember') ?? '') || recordId;
     if (edit.kind === 'person') {
@@ -267,7 +284,7 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
       void persist({ ...plan, people }, 'Person saved');
     } else {
       const work = assignmentFromForm(data, id);
-      void persist({ ...plan, assignments: replace(plan.assignments, work) }, 'Assignment saved');
+      void persist({ ...plan, assignments: replace(plan.assignments, work) }, moving ? 'Assignment moved' : 'Assignment saved');
     }
   }
 
@@ -296,16 +313,16 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
         }} className="@container grid min-w-0 grid-cols-1 gap-4 wrap-anywhere">
           {edit.kind === 'person'
             ? <PersonFields person={edit.record} people={plan.people} />
-            : <AssignmentFields work={edit.record} people={plan.people} projects={projects} preview={preview} />}
+            : <AssignmentFields work={initial} moving={moving} people={plan.people} projects={projects} preview={preview} />}
           {edit.kind === 'assignment' && (
             <div role="status" aria-atomic="true" className="min-w-0 empty:hidden">
               {preview?.impact && <AssignmentImpact {...preview.impact} />}
             </div>
           )}
-          {preview?.impact && <WeeklyImpact weeks={preview.impact.weeks} />}
+          {preview?.impact && <WeeklyImpact weeks={preview.impact.weeks} expanded={!!moving} />}
           {error && <FieldError>{error}</FieldError>}
           <DialogFooter>
-            {edit.record && !assigned && (
+            {edit.record && !assigned && !moving && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button type="button" variant="outline" className="sm:mr-auto" disabled={busy}>Remove</Button>
@@ -323,7 +340,7 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
               </AlertDialog>
             )}
             <Button type="button" variant="outline" onClick={cancel} disabled={busy}>Cancel</Button>
-            <Button type="submit" className="h-auto min-h-10 whitespace-normal" disabled={busy || preview?.impact === null}>Save {edit.kind}</Button>
+            <Button type="submit" className="h-auto min-h-10 whitespace-normal" disabled={busy || preview?.impact === null || invalidMove}>Save {moving ? 'move' : edit.kind}</Button>
           </DialogFooter>
         </form>
         <DiscardDraftConfirm open={discard} onOpenChange={setDiscard} title="Discard staffing changes?" onDiscard={close} />

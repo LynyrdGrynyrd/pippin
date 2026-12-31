@@ -267,7 +267,7 @@ export function editProject(
   state: AppStore,
   projectId: string,
   edit: (project: Draft<PrismProject>) => void,
-  { viaGateDecision = false }: { viaGateDecision?: boolean } = {},
+  { viaGateDecision = false, discussionAt }: { viaGateDecision?: boolean; discussionAt?: number } = {},
 ): PrismProject | undefined {
   const index = state.prismProjects.findIndex((candidate) => candidate.id === projectId);
   if (index === -1) {
@@ -291,7 +291,7 @@ export function editProject(
 
   const now = Date.now();
   const previous = Date.parse(before.updatedAt);
-  const stamp = viaGateDecision && previous >= now ? previous + 1 : now;
+  const stamp = discussionAt ?? (viaGateDecision && previous >= now ? previous + 1 : now);
   const settled = settleProject(edited, before, new Date(stamp).toISOString(), { gateEdited: viaGateDecision });
   state.prismProjects[index] = settled;
   return settled;

@@ -7,6 +7,7 @@ import { MATERIALS_SET } from '@/composition/demo/materials-set';
 import { localStorageDAL, resetStorageFailuresForTests } from '@/composition/data/dal-client';
 import { resetDALForTests, setDAL } from '@/composition/store/dal-provider';
 import { useStore } from '@/composition/store';
+import { STORAGE_KEYS } from '@/platform/storage/client-storage';
 import { CapacityPlanner } from '../CapacityPlanner';
 
 vi.mock('next/link', () => ({ default: 'a' }));
@@ -265,4 +266,72 @@ describe('CapacityPlanner', () => {
     await expect(useStore.getState().saveCapacityPlan(empty, useStore.getState().prismPortfolio)).resolves.toBe(false);
     expect(readPlan()).toEqual(portfolio.settings.capacityPlan);
   });
+
+  it('previews a dragged move, leaves the DAL untouched until confirmation, and saves the same booking', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    const timeline = within(screen.getByRole('region', { name: 'Weekly hours' }));
+    const booking = timeline.getByRole('button', { name: /Move Laser-Marking.*Kenji.*Jan 4/ });
+    const destination = timeline.getByRole('row', { name: /Grace Liu/ }).querySelector('[data-week="2027-01-04"]')!;
+    const dataTransfer = { setData: vi.fn() };
+    fireEvent.dragStart(booking, { dataTransfer });
+    fireEvent.dragOver(destination, { dataTransfer });
+    fireEvent.drop(destination, { dataTransfer });
+    const dialog = within(await screen.findByRole('dialog', { name: 'Move assignment' }, { timeout: 5_000 }));
+    expect(dialog.getByLabelText('Person')).toHaveValue('tm-gl');
+    expect(dialog.getByLabelText('First Monday')).toHaveValue('2027-01-04');
+    expect(dialog.getByRole('status')).toHaveTextContent('1 clash resolved');
+    expect(dialog.getByRole('status')).toHaveTextContent('Shortage 8 h → 0 h');
+    expect(dialog.getByText('40 h → 24 h')).toBeVisible();
+    expect(dialog.getByText('0 h → 16 h')).toBeVisible();
+    expect((await localStorageDAL.portfolio.get())?.settings.capacityPlan).toEqual(portfolio.settings.capacityPlan);
+    await user.click(dialog.getByRole('button', { name: 'Save move' }));
+    expect(await screen.findByText('No staffing clashes')).toBeVisible();
+    expect((await localStorageDAL.portfolio.get())?.settings.capacityPlan?.assignments).toEqual(
+      portfolio.settings.capacityPlan?.assignments.map((record) => record.id === 'mark-test' ? { ...record, personId: 'tm-gl' } : record),
+    );
+  }, 15_000);
+
+  it('browses unbooked weeks and uses the keyboard from a project row to move the whole assignment', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    const timeline = within(screen.getByRole('region', { name: 'Weekly hours' }));
+    await user.click(timeline.getByRole('button', { name: 'Projects' }));
+    const booking = timeline.getByRole('button', { name: /Move Laser-Marking.*Kenji.*Jan 4/ });
+    booking.focus();
+    await user.keyboard('{Enter}');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Move assignment' }, { timeout: 5_000 }));
+    expect(dialog.getByRole('button', { name: 'Save move' })).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText('First Monday'), { target: { value: '2027-02-15' } });
+    expect(dialog.getByText('0 h → 16 h')).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: 'Save move' }));
+    expect(await screen.findByText('No staffing clashes')).toBeVisible();
+    fireEvent.change(timeline.getByLabelText('Go to date'), { target: { value: '2027-02-11' } });
+    expect(timeline.getByRole('columnheader', { name: 'Feb 8, 2027' })).toBeVisible();
+    expect(timeline.getByRole('button', { name: /Move Laser-Marking.*Kenji.*Feb 15/ })).toBeVisible();
+    expect((await localStorageDAL.portfolio.get())?.settings.capacityPlan?.assignments.find((work) => work.id === 'mark-test')?.monday).toBe('2027-02-15');
+  }, 15_000);
+
+  it('refuses a duplicate and a stale move, and offers no move controls to a viewer', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    const timeline = within(screen.getByRole('region', { name: 'Weekly hours' }));
+    await user.click(timeline.getByRole('button', { name: /Move Halogen.*Kenji.*Jan 4/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Move assignment' }, { timeout: 5_000 }));
+    await user.selectOptions(dialog.getByLabelText('Person'), 'tm-ab');
+    expect(dialog.getByText(/already assigned to that project/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Save move' })).toBeDisabled();
+    await user.selectOptions(dialog.getByLabelText('Person'), 'tm-gl');
+    expect(dialog.getByRole('status')).toHaveTextContent('1 new clash');
+    const latest = { ...portfolio, updatedAt: '2030-05-01T00:00:00Z' };
+    window.localStorage.setItem(STORAGE_KEYS.portfolio, JSON.stringify(latest));
+    await user.click(dialog.getByRole('button', { name: 'Save move' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Staffing could not be saved');
+    expect((await localStorageDAL.portfolio.get())?.settings.capacityPlan).toEqual(portfolio.settings.capacityPlan);
+    cleanup();
+    useStore.setState({ viewerRole: 'viewer' });
+    render(<CapacityPlanner />);
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+    expect(document.querySelector('[draggable="true"]')).toBeNull();
+  }, 15_000);
 });

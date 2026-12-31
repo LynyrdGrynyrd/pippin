@@ -50,9 +50,9 @@ export function DecisionEntry({ review, project }: { review: GateReviewRecord; p
 }
 
 /** A day's minutes include decisions from project pages as well as the meeting. */
-export function DecisionMinutes({ projects, reviews }: { projects: PrismProject[]; reviews: GateReviewRecord[] }) {
+export function DecisionMinutes({ projects, reviews, initialDay, onDayChange }: { initialDay?: string; onDayChange?: (date: string) => void; projects: PrismProject[]; reviews: GateReviewRecord[] }) {
   const today = todayIso();
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(initialDay ?? today);
   const dates = [...new Set([today, day, ...reviews.map((review) => review.reviewDate)])].sort().reverse();
   const entries = reviews.filter((review) => review.reviewDate === day).toSorted(byRecorded);
   const byId = new Map(projects.map((project) => [project.id, project]));
@@ -60,7 +60,7 @@ export function DecisionMinutes({ projects, reviews }: { projects: PrismProject[
     <section aria-label="Decision minutes" className="rounded-lg border bg-card px-4 py-3 sm:px-6 print:border-none print:p-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHeader className="mb-0 flex-1" title="Decision minutes" />
-        <select aria-label="Review date" className="h-10 max-w-full rounded-md border bg-background px-2 text-base print:hidden" value={day} onChange={(e) => setDay(e.target.value)}>
+        <select aria-label="Review date" className="h-10 max-w-full rounded-md border bg-background px-2 text-base print:hidden" value={day} onChange={(e) => { setDay(e.target.value); onDayChange?.(e.target.value); }}>
           {dates.map((date) => <option key={date} value={date}>{date === today && 'Today · '}{formatDate(date)}</option>)}
         </select>
       </div>
