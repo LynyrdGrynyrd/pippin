@@ -67,7 +67,7 @@ export function AppSidebar() {
                       <SidebarMenuButton
                         asChild
                         isActive={href === current}
-                        className="data-[active=true]:font-semibold data-[active=true]:ring-1 data-[active=true]:ring-inset data-[active=true]:ring-primary/20"
+                        className="data-[active=true]:font-semibold"
                         // The sheet always shows names; a hidden tooltip there would take the first Escape.
                         {...(isMobile ? {} : { tooltip: title })}
                         aria-label={title}
