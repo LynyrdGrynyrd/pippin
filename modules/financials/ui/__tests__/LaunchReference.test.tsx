@@ -17,10 +17,10 @@ vi.mock('@/modules/financials/model/launch-odds-data', () => {
     questions: [
       { id: 'productType', label: 'Product type', about: 'name', answers: [{ id: '3', label: 'Cosmetics' }, { id: '7', label: 'Machines' }] },
       { id: 'company', label: 'Company', about: 'company', answers: [{ id: 'us-llc', label: 'US LLC' }, { id: 'abroad', label: 'Company abroad' }] },
-      { id: 'filedBefore', label: 'Trademarks filed before', about: 'company', answers: [{ id: '0', label: 'None' }, { id: '5-19', label: '5 to 19' }] },
+      { id: 'filedBefore', label: 'Trademarks filed before', about: 'company', answers: [{ id: '0', label: 'None' }, { id: '5-19', label: '5 to 19' }, { id: '500+', label: '500 or more' }] },
     ],
-    launch: { ...learned, base: 0, filed: [2004, 2010], points: { productType: [Math.log(3), 0], company: [0, -Math.log(3)], filedBefore: [0, 0] } },
-    survival: { ...learned, base: 0, filed: [1994, 2003], points: { productType: [0, Math.log(3)], company: [0, 0], filedBefore: [0, 0] } },
+    launch: { ...learned, base: 0, filed: [2004, 2010], points: { productType: [Math.log(3), 0], company: [0, -Math.log(3)], filedBefore: [0, 0, 0] } },
+    survival: { ...learned, base: 0, filed: [1994, 2003], points: { productType: [0, Math.log(3)], company: [0, 0], filedBefore: [0, 0, 0] } },
     counted: [['3', '5-19', 4809, 2247], ['7', '5-19', 29, 20]],
     described: { words: { cream: [-110, 0] }, same: {} },
   };
@@ -107,6 +107,14 @@ describe('Names like this one', () => {
     expect(shown).toHaveTextContent('Of names the US trademark office allowed. It counts names put to use, not products that made money.');
     expect(within(shown).getByRole('link', { name: 'How accurate is this?' })).toHaveAttribute('href', '/methodology/launch-odds');
     expect(within(shown).queryByRole('button', { name: /^Use/ })).toBeNull();
+  });
+
+  it('says so where the odds were far off when they were tested', async () => {
+    const { unmount } = show(projectWith(reference({ answers: { ...ANSWERS, filedBefore: '500+' } })));
+    expect(await block()).toHaveTextContent('(all names: 50%)When tested, this was about 10 points too low for companies with 500 or more earlier filings');
+    unmount();
+    show(projectWith(reference()));
+    expect(await block()).not.toHaveTextContent('When tested');
   });
 
   it('starts the questions about the company from the latest answers in the portfolio, and only those', async () => {

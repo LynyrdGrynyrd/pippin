@@ -16,6 +16,8 @@ const year = z.int().min(1980).max(2100);
 
 /** The squared error of another way to give odds, and the share of it that these odds take away; below 0 they add to it. */
 const ComparisonSchema = z.strictObject({ brier: share, gain: z.number().max(1), range: z.tuple([z.number(), z.number()]) });
+/** Another model, with what happened to the tenth it gave the worst odds and the tenth it gave the best. */
+const RivalSchema = ComparisonSchema.extend({ ends: z.tuple([share, share]) });
 
 /** Names filed in some years and scored together. */
 const PeriodSchema = z.strictObject({
@@ -24,9 +26,15 @@ const PeriodSchema = z.strictObject({
   names: count,
   /** Names left out because the office had not decided on them yet. */
   undecided: count.exactOptional(),
+  /** Whether the odds keep less error than the averages from their own names however those end. */
+  aheadEitherWay: z.boolean().exactOptional(),
+  /** The same scores with a name registered without proof of use counted as launched. */
+  countingRegistered: z.strictObject({ observed: share, gainOnProductType: z.number().max(1) }).exactOptional(),
   /** The mean of the odds, and the share that got there. */
   forecast: share,
   observed: share,
+  /** Cases split off another after filing, scored with the rest: nearly all reach the market, and nobody could know on the filing day. */
+  splitOff: z.strictObject({ names: count, observed: share, without: z.strictObject({ forecast: share, observed: share }) }).exactOptional(),
   brier: share,
   /** The share of earlier names that got there, the plain average. */
   plainAverage: share,
@@ -36,8 +44,14 @@ const PeriodSchema = z.strictObject({
   against: z.strictObject({
     average: ComparisonSchema,
     productType: ComparisonSchema,
-    /** A rebuild of an earlier trial; the development scores have none. */
-    earlierTrial: ComparisonSchema.exactOptional(),
+    // The development scores have none of these.
+    /** The average by product type of the very names these odds were learned on. */
+    sameNames: ComparisonSchema.exactOptional(),
+    /** A model of every usable fact in the files, too many to ask for. */
+    fuller: RivalSchema.exactOptional(),
+    /** A rebuild of an earlier trial, and the same with two facts that the file rewrites after a launch. */
+    earlierTrial: RivalSchema.exactOptional(),
+    earlierTrialWithFlags: RivalSchema.exactOptional(),
   }),
   /** The names in tenths, from the lowest odds to the highest. */
   tenths: z.array(z.strictObject({ names: count, forecast: share, observed: share })),
@@ -54,8 +68,11 @@ const GroupSchema = z.strictObject({
 
 const TargetSchema = z.strictObject({
   periods: z.array(PeriodSchema),
-  groups: z.strictObject({ productType: z.array(GroupSchema), filedBefore: z.array(GroupSchema), yearFiled: z.array(GroupSchema) }),
+  groups: z.strictObject({ productType: z.array(GroupSchema), filedBefore: z.array(GroupSchema), where: z.array(GroupSchema), yearFiled: z.array(GroupSchema) }),
 });
+
+/** Names looked up on the web: how many there were, and how many the files say reached the market. */
+const LookedUpSchema = z.strictObject({ names: count, launched: count });
 
 const AverageSchema = z.strictObject({ cases: count, rate: share, years: z.tuple([year, year]) });
 
@@ -66,6 +83,8 @@ export const LaunchOddsAccuracySchema = z.strictObject({
   survival: TargetSchema,
   /** Of all the names filed in some years: the shares allowed, then put to use, then still registered 7.5 years later. */
   steps: z.strictObject({ filed: z.array(year).min(1), names: count, allowed: share, launched: share, stayed: share }),
+  /** Scored names looked up on the web by someone who did not know what became of the filing. */
+  traced: z.strictObject({ names: count, filed: z.array(year).min(1), onSale: LookedUpSchema, notFound: LookedUpSchema }),
   /** Two weaker sources, shown as one average each. */
   averages: z.strictObject({ chemicals: AverageSchema, awards: AverageSchema }),
 });
@@ -123,17 +142,31 @@ export const noBetter = ({ gainOnAverage, gainOnProductType }: OddsGroup) => Mat
 /** How many product types a table lists for missing by most. */
 export const LARGEST_MISSES = 5;
 
-/** The groups that miss by most, and every one an average does as well for; the largest miss first. */
+const ENOUGH_NAMES = 500;
+
+/** Off by more than 5 points on 500 names or more, which is more than chance. `level` is the miss of all names together, taken out first. */
+export const farOff = ({ names, forecast, observed }: OddsGroup, level = 0) => names >= ENOUGH_NAMES && Math.abs(observed - forecast - level) > 0.05;
+
+/** The groups that miss by most, every one far off and every one an average does as well for; the largest miss first. */
 export function weakGroups(groups: readonly OddsGroup[]): OddsGroup[] {
   const byMiss = groups.toSorted((a, b) => Math.abs(b.observed - b.forecast) - Math.abs(a.observed - a.forecast));
-  return byMiss.filter((group, i) => i < LARGEST_MISSES || noBetter(group));
+  return byMiss.filter((group, i) => i < LARGEST_MISSES || farOff(group) || noBetter(group));
+}
+
+/** How far the odds missed all the names of some groups together, as a share: above 0 they were too low. */
+export function overallMiss(groups: readonly OddsGroup[]): number {
+  const names = groups.reduce((sum, group) => sum + group.names, 0);
+  return names === 0 ? 0 : groups.reduce((sum, { names: n, forecast, observed }) => sum + n * (observed - forecast), 0) / names;
 }
 
 /** The finding of a "Where it fails" table. `subject` is what was forecast: "Launch". */
 export function weakTitle(subject: string, groups: readonly OddsGroup[]): string {
-  const [furthest] = weakGroups(groups);
+  const weak = weakGroups(groups);
+  // A handful of names can be far off by chance.
+  const furthest = weak.find(({ names }) => names >= ENOUGH_NAMES) ?? weak[0];
   if (!furthest) return NO_SCORES;
   const level = groups.filter(noBetter).length;
   const label = furthest.label.charAt(0).toLowerCase() + furthest.label.slice(1);
-  return `${subject}: no better than an average for ${level} of ${groups.length} product types, and furthest off for ${label}`;
+  const against = level === 0 ? 'better than both averages for every product type' : `no better than an average for ${level} of ${groups.length} product types`;
+  return `${subject}: ${against}, and furthest off for ${label}`;
 }

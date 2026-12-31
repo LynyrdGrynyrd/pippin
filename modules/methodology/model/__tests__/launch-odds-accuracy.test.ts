@@ -1,15 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LAUNCH_MISSES, type LaunchOddsTable } from '@/modules/financials/model';
 import scores from '../launch-odds-accuracy.json';
 import {
   errorAgainst,
   errorTitle,
+  farOff,
   LAUNCH_ODDS_ACCURACY,
   LaunchOddsAccuracySchema,
   missText,
   NO_SCORES,
+  overallMiss,
   tenthsTitle,
   weakGroups,
   weakTitle,
+  wholePercent,
   yearsText,
   type OddsGroup,
 } from '../launch-odds-accuracy';
@@ -39,12 +45,34 @@ describe('launch-odds-accuracy.json', () => {
       for (const other of Object.values(against)) expect(1 - brier / other.brier).toBeCloseTo(other.gain, 3);
     }
     expect(groups.yearFiled.map(({ label }) => Number(label))).toEqual(periods.flatMap(({ filed }) => filed).toSorted((a, b) => a - b));
-    for (const key of ['filedBefore', 'yearFiled'] as const) {
+    for (const key of ['filedBefore', 'where', 'yearFiled'] as const) {
       expect(groups[key].reduce((sum, { names }) => sum + names, 0)).toBe(all);
     }
     // Certification marks have no product type.
     expect(groups.productType).toHaveLength(45);
     expect(groups.productType.reduce((sum, { names }) => sum + names, 0)).toBeLessThanOrEqual(all);
+  });
+});
+
+describe('the misses shown beside the odds', () => {
+  it('are the groups the scoring found 10 points off or more, on 500 names or more', () => {
+    const table = join(__dirname, '..', '..', '..', 'financials', 'model', 'launch-odds-table.json');
+    const { questions } = JSON.parse(readFileSync(table, 'utf8')) as Pick<LaunchOddsTable, 'questions'>;
+    const found = (['launch', 'survival'] as const).flatMap((outcome) =>
+      (['filedBefore', 'productType'] as const).flatMap((question) =>
+        LAUNCH_ODDS_ACCURACY[outcome].groups[question]
+          .map((g) => ({ g, miss: wholePercent(g.observed) - wholePercent(g.forecast) }))
+          .filter(({ g, miss }) => g.names >= 500 && Math.abs(miss) >= 10)
+          .map(({ g, miss }) => ({
+            outcome,
+            question,
+            answer: questions.find(({ id }) => id === question)?.answers.find(({ label }) => label === g.label)?.id,
+            points: Math.abs(miss),
+            way: miss > 0 ? 'low' : 'high',
+          })),
+      ),
+    );
+    expect(LAUNCH_MISSES).toEqual(found);
   });
 });
 
@@ -85,6 +113,19 @@ describe('what the page says of the scores', () => {
     ];
     expect(weakGroups(groups).map(({ label }) => label)).toEqual(['Off 9', 'Off 6', 'Off 5', 'Off 4', 'Off 3', 'Worse', 'Level']);
     expect(weakTitle('Launch', groups)).toBe('Launch: no better than an average for 2 of 8 product types, and furthest off for off 9');
+    expect(weakTitle('Launch', [group('Close', 0.5, 0.51), { ...group('Few', 0.5, 0.8), names: 80 }])).toBe(
+      'Launch: better than both averages for every product type, and furthest off for close',
+    );
     expect(weakTitle('Launch', [])).toBe(NO_SCORES);
+  });
+
+  it('lists every product type off by more than 5 points on enough names', () => {
+    const far = Array.from({ length: 7 }, (_, i) => group(`Off ${i}`, 0.5, 0.6 + i / 100));
+    const few = { ...group('Few names', 0.5, 0.58), names: 400 };
+    expect(weakGroups([...far, few, group('Off by 5', 0.5, 0.54)])).toHaveLength(7);
+    // Every one of them 10 points low or more is mostly one miss: the odds as a whole were too low.
+    expect(overallMiss(far)).toBeCloseTo(0.13);
+    expect(far.filter((g) => farOff(g, overallMiss(far)))).toHaveLength(0);
+    expect(overallMiss([])).toBe(0);
   });
 });

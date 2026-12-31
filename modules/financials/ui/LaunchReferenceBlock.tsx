@@ -24,7 +24,7 @@ export function LaunchReferenceBlock({ reference, opener, autoFocus, onChange, o
     <div className="flex break-inside-avoid flex-col gap-3 rounded-lg border p-4">
       <h3 className="text-sm font-semibold">{LAUNCH_REFERENCE_TEXT.title}</h3>
       <div>
-        <LaunchOdds odds={launchOdds(LAUNCH_ODDS, reference)} />
+        <LaunchOdds odds={launchOdds(LAUNCH_ODDS, reference)} answers={reference.answers} />
       </div>
       {missing.length > 0 && <p className="text-sm">Not answered: {missing.join(', ')}</p>}
       {counted && <p className="text-sm text-muted-foreground">{counted}</p>}

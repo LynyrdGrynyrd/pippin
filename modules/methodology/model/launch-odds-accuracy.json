@@ -1,513 +1,755 @@
 {
- "status": "development",
+ "status": "final",
  "launch": {
   "periods": [
    {
-    "set": "dev_launch_2016",
+    "set": "test_a",
     "filed": [
-     2016,
-     2017
+     2018,
+     2019
     ],
-    "names": 297309,
-    "forecast": 0.49997,
-    "observed": 0.53902,
-    "brier": 0.238223,
-    "plainAverage": 0.50313,
-    "rankedRight": 0.62368,
-    "rankedRightByProductType": 0.54005,
+    "names": 322587,
+    "forecast": 0.5325,
+    "observed": 0.52624,
+    "brier": 0.236553,
+    "plainAverage": 0.51467,
+    "rankedRight": 0.6283,
+    "rankedRightByProductType": 0.54445,
     "against": {
      "average": {
-      "brier": 0.249766,
-      "gain": 0.04622,
+      "brier": 0.249445,
+      "gain": 0.05168,
       "range": [
-       0.04444,
-       0.04769
+       0.04888,
+       0.055
       ]
      },
      "productType": {
-      "brier": 0.248421,
-      "gain": 0.04105,
+      "brier": 0.247859,
+      "gain": 0.04561,
       "range": [
-       0.03957,
-       0.04239
+       0.04318,
+       0.04859
+      ]
+     },
+     "sameNames": {
+      "brier": 0.247596,
+      "gain": 0.0446,
+      "range": [
+       0.04154,
+       0.04751
+      ]
+     },
+     "fuller": {
+      "brier": 0.231323,
+      "gain": -0.02261,
+      "range": [
+       -0.02497,
+       -0.02073
+      ],
+      "ends": [
+       0.27143,
+       0.73653
+      ]
+     },
+     "earlierTrial": {
+      "brier": 0.242349,
+      "gain": 0.02391,
+      "range": [
+       0.02174,
+       0.02654
+      ],
+      "ends": [
+       0.36743,
+       0.67701
+      ]
+     },
+     "earlierTrialWithFlags": {
+      "brier": 0.240348,
+      "gain": 0.01579,
+      "range": [
+       0.01314,
+       0.01843
+      ],
+      "ends": [
+       0.32912,
+       0.6825
       ]
      }
     },
     "tenths": [
      {
-      "names": 29731,
-      "forecast": 0.28833,
-      "observed": 0.32895
+      "names": 32259,
+      "forecast": 0.31198,
+      "observed": 0.31566
      },
      {
-      "names": 29731,
-      "forecast": 0.37016,
-      "observed": 0.41896
+      "names": 32259,
+      "forecast": 0.40797,
+      "observed": 0.40128
      },
      {
-      "names": 29731,
-      "forecast": 0.41861,
-      "observed": 0.46177
+      "names": 32259,
+      "forecast": 0.45304,
+      "observed": 0.44688
      },
      {
-      "names": 29731,
-      "forecast": 0.45815,
-      "observed": 0.50462
+      "names": 32258,
+      "forecast": 0.49104,
+      "observed": 0.48518
      },
      {
-      "names": 29731,
-      "forecast": 0.49275,
-      "observed": 0.53584
+      "names": 32259,
+      "forecast": 0.52404,
+      "observed": 0.52534
      },
      {
-      "names": 29731,
-      "forecast": 0.52573,
-      "observed": 0.57004
+      "names": 32259,
+      "forecast": 0.55411,
+      "observed": 0.54952
      },
      {
-      "names": 29731,
-      "forecast": 0.55517,
-      "observed": 0.59954
+      "names": 32258,
+      "forecast": 0.58389,
+      "observed": 0.58296
      },
      {
-      "names": 29731,
-      "forecast": 0.58474,
-      "observed": 0.62342
+      "names": 32259,
+      "forecast": 0.61612,
+      "observed": 0.60969
      },
      {
-      "names": 29731,
-      "forecast": 0.62267,
-      "observed": 0.65353
+      "names": 32259,
+      "forecast": 0.65611,
+      "observed": 0.64463
      },
      {
-      "names": 29730,
-      "forecast": 0.68338,
-      "observed": 0.69351
+      "names": 32258,
+      "forecast": 0.72667,
+      "observed": 0.70128
      }
-    ]
+    ],
+    "undecided": 410,
+    "splitOff": {
+     "names": 7476,
+     "observed": 0.91439,
+     "without": {
+      "forecast": 0.53228,
+      "observed": 0.51703
+     }
+    },
+    "aheadEitherWay": true,
+    "countingRegistered": {
+     "observed": 0.53258,
+     "gainOnProductType": 0.04699
+    }
+   },
+   {
+    "set": "test_b",
+    "filed": [
+     2020,
+     2021
+    ],
+    "names": 355762,
+    "forecast": 0.53252,
+    "observed": 0.50673,
+    "brier": 0.238665,
+    "plainAverage": 0.51467,
+    "rankedRight": 0.623,
+    "rankedRightByProductType": 0.54593,
+    "against": {
+     "average": {
+      "brier": 0.250018,
+      "gain": 0.04541,
+      "range": [
+       0.04272,
+       0.04909
+      ]
+     },
+     "productType": {
+      "brier": 0.248439,
+      "gain": 0.03934,
+      "range": [
+       0.03691,
+       0.04256
+      ]
+     },
+     "sameNames": {
+      "brier": 0.248701,
+      "gain": 0.04036,
+      "range": [
+       0.03799,
+       0.04277
+      ]
+     },
+     "fuller": {
+      "brier": 0.233546,
+      "gain": -0.02192,
+      "range": [
+       -0.02382,
+       -0.02011
+      ],
+      "ends": [
+       0.26759,
+       0.72791
+      ]
+     },
+     "earlierTrial": {
+      "brier": 0.242718,
+      "gain": 0.0167,
+      "range": [
+       0.01434,
+       0.01925
+      ],
+      "ends": [
+       0.36265,
+       0.67144
+      ]
+     },
+     "earlierTrialWithFlags": {
+      "brier": 0.240328,
+      "gain": 0.00692,
+      "range": [
+       0.00426,
+       0.00976
+      ],
+      "ends": [
+       0.31492,
+       0.67557
+      ]
+     }
+    },
+    "tenths": [
+     {
+      "names": 35577,
+      "forecast": 0.31653,
+      "observed": 0.31082
+     },
+     {
+      "names": 35576,
+      "forecast": 0.4099,
+      "observed": 0.38787
+     },
+     {
+      "names": 35576,
+      "forecast": 0.45359,
+      "observed": 0.43389
+     },
+     {
+      "names": 35576,
+      "forecast": 0.49134,
+      "observed": 0.4661
+     },
+     {
+      "names": 35576,
+      "forecast": 0.524,
+      "observed": 0.49803
+     },
+     {
+      "names": 35577,
+      "forecast": 0.55369,
+      "observed": 0.52686
+     },
+     {
+      "names": 35576,
+      "forecast": 0.58296,
+      "observed": 0.55239
+     },
+     {
+      "names": 35576,
+      "forecast": 0.61459,
+      "observed": 0.57882
+     },
+     {
+      "names": 35576,
+      "forecast": 0.65395,
+      "observed": 0.62598
+     },
+     {
+      "names": 35576,
+      "forecast": 0.72467,
+      "observed": 0.68656
+     }
+    ],
+    "undecided": 3457,
+    "splitOff": {
+     "names": 7431,
+     "observed": 0.92087,
+     "without": {
+      "forecast": 0.53215,
+      "observed": 0.4979
+     }
+    },
+    "aheadEitherWay": true,
+    "countingRegistered": {
+     "observed": 0.51177,
+     "gainOnProductType": 0.04049
+    }
    }
   ],
   "groups": {
    "productType": [
     {
      "label": "Chemicals for industry",
-     "names": 4236,
-     "forecast": 0.53813,
-     "observed": 0.55689,
-     "gainOnAverage": 0.03823,
-     "gainOnProductType": 0.02844
+     "names": 9808,
+     "forecast": 0.53757,
+     "observed": 0.52437,
+     "gainOnAverage": 0.05125,
+     "gainOnProductType": 0.0509
     },
     {
      "label": "Paints and coatings",
-     "names": 834,
-     "forecast": 0.58505,
-     "observed": 0.59832,
-     "gainOnAverage": 0.04152,
-     "gainOnProductType": 0.00691
+     "names": 1780,
+     "forecast": 0.60823,
+     "observed": 0.58427,
+     "gainOnAverage": 0.07078,
+     "gainOnProductType": 0.05226
     },
     {
      "label": "Cosmetics and cleaning products",
-     "names": 13514,
-     "forecast": 0.487,
-     "observed": 0.53974,
-     "gainOnAverage": 0.00437,
-     "gainOnProductType": 0.01053
+     "names": 35256,
+     "forecast": 0.52228,
+     "observed": 0.51092,
+     "gainOnAverage": 0.01726,
+     "gainOnProductType": 0.01794
     },
     {
      "label": "Lubricants and fuels",
-     "names": 1076,
-     "forecast": 0.457,
-     "observed": 0.54926,
-     "gainOnAverage": 0.02655,
-     "gainOnProductType": 0.03916
+     "names": 2929,
+     "forecast": 0.50721,
+     "observed": 0.50837,
+     "gainOnAverage": 0.05126,
+     "gainOnProductType": 0.05353
     },
     {
      "label": "Pharmaceuticals and supplements",
-     "names": 15390,
-     "forecast": 0.37907,
-     "observed": 0.41365,
-     "gainOnAverage": 0.10639,
-     "gainOnProductType": 0.08054
+     "names": 36656,
+     "forecast": 0.43262,
+     "observed": 0.41229,
+     "gainOnAverage": 0.13022,
+     "gainOnProductType": 0.09586
     },
     {
      "label": "Metal goods",
-     "names": 2698,
-     "forecast": 0.57909,
-     "observed": 0.60675,
-     "gainOnAverage": 0.07508,
-     "gainOnProductType": 0.03733
+     "names": 5611,
+     "forecast": 0.62044,
+     "observed": 0.58385,
+     "gainOnAverage": 0.06109,
+     "gainOnProductType": 0.0426
     },
     {
      "label": "Machines",
-     "names": 4122,
-     "forecast": 0.60158,
-     "observed": 0.60626,
-     "gainOnAverage": 0.0862,
-     "gainOnProductType": 0.04551
+     "names": 8885,
+     "forecast": 0.61995,
+     "observed": 0.57614,
+     "gainOnAverage": 0.06058,
+     "gainOnProductType": 0.04907
     },
     {
      "label": "Hand tools",
-     "names": 1982,
-     "forecast": 0.57355,
-     "observed": 0.58577,
-     "gainOnAverage": 0.06905,
-     "gainOnProductType": 0.04286
+     "names": 4687,
+     "forecast": 0.60615,
+     "observed": 0.58481,
+     "gainOnAverage": 0.05327,
+     "gainOnProductType": 0.0341
     },
     {
      "label": "Electronics, software and instruments",
-     "names": 41276,
-     "forecast": 0.50602,
-     "observed": 0.52418,
-     "gainOnAverage": 0.03493,
-     "gainOnProductType": 0.03466
+     "names": 84450,
+     "forecast": 0.52201,
+     "observed": 0.49072,
+     "gainOnAverage": 0.03574,
+     "gainOnProductType": 0.03507
     },
     {
      "label": "Medical devices",
-     "names": 6307,
-     "forecast": 0.51589,
-     "observed": 0.53464,
-     "gainOnAverage": 0.03951,
-     "gainOnProductType": 0.0362
+     "names": 16025,
+     "forecast": 0.54508,
+     "observed": 0.50658,
+     "gainOnAverage": 0.02522,
+     "gainOnProductType": 0.02649
     },
     {
      "label": "Lighting, heating and cooking appliances",
-     "names": 5075,
-     "forecast": 0.59294,
-     "observed": 0.62956,
-     "gainOnAverage": 0.10554,
-     "gainOnProductType": 0.05122
+     "names": 11344,
+     "forecast": 0.6134,
+     "observed": 0.59846,
+     "gainOnAverage": 0.07843,
+     "gainOnProductType": 0.05165
     },
     {
      "label": "Vehicles",
-     "names": 3776,
-     "forecast": 0.54254,
-     "observed": 0.56197,
-     "gainOnAverage": 0.06835,
-     "gainOnProductType": 0.05895
+     "names": 7854,
+     "forecast": 0.56218,
+     "observed": 0.54087,
+     "gainOnAverage": 0.05214,
+     "gainOnProductType": 0.04958
     },
     {
      "label": "Firearms and fireworks",
-     "names": 988,
-     "forecast": 0.63727,
-     "observed": 0.66194,
-     "gainOnAverage": 0.11825,
-     "gainOnProductType": 0.01892
+     "names": 1928,
+     "forecast": 0.65774,
+     "observed": 0.61307,
+     "gainOnAverage": 0.06576,
+     "gainOnProductType": 0.03006
     },
     {
      "label": "Jewelry and watches",
-     "names": 3831,
-     "forecast": 0.46393,
-     "observed": 0.54973,
-     "gainOnAverage": 0.02526,
-     "gainOnProductType": 0.04149
+     "names": 7795,
+     "forecast": 0.52341,
+     "observed": 0.52778,
+     "gainOnAverage": 0.03668,
+     "gainOnProductType": 0.04153
     },
     {
      "label": "Musical instruments",
-     "names": 379,
-     "forecast": 0.58533,
-     "observed": 0.65963,
-     "gainOnAverage": 0.09546,
-     "gainOnProductType": 0.01759
+     "names": 796,
+     "forecast": 0.61097,
+     "observed": 0.64447,
+     "gainOnAverage": 0.13207,
+     "gainOnProductType": 0.07302
     },
     {
      "label": "Paper goods and printed matter",
-     "names": 8911,
-     "forecast": 0.46572,
-     "observed": 0.50443,
-     "gainOnAverage": 0.04184,
-     "gainOnProductType": 0.04508
+     "names": 19823,
+     "forecast": 0.49039,
+     "observed": 0.49856,
+     "gainOnAverage": 0.04871,
+     "gainOnProductType": 0.04853
     },
     {
      "label": "Rubber and plastic materials",
-     "names": 1018,
-     "forecast": 0.61292,
-     "observed": 0.64047,
-     "gainOnAverage": 0.09467,
-     "gainOnProductType": 0.02699
+     "names": 1986,
+     "forecast": 0.62421,
+     "observed": 0.62035,
+     "gainOnAverage": 0.07187,
+     "gainOnProductType": 0.0303
     },
     {
      "label": "Leather goods and bags",
-     "names": 4367,
-     "forecast": 0.45776,
-     "observed": 0.53263,
-     "gainOnAverage": 0.01581,
-     "gainOnProductType": 0.03053
+     "names": 9682,
+     "forecast": 0.5051,
+     "observed": 0.50217,
+     "gainOnAverage": 0.04831,
+     "gainOnProductType": 0.05051
     },
     {
      "label": "Building materials",
-     "names": 1873,
-     "forecast": 0.62321,
-     "observed": 0.63267,
-     "gainOnAverage": 0.09706,
-     "gainOnProductType": 0.03351
+     "names": 3594,
+     "forecast": 0.65255,
+     "observed": 0.61157,
+     "gainOnAverage": 0.04802,
+     "gainOnProductType": 0.01102
     },
     {
      "label": "Furniture",
-     "names": 4924,
-     "forecast": 0.51335,
-     "observed": 0.57108,
-     "gainOnAverage": 0.04947,
-     "gainOnProductType": 0.04359
+     "names": 11087,
+     "forecast": 0.55957,
+     "observed": 0.5685,
+     "gainOnAverage": 0.06406,
+     "gainOnProductType": 0.05704
     },
     {
      "label": "Housewares and glass",
-     "names": 5307,
-     "forecast": 0.49436,
-     "observed": 0.5602,
-     "gainOnAverage": 0.03498,
-     "gainOnProductType": 0.04062
+     "names": 14677,
+     "forecast": 0.54506,
+     "observed": 0.5482,
+     "gainOnAverage": 0.03701,
+     "gainOnProductType": 0.03797
     },
     {
      "label": "Ropes, tents and sacks",
-     "names": 515,
-     "forecast": 0.57263,
-     "observed": 0.58641,
-     "gainOnAverage": 0.09863,
-     "gainOnProductType": 0.07327
+     "names": 1146,
+     "forecast": 0.60321,
+     "observed": 0.57679,
+     "gainOnAverage": 0.07233,
+     "gainOnProductType": 0.06007
     },
     {
      "label": "Yarns and threads",
-     "names": 121,
-     "forecast": 0.60928,
-     "observed": 0.65289,
-     "gainOnAverage": 0.09366,
-     "gainOnProductType": 0.00727
+     "names": 227,
+     "forecast": 0.64849,
+     "observed": 0.53745,
+     "gainOnAverage": 0.0306,
+     "gainOnProductType": 0.12263
     },
     {
      "label": "Fabrics and bedding",
-     "names": 2316,
-     "forecast": 0.45637,
-     "observed": 0.57772,
-     "gainOnAverage": 0.01276,
-     "gainOnProductType": 0.03774
+     "names": 5100,
+     "forecast": 0.52007,
+     "observed": 0.55196,
+     "gainOnAverage": 0.04801,
+     "gainOnProductType": 0.06445
     },
     {
      "label": "Clothing and shoes",
-     "names": 28933,
-     "forecast": 0.43639,
-     "observed": 0.49051,
-     "gainOnAverage": 0.04301,
-     "gainOnProductType": 0.04696
+     "names": 69582,
+     "forecast": 0.48153,
+     "observed": 0.46063,
+     "gainOnAverage": 0.04004,
+     "gainOnProductType": 0.02938
     },
     {
      "label": "Lace, buttons and trims",
-     "names": 897,
-     "forecast": 0.48981,
-     "observed": 0.57079,
-     "gainOnAverage": 0.04994,
-     "gainOnProductType": 0.06624
+     "names": 1917,
+     "forecast": 0.55247,
+     "observed": 0.55973,
+     "gainOnAverage": 0.06178,
+     "gainOnProductType": 0.07064
     },
     {
      "label": "Carpets and wall coverings",
-     "names": 688,
-     "forecast": 0.54768,
-     "observed": 0.62209,
-     "gainOnAverage": 0.10175,
-     "gainOnProductType": 0.06413
+     "names": 1593,
+     "forecast": 0.58788,
+     "observed": 0.57815,
+     "gainOnAverage": 0.06527,
+     "gainOnProductType": 0.05006
     },
     {
      "label": "Toys, games and sporting goods",
-     "names": 9936,
-     "forecast": 0.49247,
-     "observed": 0.55707,
-     "gainOnAverage": 0.01819,
-     "gainOnProductType": 0.02283
+     "names": 21122,
+     "forecast": 0.54184,
+     "observed": 0.55714,
+     "gainOnAverage": 0.04387,
+     "gainOnProductType": 0.04188
     },
     {
      "label": "Meat, dairy and prepared foods",
-     "names": 6154,
-     "forecast": 0.49071,
-     "observed": 0.49756,
-     "gainOnAverage": 0.02984,
-     "gainOnProductType": 0.02978
+     "names": 12720,
+     "forecast": 0.51236,
+     "observed": 0.49001,
+     "gainOnAverage": 0.03703,
+     "gainOnProductType": 0.03501
     },
     {
      "label": "Coffee, flour, bakery and snacks",
-     "names": 7783,
-     "forecast": 0.5083,
-     "observed": 0.553,
-     "gainOnAverage": 0.0331,
-     "gainOnProductType": 0.03227
+     "names": 17069,
+     "forecast": 0.53807,
+     "observed": 0.53289,
+     "gainOnAverage": 0.03952,
+     "gainOnProductType": 0.03857
     },
     {
      "label": "Fresh produce, seeds and pet food",
-     "names": 2552,
-     "forecast": 0.57888,
-     "observed": 0.6058,
-     "gainOnAverage": 0.07402,
-     "gainOnProductType": 0.03881
+     "names": 5598,
+     "forecast": 0.60604,
+     "observed": 0.58556,
+     "gainOnAverage": 0.04503,
+     "gainOnProductType": 0.02562
     },
     {
      "label": "Beer, juice and soft drinks",
-     "names": 6631,
-     "forecast": 0.41732,
-     "observed": 0.55437,
-     "gainOnAverage": -0.03957,
-     "gainOnProductType": 0.02831
+     "names": 11145,
+     "forecast": 0.5128,
+     "observed": 0.49224,
+     "gainOnAverage": 0.05814,
+     "gainOnProductType": 0.06494
     },
     {
      "label": "Wine and spirits",
-     "names": 7654,
-     "forecast": 0.51732,
-     "observed": 0.51307,
-     "gainOnAverage": 0.05422,
-     "gainOnProductType": 0.05459
+     "names": 18072,
+     "forecast": 0.50793,
+     "observed": 0.49009,
+     "gainOnAverage": 0.05528,
+     "gainOnProductType": 0.05383
     },
     {
      "label": "Tobacco and vaping",
-     "names": 1729,
-     "forecast": 0.4739,
-     "observed": 0.50492,
-     "gainOnAverage": -0.07914,
-     "gainOnProductType": -0.07912
+     "names": 4389,
+     "forecast": 0.53753,
+     "observed": 0.45865,
+     "gainOnAverage": 0.02411,
+     "gainOnProductType": 0.0385
     },
     {
      "label": "Advertising and retail services",
-     "names": 24966,
-     "forecast": 0.52937,
-     "observed": 0.55868,
-     "gainOnAverage": 0.05397,
-     "gainOnProductType": 0.04608
+     "names": 59296,
+     "forecast": 0.5538,
+     "observed": 0.53597,
+     "gainOnAverage": 0.04112,
+     "gainOnProductType": 0.03956
     },
     {
      "label": "Finance, insurance and real estate",
-     "names": 9719,
-     "forecast": 0.57421,
-     "observed": 0.6049,
-     "gainOnAverage": 0.08736,
-     "gainOnProductType": 0.05217
+     "names": 23308,
+     "forecast": 0.61329,
+     "observed": 0.588,
+     "gainOnAverage": 0.06513,
+     "gainOnProductType": 0.04452
     },
     {
      "label": "Construction and repair",
-     "names": 2551,
-     "forecast": 0.56728,
-     "observed": 0.61231,
-     "gainOnAverage": 0.08833,
-     "gainOnProductType": 0.05099
+     "names": 6215,
+     "forecast": 0.62012,
+     "observed": 0.58616,
+     "gainOnAverage": 0.04216,
+     "gainOnProductType": 0.02244
     },
     {
      "label": "Telecommunications",
-     "names": 2092,
-     "forecast": 0.47449,
-     "observed": 0.50143,
-     "gainOnAverage": 0.04297,
-     "gainOnProductType": 0.04514
+     "names": 4462,
+     "forecast": 0.48406,
+     "observed": 0.4861,
+     "gainOnAverage": 0.05012,
+     "gainOnProductType": 0.04891
     },
     {
      "label": "Transport and storage",
-     "names": 2010,
-     "forecast": 0.53307,
-     "observed": 0.53085,
-     "gainOnAverage": 0.06868,
-     "gainOnProductType": 0.06647
+     "names": 4837,
+     "forecast": 0.55358,
+     "observed": 0.51581,
+     "gainOnAverage": 0.03494,
+     "gainOnProductType": 0.04271
     },
     {
      "label": "Material treatment and manufacturing",
-     "names": 1321,
-     "forecast": 0.4913,
-     "observed": 0.54201,
-     "gainOnAverage": 0.07391,
-     "gainOnProductType": 0.08229
+     "names": 3509,
+     "forecast": 0.5104,
+     "observed": 0.49046,
+     "gainOnAverage": 0.09009,
+     "gainOnProductType": 0.08799
     },
     {
      "label": "Education and entertainment",
-     "names": 20634,
-     "forecast": 0.49114,
-     "observed": 0.54536,
-     "gainOnAverage": 0.03678,
-     "gainOnProductType": 0.04052
+     "names": 49526,
+     "forecast": 0.52753,
+     "observed": 0.52666,
+     "gainOnAverage": 0.04168,
+     "gainOnProductType": 0.04188
     },
     {
      "label": "Software services and research",
-     "names": 10872,
-     "forecast": 0.56282,
-     "observed": 0.58885,
-     "gainOnAverage": 0.06849,
-     "gainOnProductType": 0.0455
+     "names": 27258,
+     "forecast": 0.58795,
+     "observed": 0.57025,
+     "gainOnAverage": 0.0523,
+     "gainOnProductType": 0.04051
     },
     {
      "label": "Restaurants and hotels",
-     "names": 7097,
-     "forecast": 0.48805,
-     "observed": 0.53036,
-     "gainOnAverage": 0.03165,
-     "gainOnProductType": 0.03702
+     "names": 14280,
+     "forecast": 0.51055,
+     "observed": 0.50413,
+     "gainOnAverage": 0.0333,
+     "gainOnProductType": 0.03291
     },
     {
      "label": "Medical, beauty and farm services",
-     "names": 5031,
-     "forecast": 0.55889,
-     "observed": 0.57802,
-     "gainOnAverage": 0.06864,
-     "gainOnProductType": 0.04845
+     "names": 12244,
+     "forecast": 0.58858,
+     "observed": 0.55995,
+     "gainOnAverage": 0.04234,
+     "gainOnProductType": 0.03496
     },
     {
      "label": "Legal, security and personal services",
-     "names": 2783,
-     "forecast": 0.48844,
-     "observed": 0.53791,
-     "gainOnAverage": 0.05819,
-     "gainOnProductType": 0.06493
+     "names": 6044,
+     "forecast": 0.52812,
+     "observed": 0.51059,
+     "gainOnAverage": 0.07291,
+     "gainOnProductType": 0.07337
     }
    ],
    "filedBefore": [
     {
      "label": "None",
-     "names": 113669,
-     "forecast": 0.48088,
-     "observed": 0.52929,
-     "gainOnAverage": 0.03799,
-     "gainOnProductType": 0.03485
+     "names": 281371,
+     "forecast": 0.5221,
+     "observed": 0.49776,
+     "gainOnAverage": 0.03031,
+     "gainOnProductType": 0.02632
     },
     {
      "label": "1 to 4",
-     "names": 61375,
-     "forecast": 0.51372,
-     "observed": 0.55488,
-     "gainOnAverage": 0.04283,
-     "gainOnProductType": 0.03961
+     "names": 139332,
+     "forecast": 0.55219,
+     "observed": 0.53459,
+     "gainOnAverage": 0.0422,
+     "gainOnProductType": 0.03809
     },
     {
      "label": "5 to 19",
-     "names": 46523,
-     "forecast": 0.52832,
-     "observed": 0.55467,
-     "gainOnAverage": 0.0505,
-     "gainOnProductType": 0.04696
+     "names": 102106,
+     "forecast": 0.55567,
+     "observed": 0.53615,
+     "gainOnAverage": 0.06018,
+     "gainOnProductType": 0.0549
     },
     {
      "label": "20 to 99",
-     "names": 40525,
-     "forecast": 0.52773,
-     "observed": 0.55763,
-     "gainOnAverage": 0.05669,
-     "gainOnProductType": 0.05159
+     "names": 86013,
+     "forecast": 0.54627,
+     "observed": 0.53463,
+     "gainOnAverage": 0.07913,
+     "gainOnProductType": 0.07306
     },
     {
-     "label": "100 or more",
-     "names": 35217,
-     "forecast": 0.46822,
-     "observed": 0.50067,
-     "gainOnAverage": 0.06094,
-     "gainOnProductType": 0.04373
+     "label": "100 to 499",
+     "names": 44476,
+     "forecast": 0.50948,
+     "observed": 0.50992,
+     "gainOnAverage": 0.07989,
+     "gainOnProductType": 0.06713
+    },
+    {
+     "label": "500 or more",
+     "names": 25051,
+     "forecast": 0.43915,
+     "observed": 0.48242,
+     "gainOnAverage": 0.0769,
+     "gainOnProductType": 0.0462
+    }
+   ],
+   "where": [
+    {
+     "label": "In the US",
+     "names": 583487,
+     "forecast": 0.52962,
+     "observed": 0.51235,
+     "gainOnAverage": 0.04954,
+     "gainOnProductType": 0.04288
+    },
+    {
+     "label": "Abroad",
+     "names": 94862,
+     "forecast": 0.55032,
+     "observed": 0.53852,
+     "gainOnAverage": 0.04126,
+     "gainOnProductType": 0.03886
     }
    ],
    "yearFiled": [
     {
-     "label": "2016",
-     "names": 143906,
-     "forecast": 0.50077,
-     "observed": 0.53956,
-     "gainOnAverage": 0.0493,
-     "gainOnProductType": 0.0434
+     "label": "2018",
+     "names": 159265,
+     "forecast": 0.53282,
+     "observed": 0.52518,
+     "gainOnAverage": 0.05102,
+     "gainOnProductType": 0.0455
     },
     {
-     "label": "2017",
-     "names": 153403,
-     "forecast": 0.49922,
-     "observed": 0.53851,
-     "gainOnAverage": 0.04332,
-     "gainOnProductType": 0.03886
+     "label": "2019",
+     "names": 163322,
+     "forecast": 0.53218,
+     "observed": 0.52728,
+     "gainOnAverage": 0.05233,
+     "gainOnProductType": 0.04572
+    },
+    {
+     "label": "2020",
+     "names": 181609,
+     "forecast": 0.53105,
+     "observed": 0.52095,
+     "gainOnAverage": 0.05092,
+     "gainOnProductType": 0.04398
+    },
+    {
+     "label": "2021",
+     "names": 174153,
+     "forecast": 0.53406,
+     "observed": 0.49191,
+     "gainOnAverage": 0.03969,
+     "gainOnProductType": 0.03453
     }
    ]
   }
@@ -515,511 +757,566 @@
  "survival": {
   "periods": [
    {
-    "set": "dev_survival_2011",
+    "set": "survival_test",
     "filed": [
-     2011,
-     2012
+     2013,
+     2014
     ],
-    "names": 133217,
-    "forecast": 0.43862,
-    "observed": 0.45385,
-    "brier": 0.242612,
-    "plainAverage": 0.44161,
-    "rankedRight": 0.58489,
-    "rankedRightByProductType": 0.55975,
+    "names": 140651,
+    "forecast": 0.46681,
+    "observed": 0.45652,
+    "brier": 0.237507,
+    "plainAverage": 0.45169,
+    "rankedRight": 0.61774,
+    "rankedRightByProductType": 0.56222,
     "against": {
      "average": {
-      "brier": 0.24802,
-      "gain": 0.02181,
+      "brier": 0.248133,
+      "gain": 0.04282,
       "range": [
-       0.02017,
-       0.02328
+       0.03819,
+       0.0476
       ]
      },
      "productType": {
-      "brier": 0.244862,
-      "gain": 0.00919,
+      "brier": 0.244921,
+      "gain": 0.03027,
       "range": [
-       0.00796,
-       0.01016
+       0.02662,
+       0.03322
+      ]
+     },
+     "sameNames": {
+      "brier": 0.245098,
+      "gain": 0.03097,
+      "range": [
+       0.02791,
+       0.03399
+      ]
+     },
+     "fuller": {
+      "brier": 0.23453,
+      "gain": -0.01269,
+      "range": [
+       -0.01566,
+       -0.00965
+      ],
+      "ends": [
+       0.29994,
+       0.68859
       ]
      }
     },
     "tenths": [
      {
-      "names": 13322,
-      "forecast": 0.31009,
-      "observed": 0.36594
+      "names": 14066,
+      "forecast": 0.30019,
+      "observed": 0.31573
      },
      {
-      "names": 13322,
-      "forecast": 0.36002,
-      "observed": 0.37404
+      "names": 14065,
+      "forecast": 0.35629,
+      "observed": 0.35144
      },
      {
-      "names": 13322,
-      "forecast": 0.38457,
-      "observed": 0.38268
+      "names": 14065,
+      "forecast": 0.38941,
+      "observed": 0.37931
      },
      {
-      "names": 13321,
-      "forecast": 0.40347,
-      "observed": 0.41761
+      "names": 14065,
+      "forecast": 0.41739,
+      "observed": 0.39595
      },
      {
-      "names": 13322,
-      "forecast": 0.42206,
-      "observed": 0.42561
+      "names": 14065,
+      "forecast": 0.44398,
+      "observed": 0.41692
      },
      {
-      "names": 13322,
-      "forecast": 0.44099,
-      "observed": 0.44866
+      "names": 14065,
+      "forecast": 0.47138,
+      "observed": 0.45311
      },
      {
-      "names": 13321,
-      "forecast": 0.46192,
-      "observed": 0.47234
+      "names": 14065,
+      "forecast": 0.50162,
+      "observed": 0.48247
      },
      {
-      "names": 13322,
-      "forecast": 0.48771,
-      "observed": 0.4949
+      "names": 14065,
+      "forecast": 0.53838,
+      "observed": 0.52634
      },
      {
-      "names": 13322,
-      "forecast": 0.52446,
-      "observed": 0.54676
+      "names": 14065,
+      "forecast": 0.5846,
+      "observed": 0.58173
      },
      {
-      "names": 13321,
-      "forecast": 0.59087,
-      "observed": 0.61001
+      "names": 14065,
+      "forecast": 0.66488,
+      "observed": 0.66221
      }
-    ]
+    ],
+    "undecided": 0,
+    "splitOff": {
+     "names": 4717,
+     "observed": 0.52215,
+     "without": {
+      "forecast": 0.46691,
+      "observed": 0.45424
+     }
+    }
    }
   ],
   "groups": {
    "productType": [
     {
      "label": "Chemicals for industry",
-     "names": 2065,
-     "forecast": 0.58805,
-     "observed": 0.61453,
-     "gainOnAverage": 0.11666,
-     "gainOnProductType": 0.00877
+     "names": 2200,
+     "forecast": 0.63204,
+     "observed": 0.62136,
+     "gainOnAverage": 0.14009,
+     "gainOnProductType": 0.03801
     },
     {
      "label": "Paints and coatings",
-     "names": 474,
-     "forecast": 0.59916,
-     "observed": 0.63291,
-     "gainOnAverage": 0.11727,
-     "gainOnProductType": -0.01097
+     "names": 542,
+     "forecast": 0.59466,
+     "observed": 0.55166,
+     "gainOnAverage": 0.07309,
+     "gainOnProductType": 0.03856
     },
     {
      "label": "Cosmetics and cleaning products",
-     "names": 5756,
-     "forecast": 0.41344,
-     "observed": 0.42373,
-     "gainOnAverage": 0.01561,
-     "gainOnProductType": 0.01435
+     "names": 6242,
+     "forecast": 0.44757,
+     "observed": 0.4247,
+     "gainOnAverage": 0.03388,
+     "gainOnProductType": 0.03112
     },
     {
      "label": "Lubricants and fuels",
-     "names": 517,
-     "forecast": 0.42623,
-     "observed": 0.47002,
-     "gainOnAverage": 0.00279,
-     "gainOnProductType": 0.00792
+     "names": 482,
+     "forecast": 0.43467,
+     "observed": 0.51037,
+     "gainOnAverage": 0.07922,
+     "gainOnProductType": 0.10448
     },
     {
      "label": "Pharmaceuticals and supplements",
-     "names": 5372,
-     "forecast": 0.49317,
-     "observed": 0.46463,
-     "gainOnAverage": 0.00112,
-     "gainOnProductType": 0.00197
+     "names": 5443,
+     "forecast": 0.51309,
+     "observed": 0.48319,
+     "gainOnAverage": 0.05684,
+     "gainOnProductType": 0.05508
     },
     {
      "label": "Metal goods",
-     "names": 1448,
-     "forecast": 0.57181,
-     "observed": 0.62707,
-     "gainOnAverage": 0.12209,
-     "gainOnProductType": 0.00648
+     "names": 1488,
+     "forecast": 0.60575,
+     "observed": 0.62231,
+     "gainOnAverage": 0.133,
+     "gainOnProductType": 0.03174
     },
     {
      "label": "Machines",
-     "names": 2102,
-     "forecast": 0.56817,
-     "observed": 0.6137,
-     "gainOnAverage": 0.11262,
-     "gainOnProductType": 0.01005
+     "names": 2199,
+     "forecast": 0.60955,
+     "observed": 0.63938,
+     "gainOnAverage": 0.1587,
+     "gainOnProductType": 0.04414
     },
     {
      "label": "Hand tools",
-     "names": 783,
-     "forecast": 0.4939,
-     "observed": 0.57344,
-     "gainOnAverage": 0.06017,
-     "gainOnProductType": 0.01447
+     "names": 916,
+     "forecast": 0.48838,
+     "observed": 0.50764,
+     "gainOnAverage": 0.06163,
+     "gainOnProductType": 0.05006
     },
     {
      "label": "Electronics, software and instruments",
-     "names": 18944,
-     "forecast": 0.41627,
-     "observed": 0.45091,
-     "gainOnAverage": 0.00148,
-     "gainOnProductType": 0.00507
+     "names": 19902,
+     "forecast": 0.45087,
+     "observed": 0.45126,
+     "gainOnAverage": 0.02971,
+     "gainOnProductType": 0.03012
     },
     {
      "label": "Medical devices",
-     "names": 2992,
-     "forecast": 0.54347,
-     "observed": 0.60027,
-     "gainOnAverage": 0.08729,
-     "gainOnProductType": 0.00566
+     "names": 2916,
+     "forecast": 0.59198,
+     "observed": 0.60905,
+     "gainOnAverage": 0.12581,
+     "gainOnProductType": 0.04523
     },
     {
      "label": "Lighting, heating and cooking appliances",
-     "names": 2360,
-     "forecast": 0.52353,
-     "observed": 0.56695,
-     "gainOnAverage": 0.06732,
-     "gainOnProductType": 0.01427
+     "names": 2469,
+     "forecast": 0.53178,
+     "observed": 0.55002,
+     "gainOnAverage": 0.08664,
+     "gainOnProductType": 0.05341
     },
     {
      "label": "Vehicles",
-     "names": 1634,
-     "forecast": 0.50718,
-     "observed": 0.54957,
-     "gainOnAverage": 0.07131,
-     "gainOnProductType": 0.03482
+     "names": 1829,
+     "forecast": 0.56895,
+     "observed": 0.56643,
+     "gainOnAverage": 0.0775,
+     "gainOnProductType": 0.03422
     },
     {
      "label": "Firearms and fireworks",
-     "names": 369,
-     "forecast": 0.61588,
-     "observed": 0.5664,
-     "gainOnAverage": 0.06936,
-     "gainOnProductType": 0.01981
+     "names": 471,
+     "forecast": 0.62575,
+     "observed": 0.56688,
+     "gainOnAverage": 0.10449,
+     "gainOnProductType": 0.08259
     },
     {
      "label": "Jewelry and watches",
-     "names": 2057,
-     "forecast": 0.43897,
-     "observed": 0.37871,
-     "gainOnAverage": 0.00361,
-     "gainOnProductType": 0.00919
+     "names": 1990,
+     "forecast": 0.44029,
+     "observed": 0.40101,
+     "gainOnAverage": 0.02574,
+     "gainOnProductType": 0.0221
     },
     {
      "label": "Musical instruments",
-     "names": 220,
-     "forecast": 0.54081,
-     "observed": 0.58182,
-     "gainOnAverage": 0.0902,
-     "gainOnProductType": 0.01892
+     "names": 231,
+     "forecast": 0.53912,
+     "observed": 0.52814,
+     "gainOnAverage": 0.10209,
+     "gainOnProductType": 0.08717
     },
     {
      "label": "Paper goods and printed matter",
-     "names": 4824,
-     "forecast": 0.41323,
-     "observed": 0.44797,
-     "gainOnAverage": 0.00252,
-     "gainOnProductType": 0.00502
+     "names": 4411,
+     "forecast": 0.43779,
+     "observed": 0.46633,
+     "gainOnAverage": 0.02914,
+     "gainOnProductType": 0.03373
     },
     {
      "label": "Rubber and plastic materials",
-     "names": 567,
-     "forecast": 0.6005,
-     "observed": 0.61728,
-     "gainOnAverage": 0.1136,
-     "gainOnProductType": 0.00589
+     "names": 599,
+     "forecast": 0.60677,
+     "observed": 0.601,
+     "gainOnAverage": 0.11534,
+     "gainOnProductType": 0.03543
     },
     {
      "label": "Leather goods and bags",
-     "names": 1706,
-     "forecast": 0.43171,
-     "observed": 0.40797,
-     "gainOnAverage": 0.00988,
-     "gainOnProductType": 0.01139
+     "names": 1806,
+     "forecast": 0.43453,
+     "observed": 0.41307,
+     "gainOnAverage": 0.04389,
+     "gainOnProductType": 0.04172
     },
     {
      "label": "Building materials",
-     "names": 981,
-     "forecast": 0.53628,
-     "observed": 0.5739,
-     "gainOnAverage": 0.07951,
-     "gainOnProductType": 0.02454
+     "names": 985,
+     "forecast": 0.53465,
+     "observed": 0.56853,
+     "gainOnAverage": 0.08265,
+     "gainOnProductType": 0.04456
     },
     {
      "label": "Furniture",
-     "names": 2035,
-     "forecast": 0.44402,
-     "observed": 0.50565,
-     "gainOnAverage": 0.00841,
-     "gainOnProductType": 0.00796
+     "names": 2167,
+     "forecast": 0.4566,
+     "observed": 0.49423,
+     "gainOnAverage": 0.02747,
+     "gainOnProductType": 0.0302
     },
     {
      "label": "Housewares and glass",
-     "names": 1992,
-     "forecast": 0.41612,
-     "observed": 0.44177,
-     "gainOnAverage": 0.00543,
-     "gainOnProductType": 0.00698
+     "names": 2136,
+     "forecast": 0.41503,
+     "observed": 0.42603,
+     "gainOnAverage": 0.03441,
+     "gainOnProductType": 0.03266
     },
     {
      "label": "Ropes, tents and sacks",
-     "names": 247,
-     "forecast": 0.46816,
-     "observed": 0.53846,
-     "gainOnAverage": 0.05486,
-     "gainOnProductType": 0.05156
+     "names": 203,
+     "forecast": 0.53406,
+     "observed": 0.59606,
+     "gainOnAverage": 0.08369,
+     "gainOnProductType": 0.05742
     },
     {
      "label": "Yarns and threads",
-     "names": 96,
-     "forecast": 0.50589,
-     "observed": 0.28125,
-     "gainOnAverage": -0.13644,
-     "gainOnProductType": -0.121
+     "names": 79,
+     "forecast": 0.56351,
+     "observed": 0.31646,
+     "gainOnAverage": -0.17141,
+     "gainOnProductType": -0.08939
     },
     {
      "label": "Fabrics and bedding",
-     "names": 829,
-     "forecast": 0.41234,
-     "observed": 0.42943,
-     "gainOnAverage": 0.00373,
-     "gainOnProductType": 0.00335
+     "names": 930,
+     "forecast": 0.40505,
+     "observed": 0.47957,
+     "gainOnAverage": 0.00049,
+     "gainOnProductType": 0.01461
     },
     {
      "label": "Clothing and shoes",
-     "names": 11114,
-     "forecast": 0.37746,
-     "observed": 0.36746,
-     "gainOnAverage": 0.03526,
-     "gainOnProductType": 0.01654
+     "names": 12031,
+     "forecast": 0.38731,
+     "observed": 0.35217,
+     "gainOnAverage": 0.07174,
+     "gainOnProductType": 0.03832
     },
     {
      "label": "Lace, buttons and trims",
-     "names": 328,
-     "forecast": 0.39127,
-     "observed": 0.39024,
-     "gainOnAverage": 0.0242,
-     "gainOnProductType": 0.01338
+     "names": 317,
+     "forecast": 0.41739,
+     "observed": 0.39748,
+     "gainOnAverage": 0.08075,
+     "gainOnProductType": 0.07091
     },
     {
      "label": "Carpets and wall coverings",
-     "names": 258,
-     "forecast": 0.4641,
-     "observed": 0.54264,
-     "gainOnAverage": 0.00408,
-     "gainOnProductType": -0.00849
+     "names": 308,
+     "forecast": 0.45821,
+     "observed": 0.56169,
+     "gainOnAverage": 0.02989,
+     "gainOnProductType": 0.0373
     },
     {
      "label": "Toys, games and sporting goods",
-     "names": 4695,
-     "forecast": 0.30479,
-     "observed": 0.38743,
-     "gainOnAverage": 0.00608,
-     "gainOnProductType": 0.01672
+     "names": 4918,
+     "forecast": 0.33934,
+     "observed": 0.41521,
+     "gainOnAverage": 0.01104,
+     "gainOnProductType": 0.03637
     },
     {
      "label": "Meat, dairy and prepared foods",
-     "names": 2498,
-     "forecast": 0.49055,
-     "observed": 0.47638,
-     "gainOnAverage": 0.01368,
-     "gainOnProductType": 0.00939
+     "names": 2692,
+     "forecast": 0.49704,
+     "observed": 0.44725,
+     "gainOnAverage": 0.00898,
+     "gainOnProductType": 0.01367
     },
     {
      "label": "Coffee, flour, bakery and snacks",
-     "names": 3688,
-     "forecast": 0.43162,
-     "observed": 0.42001,
-     "gainOnAverage": 0.00783,
-     "gainOnProductType": 0.00744
+     "names": 3927,
+     "forecast": 0.4297,
+     "observed": 0.40642,
+     "gainOnAverage": 0.04058,
+     "gainOnProductType": 0.03493
     },
     {
      "label": "Fresh produce, seeds and pet food",
-     "names": 1258,
-     "forecast": 0.55919,
-     "observed": 0.55803,
-     "gainOnAverage": 0.06781,
-     "gainOnProductType": 0.01658
+     "names": 1386,
+     "forecast": 0.57861,
+     "observed": 0.55051,
+     "gainOnAverage": 0.06662,
+     "gainOnProductType": 0.03191
     },
     {
      "label": "Beer, juice and soft drinks",
-     "names": 2049,
-     "forecast": 0.38795,
-     "observed": 0.45388,
-     "gainOnAverage": -0.01528,
-     "gainOnProductType": 0.00146
+     "names": 2838,
+     "forecast": 0.39994,
+     "observed": 0.46512,
+     "gainOnAverage": -0.00549,
+     "gainOnProductType": 0.01761
     },
     {
      "label": "Wine and spirits",
-     "names": 3104,
-     "forecast": 0.56571,
-     "observed": 0.57313,
-     "gainOnAverage": 0.05531,
-     "gainOnProductType": -0.01125
+     "names": 3789,
+     "forecast": 0.61688,
+     "observed": 0.5677,
+     "gainOnAverage": 0.04907,
+     "gainOnProductType": -0.0005
     },
     {
      "label": "Tobacco and vaping",
-     "names": 757,
-     "forecast": 0.42644,
-     "observed": 0.53369,
-     "gainOnAverage": -0.00554,
-     "gainOnProductType": 0.01008
+     "names": 1000,
+     "forecast": 0.54213,
+     "observed": 0.446,
+     "gainOnAverage": 0.02129,
+     "gainOnProductType": 0.02593
     },
     {
      "label": "Advertising and retail services",
-     "names": 13365,
-     "forecast": 0.39585,
-     "observed": 0.39805,
-     "gainOnAverage": 0.01529,
-     "gainOnProductType": 0.00751
+     "names": 13324,
+     "forecast": 0.44222,
+     "observed": 0.40934,
+     "gainOnAverage": 0.03518,
+     "gainOnProductType": 0.02804
     },
     {
      "label": "Finance, insurance and real estate",
-     "names": 5115,
-     "forecast": 0.43965,
-     "observed": 0.50772,
-     "gainOnAverage": 0.00044,
-     "gainOnProductType": 0.00076
+     "names": 5576,
+     "forecast": 0.4824,
+     "observed": 0.50233,
+     "gainOnAverage": 0.02517,
+     "gainOnProductType": 0.02519
     },
     {
      "label": "Construction and repair",
-     "names": 1372,
-     "forecast": 0.46362,
-     "observed": 0.50292,
-     "gainOnAverage": 0.00791,
-     "gainOnProductType": -0.00016
+     "names": 1310,
+     "forecast": 0.47747,
+     "observed": 0.51679,
+     "gainOnAverage": 0.02985,
+     "gainOnProductType": 0.02568
     },
     {
      "label": "Telecommunications",
-     "names": 1450,
-     "forecast": 0.3089,
-     "observed": 0.36138,
-     "gainOnAverage": 0.02634,
-     "gainOnProductType": 0.01353
+     "names": 1248,
+     "forecast": 0.3884,
+     "observed": 0.41827,
+     "gainOnAverage": 0.02522,
+     "gainOnProductType": 0.03817
     },
     {
      "label": "Transport and storage",
-     "names": 1022,
-     "forecast": 0.45915,
-     "observed": 0.46673,
-     "gainOnAverage": 0.03791,
-     "gainOnProductType": 0.03573
+     "names": 904,
+     "forecast": 0.48947,
+     "observed": 0.46903,
+     "gainOnAverage": 0.02712,
+     "gainOnProductType": 0.02646
     },
     {
      "label": "Material treatment and manufacturing",
-     "names": 629,
-     "forecast": 0.47464,
-     "observed": 0.48172,
-     "gainOnAverage": 0.0193,
-     "gainOnProductType": 0.01373
+     "names": 664,
+     "forecast": 0.46413,
+     "observed": 0.45331,
+     "gainOnAverage": 0.03265,
+     "gainOnProductType": 0.03279
     },
     {
      "label": "Education and entertainment",
-     "names": 8754,
-     "forecast": 0.42431,
-     "observed": 0.4278,
-     "gainOnAverage": 0.0009,
-     "gainOnProductType": 0.0002
+     "names": 9392,
+     "forecast": 0.445,
+     "observed": 0.43164,
+     "gainOnAverage": 0.0149,
+     "gainOnProductType": 0.01329
     },
     {
      "label": "Software services and research",
-     "names": 4834,
-     "forecast": 0.43171,
-     "observed": 0.37671,
-     "gainOnAverage": 0.0109,
-     "gainOnProductType": 0.00598
+     "names": 5353,
+     "forecast": 0.45042,
+     "observed": 0.39865,
+     "gainOnAverage": 0.02713,
+     "gainOnProductType": 0.02069
     },
     {
      "label": "Restaurants and hotels",
-     "names": 2447,
-     "forecast": 0.49787,
-     "observed": 0.47487,
-     "gainOnAverage": 0.00862,
-     "gainOnProductType": 0.03964
+     "names": 3015,
+     "forecast": 0.55883,
+     "observed": 0.45672,
+     "gainOnAverage": -0.01744,
+     "gainOnProductType": 0.00233
     },
     {
      "label": "Medical, beauty and farm services",
-     "names": 2310,
-     "forecast": 0.46082,
-     "observed": 0.46926,
-     "gainOnAverage": 0.00907,
-     "gainOnProductType": 0.00675
+     "names": 2430,
+     "forecast": 0.50091,
+     "observed": 0.44444,
+     "gainOnAverage": 0.01015,
+     "gainOnProductType": 0.01172
     },
     {
      "label": "Legal, security and personal services",
-     "names": 1555,
-     "forecast": 0.47015,
-     "observed": 0.38199,
-     "gainOnAverage": -0.00346,
-     "gainOnProductType": 0.06451
+     "names": 1390,
+     "forecast": 0.42572,
+     "observed": 0.41223,
+     "gainOnAverage": 0.04617,
+     "gainOnProductType": 0.04006
     }
    ],
    "filedBefore": [
     {
      "label": "None",
-     "names": 45877,
-     "forecast": 0.4017,
-     "observed": 0.37441,
-     "gainOnAverage": 0.02261,
-     "gainOnProductType": 0.01326
+     "names": 50344,
+     "forecast": 0.41732,
+     "observed": 0.37397,
+     "gainOnAverage": 0.03679,
+     "gainOnProductType": 0.02498
     },
     {
      "label": "1 to 4",
-     "names": 27156,
-     "forecast": 0.45053,
-     "observed": 0.45058,
-     "gainOnAverage": 0.01706,
-     "gainOnProductType": 0.00524
+     "names": 28506,
+     "forecast": 0.46985,
+     "observed": 0.44801,
+     "gainOnAverage": 0.03142,
+     "gainOnProductType": 0.01994
     },
     {
      "label": "5 to 19",
-     "names": 21973,
-     "forecast": 0.48956,
-     "observed": 0.51622,
-     "gainOnAverage": 0.03283,
-     "gainOnProductType": 0.01901
+     "names": 22794,
+     "forecast": 0.52473,
+     "observed": 0.52031,
+     "gainOnAverage": 0.05687,
+     "gainOnProductType": 0.04441
     },
     {
      "label": "20 to 99",
-     "names": 19935,
-     "forecast": 0.47824,
-     "observed": 0.54041,
-     "gainOnAverage": 0.03547,
-     "gainOnProductType": 0.01944
+     "names": 20456,
+     "forecast": 0.53148,
+     "observed": 0.54581,
+     "gainOnAverage": 0.06815,
+     "gainOnProductType": 0.05199
     },
     {
-     "label": "100 or more",
-     "names": 18276,
-     "forecast": 0.40911,
-     "observed": 0.48873,
-     "gainOnAverage": -0.00187,
-     "gainOnProductType": -0.0182
+     "label": "100 to 499",
+     "names": 11291,
+     "forecast": 0.49702,
+     "observed": 0.53503,
+     "gainOnAverage": 0.04041,
+     "gainOnProductType": 0.03165
+    },
+    {
+     "label": "500 or more",
+     "names": 7260,
+     "forecast": 0.38701,
+     "observed": 0.48843,
+     "gainOnAverage": 0.01311,
+     "gainOnProductType": -0.00418
+    }
+   ],
+   "where": [
+    {
+     "label": "In the US",
+     "names": 124633,
+     "forecast": 0.46282,
+     "observed": 0.45482,
+     "gainOnAverage": 0.04201,
+     "gainOnProductType": 0.03003
+    },
+    {
+     "label": "Abroad",
+     "names": 16018,
+     "forecast": 0.49783,
+     "observed": 0.46978,
+     "gainOnAverage": 0.04908,
+     "gainOnProductType": 0.03213
     }
    ],
    "yearFiled": [
     {
-     "label": "2011",
-     "names": 65284,
-     "forecast": 0.43895,
-     "observed": 0.45918,
-     "gainOnAverage": 0.02137,
-     "gainOnProductType": 0.00788
+     "label": "2013",
+     "names": 69185,
+     "forecast": 0.46643,
+     "observed": 0.4578,
+     "gainOnAverage": 0.04491,
+     "gainOnProductType": 0.03083
     },
     {
-     "label": "2012",
-     "names": 67933,
-     "forecast": 0.4383,
-     "observed": 0.44874,
-     "gainOnAverage": 0.02223,
-     "gainOnProductType": 0.01045
+     "label": "2014",
+     "names": 71466,
+     "forecast": 0.46718,
+     "observed": 0.45528,
+     "gainOnAverage": 0.0408,
+     "gainOnProductType": 0.02973
     }
    ]
   }
@@ -1035,6 +1332,21 @@
   "allowed": 0.77281,
   "launched": 0.40367,
   "stayed": 0.18518
+ },
+ "traced": {
+  "names": 160,
+  "filed": [
+   2018,
+   2019
+  ],
+  "onSale": {
+   "names": 71,
+   "launched": 51
+  },
+  "notFound": {
+   "names": 89,
+   "launched": 29
+  }
  },
  "averages": {
   "chemicals": {

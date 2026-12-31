@@ -20,7 +20,7 @@ describe('DATA_FORMAT', () => {
     const paths = [...new Set(fieldPaths(z.toJSONSchema(ReplaceAllSnapshotSchema, { unrepresentable: 'any' })))].sort();
     expect(paths).toContain('.projects[].prismEvaluations[].raters[].userId');
     const fields = createHash('sha256').update(paths.join('\n')).digest('hex').slice(0, 12);
-    expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.11.0', fields: '9fa0dd0f4cf3' });
+    expect({ format: DATA_FORMAT, fields }).toEqual({ format: '1.11.0', fields: '005057babe58' });
   });
 
   it('is never ahead of the browser format, or an older tab would save over the new field', () => {

@@ -61,6 +61,25 @@ The app's odds are a card: a base, points for each answer, points for four pairs
 
 ## Results
 
+The locked years, scored once on 2026-12-31 with the odds the app ships. AUC, skill and the tenths are as explained below.
+
+| Years filed | Model | Names | Launched or survived | Mean odds | AUC | Brier | Skill | Lowest and highest tenth |
+|-|-|-|-|-|-|-|-|-|
+| launch 2018-2019 | card (ships) | 322,587 | 52.6% | 53.2% | 0.628 | 0.2366 | 4.5% | 32%, 70% |
+| launch 2018-2019 | trees | 322,587 | 52.6% | 53.7% | 0.652 | 0.2313 | 6.6% | 27%, 74% |
+| launch 2018-2019 | first trial | 322,587 | 52.6% | 51.4% | 0.601 | 0.2423 | 2.1% | 37%, 68% |
+| launch 2018-2019 | first trial with flags | 322,587 | 52.6% | 51.8% | 0.613 | 0.2403 | 2.9% | 33%, 68% |
+| launch 2020-2021 | card (ships) | 355,762 | 50.7% | 53.3% | 0.623 | 0.2387 | 4.0% | 31%, 69% |
+| launch 2020-2021 | trees | 355,762 | 50.7% | 53.5% | 0.648 | 0.2335 | 6.1% | 27%, 73% |
+| launch 2020-2021 | first trial | 355,762 | 50.7% | 51.3% | 0.602 | 0.2427 | 2.4% | 36%, 67% |
+| launch 2020-2021 | first trial with flags | 355,762 | 50.7% | 51.9% | 0.616 | 0.2403 | 3.4% | 31%, 68% |
+| survival 2013-2014 | card (ships) | 140,651 | 45.7% | 46.7% | 0.618 | 0.2375 | 3.1% | 32%, 66% |
+| survival 2013-2014 | trees | 140,651 | 45.7% | 46.7% | 0.633 | 0.2345 | 4.3% | 30%, 69% |
+
+The card beat the overall rate and the rate by product type on each set, with the 95% interval (whole owners resampled) above zero. It failed where the development years
+said it would: the survival odds of owners with 500 filings or more came out 10 points too low, and no better than the rate by product type. The app says so beside them
+(`LAUNCH_MISSES`), and the Launch odds page lists every group that was off.
+
 Development years, two years of filings each. AUC is the chance that a name that launched had higher odds than one that did not. Skill is the share of the squared
 error of a table by product type (the card's own training rows) that the odds take away.
 

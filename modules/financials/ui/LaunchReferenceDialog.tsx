@@ -101,7 +101,7 @@ export function LaunchReferenceDialog({ reference, onSave, onClose, returnFocus 
               </fieldset>
             ))}
             <div role="status" className="rounded-lg border bg-muted/50 p-4">
-              <LaunchOdds odds={odds} />
+              <LaunchOdds odds={odds} answers={answers} />
               {words && <p className="mt-2 text-sm text-muted-foreground">{words}</p>}
             </div>
             <DialogFooter>

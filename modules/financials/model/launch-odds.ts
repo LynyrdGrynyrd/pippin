@@ -18,6 +18,7 @@ export const LAUNCH_REFERENCE_TEXT = {
   average: (percent: string) => `all names: ${percent}`,
   counted: (reached: string, names: string, productType: string, filings: string) =>
     `${reached} of ${names} names for ${productType}, from companies with ${filings} earlier filings, reached the market`,
+  miss: (points: number, way: 'low' | 'high', names: string) => `When tested, this was about ${points} points too ${way} for ${names}`,
   caveat: 'Of names the US trademark office allowed. It counts names put to use, not products that made money.',
   accuracy: 'How accurate is this?',
   what: 'What it is, in a few words (optional)',
@@ -165,17 +166,36 @@ export function launchOdds(table: LaunchOddsTable, { answers: given, what = '' }
   return { launch: oddsOf('launch'), survival: oddsOf('survival') };
 }
 
+/** The label of the answer given to a question, as it reads inside a sentence. */
+function labelOf(questions: LaunchOddsTable['questions'], given: LaunchAnswers, question: string): string {
+  const label = questions.find(({ id }) => id === question)?.answers.find(({ id }) => id === given[question])?.label ?? '';
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+/**
+ * The answers whose names the final scoring found 10 points off or more, on 500 names or more, so that a person sees it beside the
+ * odds and not only on the Launch odds page. A test there holds this list to its numbers.
+ */
+export const LAUNCH_MISSES: readonly { outcome: 'launch' | 'survival'; question: (typeof COUNTED_QUESTIONS)[number]; answer: string; points: number; way: 'low' | 'high' }[] = [
+  { outcome: 'survival', question: 'filedBefore', answer: '500+', points: 10, way: 'low' },
+  { outcome: 'survival', question: 'productType', answer: '43', points: 10, way: 'high' },
+];
+
+/** What the final scoring found wrong with one of the odds for names with these answers. */
+export function missTexts({ questions }: LaunchOddsTable, given: LaunchAnswers, outcome: 'launch' | 'survival'): string[] {
+  return LAUNCH_MISSES.filter((miss) => miss.outcome === outcome && given[miss.question] === miss.answer).map(({ question, points, way }) => {
+    const label = labelOf(questions, given, question);
+    return LAUNCH_REFERENCE_TEXT.miss(points, way, question === 'productType' ? label : `companies with ${label} earlier filings`);
+  });
+}
+
 /** "2,247 of 4,809 names for cosmetics and cleaning products, ...": the names behind the odds, by the two answers they are counted for. Null when they are too few. */
 export function countedText({ questions, counted }: LaunchOddsTable, given: LaunchAnswers): string | null {
   const [type, before] = COUNTED_QUESTIONS;
   const row = counted.find(([productType, filedBefore]) => productType === given[type] && filedBefore === given[before]);
   if (!row || row[2] < MIN_COUNTED) return null;
-  const labelOf = (question: string) => {
-    const label = questions.find(({ id }) => id === question)?.answers.find(({ id }) => id === given[question])?.label ?? '';
-    return label.charAt(0).toLowerCase() + label.slice(1);
-  };
-  const filings = labelOf(before);
-  return LAUNCH_REFERENCE_TEXT.counted(row[3].toLocaleString('en-US'), row[2].toLocaleString('en-US'), labelOf(type), filings === 'none' ? 'no' : filings);
+  const filings = labelOf(questions, given, before);
+  return LAUNCH_REFERENCE_TEXT.counted(row[3].toLocaleString('en-US'), row[2].toLocaleString('en-US'), labelOf(questions, given, type), filings === 'none' ? 'no' : filings);
 }
 
 /** What the latest of these references says of the company, which holds for its other projects too, to start a new one from. */

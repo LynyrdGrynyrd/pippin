@@ -4,8 +4,11 @@ import {
   errorTitle,
   LAUNCH_ODDS_TITLE,
   missText,
+  noBetter,
   LARGEST_MISSES,
+  farOff,
   missOf,
+  overallMiss,
   NO_SCORES,
   tenthsTitle,
   weakGroups,
@@ -70,15 +73,23 @@ const SOURCES = [
 ];
 
 function ErrorChart({ period }: { period: OddsPeriod }) {
-  const { brier, plainAverage, against } = period;
+  const { brier, plainAverage, against, tenths } = period;
   const title = errorTitle(period);
+  const { average, productType, sameNames, fuller, earlierTrial, earlierTrialWithFlags } = against;
   const others = [
-    { label: 'Earlier trial', full: 'A rebuild of an earlier trial', ...against.earlierTrial },
-    { label: 'By product type', full: 'The average by product type', ...against.productType },
-    { label: 'Plain average', full: 'The plain average', ...against.average },
-  ].flatMap(({ label, full, brier: error, gain, range }) =>
-    error === undefined || gain === undefined || range === undefined ? [] : [{ label, full, error, gain, range }],
+    { label: 'Every usable fact', full: 'A model of every usable fact in the files, too many to ask for', ...fuller },
+    { label: '', full: 'The earlier trial, with two facts that the file rewrites after a launch', ...earlierTrialWithFlags },
+    { label: 'Earlier trial', full: 'The earlier trial, rebuilt without them', ...earlierTrial },
+    { label: '', full: 'The average by product type, of the names these odds were learned on', ...sameNames },
+    { label: 'By product type', full: 'The average by product type, of older names', ...productType },
+    { label: 'Plain average', full: 'The plain average', ...average },
+  ].flatMap(({ label, full, brier: error, gain, range, ...rest }) =>
+    error === undefined || gain === undefined || range === undefined
+      ? []
+      : [{ label, full, error, gain, range, ends: 'ends' in rest ? rest.ends : undefined }],
   );
+  const ofTenths = (ends: readonly [number, number] | undefined) => (ends ? ends.map((end) => `${wholePercent(end)}%`) : [NO_VALUE, NO_VALUE]);
+  const own: [number, number] | undefined = tenths.length > 1 ? [tenths[0]!.observed, tenths.at(-1)!.observed] : undefined;
   return (
     <ChartFrame
       title={title}
@@ -90,10 +101,12 @@ function ErrorChart({ period }: { period: OddsPeriod }) {
           { label: 'Brier score', numeric: true },
           { label: 'Less error with these odds', numeric: true },
           { label: '95% range', numeric: true },
+          { label: 'Worst tenth', numeric: true },
+          { label: 'Best tenth', numeric: true },
         ],
         rows: [
-          ['These odds', brier.toFixed(4), NO_VALUE, NO_VALUE],
-          ...others.map(({ full, error, gain, range }) => [full, error.toFixed(4), oneDecimal(gain), range.map(oneDecimal).join(' to ')]),
+          ['These odds', brier.toFixed(4), NO_VALUE, NO_VALUE, ...ofTenths(own)],
+          ...others.map(({ full, error, gain, range, ends }) => [full, error.toFixed(4), oneDecimal(gain), range.map(oneDecimal).join(' to '), ...ofTenths(ends)]),
         ],
       }}
     >
@@ -101,13 +114,9 @@ function ErrorChart({ period }: { period: OddsPeriod }) {
         label={title}
         items={[
           { key: 'odds', label: 'These odds', value: brier, valueLabel: brier.toFixed(3), color: 'var(--viz-emphasis)' },
-          ...others.map(({ label, error }) => ({
-            key: label,
-            label,
-            value: error,
-            valueLabel: error.toFixed(3),
-            color: 'var(--viz-context)',
-          })),
+          ...others.flatMap(({ label, error }) =>
+            label ? [{ key: label, label, value: error, valueLabel: error.toFixed(3), color: 'var(--viz-context)' }] : [],
+          ),
         ]}
       />
     </ChartFrame>
@@ -115,7 +124,7 @@ function ErrorChart({ period }: { period: OddsPeriod }) {
 }
 
 function PeriodScores({ period, outcome }: { period: OddsPeriod; outcome: Outcome }) {
-  const { tenths, names, filed, forecast, observed, rankedRight, rankedRightByProductType } = period;
+  const { tenths, names, filed, forecast, observed, rankedRight, rankedRightByProductType, countingRegistered, splitOff } = period;
   const title = tenthsTitle(period, outcome.did);
   const [worst, best] = [tenths[0], tenths.at(-1)];
   if (!worst || !best) return <ChartFrame title={title}>{null}</ChartFrame>;
@@ -151,6 +160,19 @@ function PeriodScores({ period, outcome }: { period: OddsPeriod; outcome: Outcom
           one higher {wholePercent(rankedRight)} times in 100, the average by product type {wholePercent(rankedRightByProductType)} times
           and a coin 50.
         </p>
+        {splitOff && (
+          <p className="max-w-prose text-sm">
+            {count(splitOff.names)} of the names were split off another application after filing, and {wholePercent(splitOff.observed)}% of
+            those {outcome.stillDid}. Without them the odds said {wholePercent(splitOff.without.forecast)}%, and{' '}
+            {wholePercent(splitOff.without.observed)}% {outcome.stillDid}.
+          </p>
+        )}
+        {countingRegistered && (
+          <p className="max-w-prose text-sm">
+            With names registered without proof of use counted too, {wholePercent(countingRegistered.observed)}% did, and the odds made{' '}
+            {errorChange(countingRegistered.gainOnProductType)} error than the average by product type.
+          </p>
+        )}
         <p className="max-w-prose text-sm">
           Use them to compare groups of projects, not to decide on one. Even in the best tenth {100 - wholePercent(best.observed)} of 100
           names {outcome.didNot}, and in the worst {wholePercent(worst.observed)} of 100 {outcome.stillDid}.
@@ -172,10 +194,12 @@ function ScoredOn({ status, periods }: { status: LaunchOddsAccuracy['status']; p
     );
   }
   const undecided = periods.reduce((sum, period) => sum + (period.undecided ?? 0), 0);
+  const aheadEitherWay = periods.every((period) => period.aheadEitherWay);
   return (
     <p className="max-w-prose text-sm">
       Scored once, on names filed in {years}, after the method was fixed.
       {undecided > 0 && ` ${count(undecided)} names whose outcome was not known yet are left out.`}
+      {undecided > 0 && aheadEitherWay && ' However they end, the odds keep less error than the averages of the names they were learned on.'}
     </p>
   );
 }
@@ -200,9 +224,13 @@ function ScoresSection({ title, status, periods, outcome }: {
 function WeakTable({ subject, groups }: { subject: string; groups: LaunchOddsAccuracy['launch']['groups'] }) {
   const title = weakTitle(subject, groups.productType);
   const weak = weakGroups(groups.productType);
+  const level = overallMiss(groups.productType);
+  const off = groups.productType.filter((group) => farOff(group)).length;
+  const offBesides = groups.productType.filter((group) => farOff(group, level)).length;
   const blocks: { heading: string; rows: readonly OddsGroup[] }[] = [
     { heading: 'Product type', rows: weak },
     { heading: 'Trademarks the company had filed before', rows: groups.filedBefore },
+    { heading: 'Where the owner is', rows: groups.where },
     { heading: 'Year filed', rows: groups.yearFiled },
   ];
   return (
@@ -243,9 +271,10 @@ function WeakTable({ subject, groups }: { subject: string; groups: LaunchOddsAcc
             ))}
           </Table>
           <p className="max-w-prose text-xs text-muted-foreground">
-            Product types: the {LARGEST_MISSES} furthest off, and any where an average does as well as the odds. The odds beat both averages
-            for the other {groups.productType.length - weak.length}. Chance alone can move a group of 100 names by 10 points, and one of
-            1,000 by 3.
+            Product types: the {LARGEST_MISSES} furthest off, any with 500 names or more that is off by more than 5 points, and any where an
+            average does as well as the odds. The odds beat both averages for {groups.productType.filter((group) => !noBetter(group)).length} of{' '}
+            {groups.productType.length}. Off by more than 5 points: {off}, or {offBesides} once the miss of all names together is taken out.
+            Chance alone can move a group of 100 names by 10 points, and one of 1,000 by 3.
           </p>
         </>
       )}
@@ -288,7 +317,7 @@ function Averages({ averages: { chemicals, awards } }: Pick<LaunchOddsAccuracy, 
 
 /** How accurate the odds learned from US trademark filings are, and where they fail. A Pippin model, not Cooper's. */
 export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy }) {
-  const { status, launch, survival, averages, steps: { filed, allowed, launched, stayed } } = accuracy;
+  const { status, launch, survival, averages, steps: { filed, allowed, launched, stayed }, traced } = accuracy;
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-6">
@@ -338,6 +367,16 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
       </section>
 
       <section className="flex flex-col gap-4 text-sm">
+        <SectionHeader title="Checked against real products" className="mb-0" />
+        <p className="max-w-prose">
+          AI agents looked up {count(traced.names)} names filed in {yearsText(traced.filed)} on the web, without knowing what became of the
+          filing. They found {traced.onSale.names} on sale or probably on sale, and {traced.onSale.launched} of those count as having reached
+          the market. The other {traced.onSale.names - traced.onSale.launched} are sold under a name that was not registered, so the odds
+          miss them. Of the {traced.notFound.names} they did not find, {traced.notFound.launched} count too: a product can leave the web.
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-4 text-sm">
         <SectionHeader title="What it was learned from" className="mb-0" />
         <ul className="flex max-w-prose list-disc flex-col gap-2 pl-5">
           <li>
@@ -351,7 +390,7 @@ export function LaunchOddsReport({ accuracy }: { accuracy: LaunchOddsAccuracy })
           </li>
           <li>
             {status === 'final'
-              ? 'The outcomes of the scored years were locked away while the method was built, and scored once.'
+              ? 'The questions and settings were chosen on names filed from 2009 to 2017. The outcomes of the scored years were locked away until then, and scored once.'
               : 'The outcomes of names filed from 2018 to 2021, and what became after 7.5 years of names filed in 2013 and 2014, are locked away. They will be scored once and replace the numbers here.'}
           </li>
         </ul>
