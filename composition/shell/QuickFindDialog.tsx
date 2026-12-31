@@ -1,0 +1,221 @@
+'use client';
+
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import Link from 'next/link';
+import { ArrowRight, ChevronLeft, ChevronRight, CircleX, ExternalLink, Folder, Presentation, Search } from 'lucide-react';
+import { useUnreadData } from '@/composition/data/ui/use-unread-data';
+import { useStore } from '@/composition/store';
+import type { PrismProject } from '@/modules/projects/model';
+import { ProjectStatusBadge } from '@/modules/projects/ui/ProjectStatusBadge';
+import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog';
+import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
+import { NAV_GROUPS, type NavItem } from './nav';
+
+interface Result extends NavItem {
+  project?: PrismProject;
+}
+
+const PAGE_SIZE = 12;
+const pages: readonly Result[] = [
+  { title: 'Gate meeting', href: '/portfolio/review?meeting=1', icon: Presentation, keywords: 'decisions agenda' },
+  ...NAV_GROUPS.flatMap((group) => group.items),
+];
+const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[-\s]+/g, ' ').trim();
+
+function matches(items: readonly Result[], query: string) {
+  if (!query) return items;
+  const terms = query.split(' ');
+  const rank = (title: string) => title === query ? 0 : title.startsWith(query) ? 1 : 2;
+  return items
+    .map((item) => ({ item, title: normalize(item.title), keywords: normalize(item.keywords ?? '') }))
+    .filter(({ title, keywords }) => terms.every((term) => title.includes(term) || keywords.includes(term)))
+    .sort((a, b) => rank(a.title) - rank(b.title))
+    .map(({ item }) => item);
+}
+
+interface Props {
+  opener: HTMLElement | null;
+  newTab: boolean;
+  onClose: () => void;
+}
+
+export default function QuickFindDialog({ opener, newTab, onClose }: Props) {
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const navigating = useRef(false);
+  const [query, setQuery] = useState('');
+  const [projectPage, setProjectPage] = useState(0);
+  const [selection, setSelection] = useState(0);
+  const projects = useStore((s) => s.prismProjects);
+  const hydrated = useStore((s) => s.isHydrated);
+  const unread = useUnreadData();
+  const failed = useStore((s) => s.loadFailures.includes('projects')) || unread('projects');
+  const projectItems = useMemo(() => !hydrated || failed ? [] : projects.map((project) => ({
+    title: project.name,
+    href: '/pipeline/' + encodeURIComponent(project.id),
+    keywords: [project.lead, ...project.tags].join(' '),
+    icon: Folder,
+    project,
+  })), [projects, hydrated, failed]);
+
+  const term = normalize(query);
+  const projectMatches = useMemo(() => matches(projectItems, term), [projectItems, term]);
+  const pageMatches = matches(pages, term);
+  const lastPage = Math.max(0, Math.ceil(projectMatches.length / PAGE_SIZE) - 1);
+  const page = Math.min(projectPage, lastPage);
+  const start = page * PAGE_SIZE;
+  const shown = term ? projectMatches.slice(start, start + PAGE_SIZE) : projectMatches.slice(0, 3);
+  const groups = [
+    { label: 'Projects', items: shown },
+    { label: 'Pages', items: pageMatches },
+  ];
+  if (term && pageMatches.some((item) => normalize(item.title) === term)) groups.reverse();
+  const results = groups.flatMap((group) => group.items);
+  const selected = results[selection] ?? results[0];
+  const optionId = (index: number) => listId + '-' + index;
+  function status() {
+    if (!hydrated) return 'Loading projects…';
+    if (failed) return 'Projects unavailable';
+    if (!results.length) return 'No matches. Try a shorter name or a different lead.';
+    if (shown.length < projectMatches.length) {
+      const range = term ? `${start + 1}–${start + shown.length}` : `Showing ${shown.length}`;
+      return `${range} of ${projectMatches.length.toLocaleString()} projects`;
+    }
+    return `${results.length} ${results.length === 1 ? 'result' : 'results'}`;
+  }
+
+  function search(value: string, nextPage = 0) {
+    setQuery(value);
+    setProjectPage(nextPage);
+    setSelection(0);
+    if (list.current) list.current.scrollTop = 0;
+    input.current?.focus();
+  }
+
+  function handleKeys(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || !selected) return;
+    const current = results.indexOf(selected);
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      document.getElementById(optionId(current))?.click();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = (current + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
+      setSelection(next);
+      document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="top-[5dvh] max-h-[90dvh] w-[calc(100%-1rem)] translate-y-0 gap-3 rounded-xl bg-card p-4 sm:max-w-xl sm:p-5 md:top-[10dvh] md:max-h-[85dvh]"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!navigating.current) opener?.focus({ preventScroll: true });
+        }}
+      >
+        <DialogTitle className="pr-8 text-base">Search projects and pages</DialogTitle>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+          <Input
+            ref={input}
+            role="combobox"
+            aria-label="Search projects and pages"
+            aria-expanded
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-activedescendant={selected && optionId(results.indexOf(selected))}
+            placeholder="Project, lead, tag or page"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            className="pl-9 pr-10"
+            onChange={(event) => search(event.target.value)}
+            onKeyDown={handleKeys}
+          />
+          {query && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Clear search"
+              className="absolute right-0 top-0 text-muted-foreground"
+              onClick={() => search('')}
+            >
+              <CircleX />
+            </Button>
+          )}
+        </div>
+        {newTab && <p className="text-sm">Results open in a new tab to keep your edits here.</p>}
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <span role="status" className="flex-1">{status()}</span>
+          {term && lastPage > 0 && (
+            <>
+              <Button variant="outline" size="icon" aria-label="Previous projects" disabled={page === 0} onClick={() => search(query, page - 1)}>
+                <ChevronLeft />
+              </Button>
+              <Button variant="outline" size="icon" aria-label="Next projects" disabled={page === lastPage} onClick={() => search(query, page + 1)}>
+                <ChevronRight />
+              </Button>
+            </>
+          )}
+        </div>
+        <div
+          id={listId}
+          ref={list}
+          role="listbox"
+          aria-label="Results"
+          className="grid max-h-[48dvh] min-w-0 auto-rows-max grid-cols-1 gap-3 overflow-y-auto overscroll-contain"
+        >
+          {groups.map(({ label, items }) => items.length > 0 && (
+            <div key={label} role="group" aria-label={label}>
+              <p aria-hidden className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+              {items.map((item) => {
+                const index = results.indexOf(item);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    id={optionId(index)}
+                    href={item.href}
+                    prefetch={false}
+                    target={newTab ? '_blank' : '_self'}
+                    rel={newTab ? 'noopener noreferrer' : undefined}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={selected === item}
+                    className="flex min-h-11 items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted aria-selected:bg-primary/10 aria-selected:text-primary"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      navigating.current = !newTab && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+                        event.currentTarget.pathname !== window.location.pathname;
+                      onClose();
+                    }}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 wrap-anywhere font-medium" title={item.title}>{item.title}</span>
+                      {item.project && (
+                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                          <ProjectStatusBadge status={item.project.status} killReason={item.project.killReason} className="shrink-0 px-1.5 py-0" />
+                          <span className="truncate">{item.project.lead}</span>
+                        </span>
+                      )}
+                    </span>
+                    {newTab ? <ExternalLink className="size-4 shrink-0" /> : selected === item && <ArrowRight className="size-4 shrink-0" />}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="hidden gap-4 border-t pt-3 text-xs text-muted-foreground md:flex" aria-hidden>
+          <span>↑ ↓ Move</span><span>Enter Open</span><span>Esc Close</span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

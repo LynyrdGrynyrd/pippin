@@ -2,7 +2,15 @@
 
 Use a fresh browser profile with fictional data. A browser stores its own edits on this origin. A team server stores shared records in one company's database. Keep live records out of a demo. The pilot makes no claim about adoption, price, accuracy on customer files or readiness for production.
 
-## Walk through a gate meeting
+## Run a gate meeting
+
+1. Open **Portfolio Review → Start meeting**. You can also press Ctrl K or Command K and find **Gate meeting**. Projects needing attention come first, in the order on the dashboard. Other eligible projects follow. The order stays fixed until you leave the meeting or reload.
+2. Use **Next** or choose a project. Check the funding request, the date of the next review, staffing clashes and high risks. **Gate sheet** opens the supporting detail in another tab. **Print brief** prints the current project.
+3. In **What if**, select projects to exclude. On the unchanged Specialty Materials sample, try Laser-Marking and Halogen-Free together. Check the remaining expected commercial value (ECV), its coverage and how many people would be over capacity in each week. The selection is temporary. It leaves bookings and funding unchanged.
+4. Return to **Agenda**. An editor can choose **Record decision** to open the same gate review form used on the project. Recording applies the decision immediately. A viewer can follow the agenda and compare options.
+5. Open **Decisions**, choose the review date and select **Print minutes**. The minutes collect the portfolio’s decisions on that date, including reviews made from project pages. Each entry links to the recorded sheet. **End meeting** returns to the review pack. Reopen **Decisions** to retrieve the minutes later.
+
+## Prepare the supporting evidence
 
 1. Open **Enterprise**. On a new Specialty Materials portfolio choose **Plan capacity**. Kenji Watanabe has a shortfall of eight hours. Open the Laser-Marking assignment from the clash. Change it to eight hours a week, check the projected workload, save and reload. Only assignments to active projects reserve hours. In team mode, a director can choose **Add person → Team member** to copy a display name once, then enter a staffing role and available hours. A stable planning ID prevents picking the same account twice. Account changes leave the plan intact and staffing changes leave access intact. Manual entry works in both modes.
 2. Choose **Enterprise → Review sources → Try fictional files**. Compare the $160,000 spreadsheet entry with the $180,000 meeting note. Select one or skip the field, review changes, then confirm. Open **Imported sources** to see the location and original excerpt, including the alternative. Check the current financials and use the source link to return. A later manual edit can differ from an imported estimate.

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Presentation, Printer } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 import { useStore } from '@/composition/store';
 import { Button } from '@/shared/ui/button';
@@ -77,11 +77,17 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
             Portfolio
           </Link>
         </Button>
-        <Button size="sm" disabled={!ready} onClick={() => window.print()}>
-          <Printer className="mr-1 h-4 w-4" aria-hidden="true" />
-          Print
-        </Button>
-        <Button size="sm" variant="outline" asChild><Link href="/portfolio#history">Portfolio History</Link></Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild><Link href="/portfolio#history">Portfolio History</Link></Button>
+          <Button size="sm" variant="outline" disabled={!ready} onClick={() => window.print()}>
+            <Printer aria-hidden="true" /> Print
+          </Button>
+          {ready && (
+            <Button size="sm" asChild>
+              <Link href="/portfolio/review?meeting=1"><Presentation aria-hidden="true" /> Start meeting</Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       <header>

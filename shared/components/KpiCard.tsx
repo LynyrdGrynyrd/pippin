@@ -19,6 +19,8 @@ export interface KpiCardProps {
   hint?: ReactNode;
   /** Stagger index for card-rise animation delay. */
   index?: number;
+  /** In a linked row of short counts, keep the actions below it within reach on a phone. */
+  compact?: boolean;
   /** Optional citations surfaced as a 📖 affordance next to the title. */
   citations?: readonly Citation[];
   /** What the number measures, shown above the citations; the definition of the title's abbreviation by default. */
@@ -33,7 +35,7 @@ const TONE_LABEL: Record<Exclude<StatusTone, 'neutral'>, string> = {
   info: 'For information',
 };
 
-export function KpiCard({ title, value, tone, hint, index = 0, citations, definition }: KpiCardProps) {
+export function KpiCard({ title, value, tone, hint, index = 0, compact = false, citations, definition }: KpiCardProps) {
   const term = termIn(title);
   const measures = definition ?? (term && TERMS[term]);
   const status = tone === 'neutral' ? null : { ...STATUS_TONE[tone], label: TONE_LABEL[tone] };
@@ -45,7 +47,7 @@ export function KpiCard({ title, value, tone, hint, index = 0, citations, defini
       )}
       style={{ animationDelay: `${index * 60}ms` }}
     >
-      <CardContent className="p-6">
+      <CardContent className={compact ? 'p-4' : 'p-6'}>
         {/* Two lines kept for every label, so the values line up across a row; a longer label still shows whole. */}
         <div className="flex items-start gap-1">
           <p className="min-h-[2lh] text-xs font-semibold uppercase tracking-widest text-muted-foreground">

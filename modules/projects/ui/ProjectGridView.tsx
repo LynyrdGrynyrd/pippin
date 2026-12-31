@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useMemo, type MouseEvent } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type MouseEvent, type ComponentType } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, Bot, Info, TrendingDown } from 'lucide-react';
@@ -36,12 +36,19 @@ import { ProjectStatusBadge } from '@/modules/projects/ui/ProjectStatusBadge';
 import type { SortDirection, SortField } from '@/modules/projects/ui/pipeline-view';
 import { useTapTooltip } from '@/shared/hooks/use-tap-tooltip';
 
+export interface SelectionProps {
+  selected: PrismProject[];
+  clear: () => void;
+  exportCsv: () => void;
+}
+
 export interface ProjectGridViewProps {
   /** The projects to list, already filtered by the page. */
   projects: PrismProject[];
   sort: SortField;
   direction: SortDirection;
   onSort: (sort: SortField, direction: SortDirection) => void;
+  selection?: { Actions: ComponentType<SelectionProps>; exportCsv: (projects: PrismProject[]) => void };
 }
 
 const COLUMN_TOOLTIPS: Partial<Record<SortField, string>> = {
@@ -134,8 +141,8 @@ const COLUMNS: { key: SortField; label: string; numeric?: true; className?: stri
   { key: 'pi', label: 'PI', numeric: true },
 ];
 
-/** A cell's classes: 6px at the sides, so nine columns fit a laptop; the first and last keep the card's 16px. */
-const CELL = 'px-1.5 py-2 first:pl-4 last:pr-4';
+/** Keep room for the selection control beside the name, even on a narrow phone. */
+const CELL = 'px-1.5 py-2 first:pl-4 last:pr-4 @max-[24rem]:px-1 @max-[24rem]:first:pl-2 @max-[24rem]:last:pr-2';
 const NUMBER = 'text-right tabular-nums whitespace-nowrap';
 
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const;
@@ -185,13 +192,18 @@ function PiValue({ project }: { project: PrismProject }) {
 
 // Sorts and searches keep project references. Include the local day in memo's comparison so an
 // unchanged condition can turn overdue overnight. ConditionsBadge subscribes to gate review edits.
-const ProjectRow = memo(function ProjectRow({ project }: { project: PrismProject; today: string }) {
+const ProjectRow = memo(function ProjectRow({ project, checked, toggle }: {
+  project: PrismProject;
+  today: string;
+  checked: boolean;
+  toggle: ((id: string) => void) | undefined;
+}) {
   const router = useRouter();
   const href = `/pipeline/${project.id}`;
 
   // A shortcut for the mouse: the name is the link, which a keyboard and a new tab use.
   const openRow = (event: MouseEvent) => {
-    if (event.target instanceof Element && event.target.closest('a, button')) return;
+    if (event.target instanceof Element && event.target.closest('a, button, input')) return;
     if (event.ctrlKey || event.metaKey) window.open(href, '_blank', 'noopener');
     else router.push(href);
   };
@@ -203,10 +215,27 @@ const ProjectRow = memo(function ProjectRow({ project }: { project: PrismProject
   const stage = getStageLabel(project.stage, project.processVariant);
 
   return (
-    <TableRow className="cursor-pointer even:bg-muted/30" onClick={openRow}>
+    <TableRow className="cursor-pointer even:bg-muted/30" data-state={checked ? 'selected' : undefined} onClick={openRow}>
       {/* w-full: the name takes what the other columns leave. */}
       <TableCell className={cn(CELL, 'w-full')}>
-        <div className="flex flex-col items-start gap-1 @min-[62.5rem]:min-w-65">
+        {toggle && (
+          <input
+            type="checkbox"
+            aria-label={`Select ${project.name}`}
+            checked={checked}
+            onChange={() => toggle(project.id)}
+            className="float-left mr-2 size-5 scroll-m-24 cursor-pointer accent-primary focus-visible:outline-ring print:hidden"
+          />
+        )}
+        <div className="flex flex-col items-start gap-1 @min-[62.5rem]:min-w-58">
+          {checked && (
+            <button
+              className="sr-only focus:not-sr-only focus:rounded-sm focus:bg-card focus:p-1"
+              onClick={() => document.getElementById('selection-actions')?.focus()}
+            >
+              Skip to selection actions
+            </button>
+          )}
           <Link
             href={href}
             title={project.name}
@@ -254,7 +283,17 @@ const ProjectRow = memo(function ProjectRow({ project }: { project: PrismProject
 // Reusing one collator avoids setting up the locale on every comparison in a long list.
 const textOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGridViewProps) {
+export function ProjectGridView({ projects, sort, direction, onSort, selection }: ProjectGridViewProps) {
+  const [checked, setChecked] = useState(() => new Set<string>());
+  const all = useRef<HTMLInputElement>(null);
+  const toggle = useCallback((id: string) => {
+    setChecked((ids) => {
+      const next = new Set(ids);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
   const sorted = useMemo(() => {
     return projects.toSorted((a, b) => {
       const aVal = getSortValue(a, sort);
@@ -268,6 +307,15 @@ export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGr
       return direction === 'asc' ? cmp : -cmp;
     });
   }, [projects, sort, direction]);
+
+  const selected = sorted.filter((project) => checked.has(project.id));
+  // Narrowing the view removes hidden rows from the selection, even when the filter is cleared later.
+  if (selected.length !== checked.size) setChecked(new Set(selected.map((project) => project.id)));
+  const selectAll = selected.length > 0 && selected.length === sorted.length;
+  const clear = useCallback(() => {
+    setChecked(new Set());
+    all.current?.focus();
+  }, []);
 
   const ActiveSortIcon = direction === 'asc' ? ArrowUp : ArrowDown;
   const today = todayIso();
@@ -290,6 +338,19 @@ export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGr
                   aria-label={label}
                   aria-sort={isSorted ? ARIA_SORT[direction] : 'none'}
                 >
+                  {selection && key === 'name' && (
+                    <input
+                      ref={(node) => {
+                        all.current = node;
+                        if (node) node.indeterminate = selected.length > 0 && !selectAll;
+                      }}
+                      type="checkbox"
+                      aria-label={`Select all ${sorted.length} shown projects`}
+                      checked={selectAll}
+                      onChange={() => setChecked(new Set(selectAll ? [] : sorted.map((project) => project.id)))}
+                      className="relative z-10 mr-2 inline-block size-5 cursor-pointer align-middle accent-primary focus-visible:outline-ring print:hidden"
+                    />
+                  )}
                   {/* On a number column the label comes last, so it ends where the numbers do. */}
                   <span className={cn('inline-flex items-center gap-1', numeric && 'flex-row-reverse')}>
                     <button
@@ -312,9 +373,12 @@ export function ProjectGridView({ projects, sort, direction, onSort }: ProjectGr
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sorted.map((project) => <ProjectRow key={project.id} project={project} today={today} />)}
+          {sorted.map((project) => <ProjectRow key={project.id} project={project} today={today} checked={checked.has(project.id)} toggle={selection ? toggle : undefined} />)}
         </TableBody>
       </Table>
+      {selected.length > 0 && selection && (
+        <selection.Actions selected={selected} clear={clear} exportCsv={() => selection.exportCsv(selected)} />
+      )}
     </TooltipProvider>
   );
 }

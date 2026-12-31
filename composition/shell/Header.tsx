@@ -11,6 +11,7 @@ import { Separator } from '@/shared/ui/separator';
 import { useStore } from '@/composition/store';
 import { isProductProject } from '@/modules/projects/model';
 import { SCREEN_TITLES } from './nav';
+import { QuickFind } from './QuickFind';
 
 /** Names for the pages under a screen; the screens themselves are named in nav.ts. */
 const PAGE_LABELS: Record<string, string> = {
@@ -63,8 +64,9 @@ function Breadcrumbs({ frameworkNames }: { frameworkNames: Readonly<Record<strin
         else label = (index === 1 ? frameworkName : undefined) ?? SCREEN_TITLES[href] ?? PAGE_LABELS[segment] ?? segment;
 
         const isLast = index === segments.length - 1;
-        // A project name has no length limit: one truncated line, the whole name on hover.
-        const fit = isProject ? { className: 'block min-w-0 max-w-72 truncate', title: label } : { className: '' };
+        // Leave room for header controls. The whole name is available on hover.
+        const canTruncate = isProject || (isLast && frameworkName !== undefined);
+        const fit = canTruncate ? { className: 'block min-w-0 max-w-72 truncate', title: label } : { className: '' };
 
         let crumb: ReactNode;
         if (isProject && !isHydrated) {
@@ -86,7 +88,7 @@ function Breadcrumbs({ frameworkNames }: { frameworkNames: Readonly<Record<strin
         }
 
         return (
-          <span key={href} className={`flex items-center gap-1.5 ${isProject ? 'min-w-0' : 'shrink-0'}`}>
+          <span key={href} className={`flex items-center gap-1.5 ${canTruncate ? 'min-w-0' : 'shrink-0'}`}>
             {(index > 0 || segments[0] !== 'dashboard') && <span className="text-muted-foreground/50">/</span>}
             {crumb}
           </span>
@@ -123,6 +125,7 @@ export function Header({ frameworkNames }: { frameworkNames: Readonly<Record<str
           <Breadcrumbs frameworkNames={frameworkNames} />
         </div>
       </div>
+      <QuickFind />
       <Button
         variant="ghost"
         size="icon"

@@ -54,10 +54,13 @@ test.describe('Keyboard', () => {
 
     await page.getByPlaceholder('Search projects...').focus();
     await tabTo(page, () => page.evaluate(() => document.activeElement?.closest('th') !== null));
-    const header = page.locator('th', { has: page.locator(':focus') });
+    const header = page.getByRole('columnheader', { name: 'Name', exact: true });
+    await expect(header.getByRole('checkbox', { name: /^Select all \d+ shown projects$/ })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(header.getByRole('button', { name: 'Name', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
 
-    await expect(header).not.toHaveAttribute('aria-sort', 'none');
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
     expect(await rows.allInnerTexts()).not.toEqual(before);
   });
 

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { HydrationGate } from '@/composition/providers/HydrationGate';
-import { PipelinePageContent } from '@/modules/projects/ui/PipelinePageContent';
+import { Pipeline } from '@/composition/data/ui/Pipeline';
 import { PageHeader } from '@/shared/components/PageHeader';
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export default function PipelinePage() {
     <div className="flex flex-col gap-4">
       <PageHeader title="Pipeline" />
       <HydrationGate>
-        <PipelinePageContent />
+        <Pipeline />
       </HydrationGate>
     </div>
   );

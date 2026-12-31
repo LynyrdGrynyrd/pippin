@@ -33,10 +33,19 @@ describe('AttentionKpiCards', () => {
     const links = screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
     expect(links).toEqual([
       ['Open Projects3', '/pipeline?status=active&status=on-hold&status=red-flag'],
-      ['Red Flags1', '/pipeline?status=red-flag'],
-      ['On Hold1', '/pipeline?status=on-hold'],
+      ['Red Flags1Off track', '/pipeline?status=red-flag'],
+      ['On Hold1Needs attention', '/pipeline?status=on-hold'],
       ['Pending Ideas2', '/ideas'],
     ]);
+  });
+
+  it('uses the project status tones only for non-empty alerts', () => {
+    const { rerender } = render(<AttentionKpiCards kpis={kpis} gridlock={WITHIN_CAPACITY} />);
+    expect(tile('Red Flags')).toHaveClass('border-l-destructive');
+    expect(tile('On Hold')).toHaveClass('border-l-warning');
+    rerender(<AttentionKpiCards kpis={NO_KPIS} gridlock={WITHIN_CAPACITY} />);
+    expect(tile('Red Flags')).toHaveTextContent(/^Red Flags0$/);
+    expect(tile('On Hold')).toHaveTextContent(/^On Hold0$/);
   });
 
   it('stays neutral until the portfolio is over capacity, then says so in words', () => {

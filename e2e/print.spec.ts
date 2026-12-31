@@ -257,7 +257,11 @@ test.describe('Print views', () => {
     await page.goto('/dashboard');
     const queue = page.getByRole('list', { name: 'Projects to review' });
     await expect(queue).toBeVisible();
-    const projects = await queue.getByRole('link').allTextContents();
+    const expand = page.getByRole('button', { name: /^Show all \d+ projects$/ });
+    if (await expand.isVisible()) await expand.click();
+    const sheets = queue.getByRole('link', { name: /^Gate \d+ sheet$/ });
+    const projects = await queue.getByRole('link').filter({ hasNotText: /^Gate \d+ sheet$/ }).allTextContents();
+    await expect(sheets).toHaveCount(projects.length);
     await page.goto('/portfolio/review');
     const agenda = page.getByRole('region', { name: `Gate agenda (${projects.length})` });
     await expect(agenda).toBeVisible();

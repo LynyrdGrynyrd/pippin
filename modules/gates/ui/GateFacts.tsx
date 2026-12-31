@@ -8,7 +8,7 @@ import { SignalList } from './SignalList';
 import { useGateMonitor } from './use-gate-monitor';
 
 /** What the gate meeting looks at before it decides: the numbers, why the project is here, the open high risks, the assumptions due and a brief with gaps. */
-export function GateFacts({ project, gate }: { project: PrismProject; gate: number }) {
+export function GateFacts({ project, gate, readOnly = false }: { project: PrismProject; gate: number; readOnly?: boolean }) {
   const note = gateValueNote(project, gate);
   // The list under the numbers says the untested assumptions by name.
   const agenda = (useGateMonitor(project)?.agenda ?? []).filter(({ kind }) => kind !== 'assumptions-untested');
@@ -21,7 +21,7 @@ export function GateFacts({ project, gate }: { project: PrismProject; gate: numb
         <p id="gate-numbers-label" className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           At Gate {gate}
         </p>
-        <dl className="grid grid-cols-3 gap-x-4 gap-y-2">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 wrap-anywhere sm:grid-cols-3">
           {gateNumbers(project, gate).map(({ term, value }) => (
             <div key={term}>
               <dt className="text-xs text-muted-foreground">{term}</dt>
@@ -51,7 +51,7 @@ export function GateFacts({ project, gate }: { project: PrismProject; gate: numb
         </section>
       )}
 
-      <DueAssumptions project={project} gate={gate} />
+      <DueAssumptions project={project} gate={gate} readOnly={readOnly} />
 
       {hasBriefRequirements(brief) && !brief.complete && (
         <div role="status" className={cn('flex items-start gap-2 rounded-md border p-3 text-sm', warning.callout, warning.text)}>

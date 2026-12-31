@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Flag } from 'lucide-react';
+import { Flag, Presentation } from 'lucide-react';
 import { useStore } from '@/composition/store';
 import type { GateMonitorReading } from '@/modules/gates/model/gate-monitor';
 import type { GateSnapshot } from '@/modules/gates/model/gate-review';
@@ -15,6 +15,7 @@ import { formatCurrencyShort, formatDate, NO_VALUE, todayIso } from '@/shared/li
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import { GateReviewDialog } from './GateReviewDialog';
+import { ReviewQueue } from './ReviewQueue';
 import { SignalList } from './SignalList';
 import { holdText } from './gate-review-meta';
 import { useGateAgenda, useGateMonitor } from './use-gate-monitor';
@@ -78,7 +79,11 @@ function RequestGateReview({ project }: { project: PrismProject }) {
 }
 
 /** Dashboard card: the projects whose signals advise a gate review, most signals first, each with its decision to record. */
-export function GateMonitorCard({ projects, incomplete = false }: { projects: PrismProject[]; incomplete?: boolean }) {
+export function GateMonitorCard({ projects, incomplete = false, meetingUnavailable = false }: {
+  projects: PrismProject[];
+  incomplete?: boolean;
+  meetingUnavailable?: boolean;
+}) {
   const { flagged, ready, unavailable } = useGateAgenda(projects, incomplete);
   const canDecide = useStore((s) => allows(s.viewerRole, 'edit:projects'));
   // A decision can take a project off the list, with the button that opened its review.
@@ -92,28 +97,43 @@ export function GateMonitorCard({ projects, incomplete = false }: { projects: Pr
   const title =
     count === 0 ? 'No project needs a gate review' : `${count} ${count === 1 ? 'project needs' : 'projects need'} a gate review`;
   return (
-    <Card className="border-border/60 shadow-sm">
-      <CardHeader>
-        <div ref={card} tabIndex={-1} className="rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
-          <SectionHeader title={title} />
+    <Card className="@container min-w-0 border-border/60">
+      <CardHeader className="p-4 sm:px-5">
+        <div ref={card} tabIndex={-1} className="flex flex-wrap items-center gap-3 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+          <SectionHeader title={title} className="mb-0 flex-1 basis-64" />
+          {count > 0 && !meetingUnavailable && (
+            <Button size="sm" className="print:hidden" asChild>
+              <Link href="/portfolio/review?meeting=1" prefetch={false}>
+                <Presentation aria-hidden="true" />
+                {canDecide ? 'Start meeting' : 'Open meeting'}
+              </Link>
+            </Button>
+          )}
         </div>
       </CardHeader>
       {count > 0 && (
-        <CardContent>
-          <ul aria-label="Projects to review" className="divide-y divide-border">
-            {listed.map(({ project, gate, signals, hold }) => (
+        <CardContent className="px-4 pb-4 sm:px-5">
+          <ReviewQueue entries={listed} label="Projects to review" noun="projects">
+            {({ project, gate, signals, hold }) => (
               <li
                 key={project.id}
-                className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
+                className="flex break-inside-avoid flex-col gap-2 py-3 wrap-anywhere first:pt-0 last:pb-0 @min-[30rem]:flex-row @min-[30rem]:items-start @min-[30rem]:justify-between"
               >
                 <div className="flex min-w-0 flex-col gap-1">
-                  <Link href={`/pipeline/${project.id}`} className="font-medium hover:underline">
+                  <Link id={`review-${project.id}`} href={`/pipeline/${project.id}`} prefetch={false} className="w-fit max-w-full font-semibold underline-offset-4 hover:underline">
                     {project.name}
                   </Link>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <Link href={`/pipeline/${project.id}/one-pager`} aria-describedby={`review-${project.id}`} prefetch={false}
+                      className="inline-flex min-h-6 items-center font-medium text-primary underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current print:no-underline">
+                      Gate {gate} sheet
+                    </Link>
+                    <span className="text-muted-foreground">Lead {project.lead || NO_VALUE}</span>
+                  </div>
                   {hold && <p className="text-sm wrap-anywhere">{holdText(hold)}</p>}
                   <SignalList items={signals} label={`Signals for ${project.name}`} />
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 @min-[30rem]:max-w-56 @min-[30rem]:justify-end">
                   {project.gateReviewRequestedAt !== undefined && <ReviewRequested date={project.gateReviewRequestedAt} />}
                   {canDecide && (
                     <GateReviewDialog
@@ -122,7 +142,7 @@ export function GateMonitorCard({ projects, incomplete = false }: { projects: Pr
                       onOpenChange={(open) => setHeld(open ? flagged : null)}
                       onFocusLost={() => card.current?.focus()}
                       trigger={
-                        <Button size="sm" variant="outline" className="shrink-0" aria-label={`Record decision for ${project.name}`}>
+                        <Button size="sm" variant="outline" className="shrink-0 print:hidden" aria-label={`Record decision for ${project.name}`}>
                           Record decision
                         </Button>
                       }
@@ -130,8 +150,8 @@ export function GateMonitorCard({ projects, incomplete = false }: { projects: Pr
                   )}
                 </div>
               </li>
-            ))}
-          </ul>
+            )}
+          </ReviewQueue>
           {listed.some(({ signals }) => signals.some((s) => s.kind === 'ps-drop')) && (
             <p className="mt-3 text-xs italic text-muted-foreground">{PS_DISCLAIMER}</p>
           )}

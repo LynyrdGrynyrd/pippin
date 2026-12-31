@@ -21,6 +21,7 @@ export interface NavItem {
   title: string;
   href: string;
   icon: LucideIcon;
+  keywords?: string;
 }
 
 /** The screens in the order of the job: run the gates, plan the portfolio, look something up. */
@@ -37,7 +38,7 @@ export const NAV_GROUPS: readonly { label?: string; items: readonly NavItem[] }[
     label: 'Planning',
     items: [
       { title: 'Portfolio', href: '/portfolio', icon: PieChart },
-      { title: 'Capacity', href: '/capacity', icon: CalendarRange },
+      { title: 'Capacity', href: '/capacity', icon: CalendarRange, keywords: 'staffing resources people' },
       { title: 'Scenarios', href: '/scenarios', icon: FlaskConical },
       { title: 'Strategy', href: '/strategy', icon: Target },
       { title: 'Ideas', href: '/ideas', icon: Lightbulb },
@@ -53,7 +54,7 @@ export const NAV_GROUPS: readonly { label?: string; items: readonly NavItem[] }[
   },
   {
     items: [
-      { title: 'Migration', href: '/migration', icon: FileInput },
+      { title: 'Migration', href: '/migration', icon: FileInput, keywords: 'import sources' },
       { title: 'Enterprise', href: '/enterprise', icon: Building2 },
       { title: 'Settings', href: '/settings', icon: Settings },
     ],

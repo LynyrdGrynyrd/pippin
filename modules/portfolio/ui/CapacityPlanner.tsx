@@ -10,10 +10,10 @@ import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { STATUS_TONE } from '@/shared/components/status-tone';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
-import { formatDate } from '@/shared/lib/format-utils';
+import { formatDate, todayIso } from '@/shared/lib/format-utils';
 import { Button } from '@/shared/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
-import { lastDay, staffingSchedule, type Assignment, type CapacityPlan } from '@/modules/portfolio/model/capacity';
+import { lastDay, mondayOf, staffingSchedule, type Assignment, type CapacityPlan } from '@/modules/portfolio/model/capacity';
 import type { PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 import type { CapacityEdit } from './CapacityEditor';
 
@@ -25,7 +25,11 @@ type Schedule = ReturnType<typeof staffingSchedule>;
 function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
   adjust: ((assignment: Assignment, trigger: HTMLElement) => void) | null;
 }) {
-  const [position, setPosition] = useState(0);
+  // Open on the clash the dashboard names. Previous still reaches every earlier week.
+  const [position, setPosition] = useState(() => {
+    const week = mondayOf(todayIso());
+    return Math.max(0, clashes.findIndex((entry) => entry.monday >= week));
+  });
   const index = Math.min(position, clashes.length - 1);
   const clash = clashes[index];
   return (
