@@ -167,3 +167,102 @@ it('leaves an incomplete projected payoff out of ECV until the reviewer has the 
   expect(skipped.added[0]!.financials.ecv).toBeNull();
   expect(skipped.added[0]!.financials.importEvidence?.some((item) => item.field === 'payoff_pv')).toBe(false);
 });
+
+it('finds disagreements beyond the first page and saves all choices when the list is filtered', async () => {
+  const user = userEvent.setup();
+  render(<main><MigrationWorkbench /></main>);
+  const rows = Array.from({ length: 21 }, (_, index) => `Project ${index + 1},${index + 1}000`);
+  const file = new File([['Project,Development cost', ...rows, 'Project 21,34000'].join('\n')], 'forecast.csv');
+  await user.upload(screen.getByLabelText('Project files'), file);
+  const search = await screen.findByRole('searchbox', { name: 'Search inputs and sources' });
+  const submit = screen.getByRole('button', { name: 'Review changes' });
+  expect(submit).toBeDisabled();
+  expect(screen.getByText('1–20 of 21 projects')).toBeVisible();
+  expect(screen.queryByText('Project 21')).not.toBeInTheDocument();
+
+  await user.type(search, 'B23');
+  expect(screen.getByText('Project 21')).toBeVisible();
+  expect(screen.getByRole('radio', { name: '$21,000' })).toBeVisible();
+  await user.clear(search);
+  await user.type(search, 'absent');
+  expect(screen.getByText('No matching inputs.')).toBeVisible();
+  expect(submit).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Find conflict' }));
+  expect(search).toHaveValue('');
+  expect(screen.getByRole('radio', { name: '$21,000' })).toHaveFocus();
+  await user.click(screen.getByRole('radio', { name: '$34,000' }));
+  await user.click(screen.getByRole('button', { name: 'Previous projects' }));
+  await user.click(screen.getByRole('button', { name: 'Disagreements 1' }));
+  expect(screen.getByRole('radio', { name: '$34,000' })).toBeChecked();
+  expect(screen.getByRole('status')).toHaveTextContent('21 inputs selected');
+  await user.click(submit);
+  const preview = await screen.findByRole('alertdialog');
+  expect(preview).toHaveTextContent('21 projects to add');
+  expect(preview).toHaveTextContent('$34,000');
+  expect(preview).toHaveTextContent('New project: Project 1');
+}, 20000);
+
+it('separates source omissions, blanks and manual skips and keeps both options when a source matches', async () => {
+  const user = userEvent.setup();
+  render(<main><MigrationWorkbench /></main>);
+  const sheet = new File(['Name,Development cost,Launch cost,ECV\nSeafoam,18000,,43000\nDune,31000,,22500'], 'estimate.csv');
+  const minutes = new File(['Project: Dune\nDevelopment cost: 26000\nLaunch cost: 0'], 'notes.txt');
+  await user.upload(screen.getByLabelText('Project files'), [sheet, minutes]);
+  const search = await screen.findByRole('searchbox', { name: 'Search inputs and sources' });
+  await user.click(screen.getByText('Blank inputs (1)'));
+  expect(screen.getByRole('button', { name: 'estimate.csv · C2' })).toBeVisible();
+  await user.click(screen.getByText('Left out (2)'));
+  await user.type(search, 'dune');
+  expect(screen.queryByText('Blank inputs (1)')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'estimate.csv · D3' })).toBeVisible();
+  expect(screen.queryByText(/43000/)).not.toBeInTheDocument();
+  await user.clear(search);
+  await user.type(search, 'notes.txt');
+  await user.click(screen.getByRole('radio', { name: 'Skip this field' }));
+  expect(screen.getByRole('status')).toHaveTextContent('2 inputs selected');
+  await user.click(screen.getByRole('button', { name: 'Skipped inputs 1' }));
+  expect(screen.getByRole('radio', { name: '$31,000' })).toBeVisible();
+  expect(screen.getByRole('radio', { name: '$26,000' })).toBeVisible();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('radio', { name: '$26,000' }));
+  expect(screen.getByRole('radio', { name: '$26,000' })).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('3 inputs selected');
+  expect((await axe(document.body)).violations).toEqual([]);
+}, 20000);
+
+it('lists every incomplete payoff after checking the batch and jumps to the requested choice', async () => {
+  const user = userEvent.setup();
+  render(<main><MigrationWorkbench /></main>);
+  const sheet = new File(['Project,Stage,Payoff PV\nSeafoam,development,650000\nDune,development,820000'], 'budget.csv');
+  await user.upload(screen.getByLabelText('Project files'), sheet);
+  await user.type(await screen.findByRole('searchbox', { name: 'Search inputs and sources' }), 'seafoam');
+  await user.click(screen.getByRole('button', { name: 'Review changes' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(/Seafoam.*Pd.*Pc/);
+  expect(alert).toHaveTextContent(/Dune.*Pd.*Pc/);
+  await user.click(within(alert).getByRole('button', { name: 'Review payoff for Dune' }));
+  const payoff = screen.getAllByRole('checkbox', { name: 'Include Payoff PV' }).find((box) => box === document.activeElement);
+  expect(payoff).toHaveAccessibleDescription(/820,000/);
+  expect(useStore.getState().prismProjects).toEqual([]);
+});
+
+it('searches saved projects by source and loads excerpts only when opened', async () => {
+  const user = userEvent.setup();
+  const batch = await readGateFiles([
+    new File(['Project,Development cost\nSeafoam,2200\nDune,8500'], 'projects.csv'),
+    new File(['Project: Dune\nDevelopment cost: 8500'], 'review.txt'),
+  ]);
+  const request = await migrationRequest(reviewedRows(batch, new Map()));
+  if (!('added' in request)) throw new Error('Missing preview');
+  useStore.setState({ viewerRole: 'viewer', prismProjects: [...request.added] });
+  render(<main><MigrationWorkbench /></main>);
+  expect(screen.queryByText('review.txt · Line 2')).not.toBeInTheDocument();
+  const search = screen.getByRole('searchbox', { name: 'Search imported sources' });
+  await user.type(search, 'review.txt');
+  expect(screen.queryByText('Seafoam')).not.toBeInTheDocument();
+  await user.click(screen.getByText('Dune'));
+  expect(await screen.findByText('review.txt · Line 2')).toBeVisible();
+  expect(screen.getByText('projects.csv · B3')).toBeVisible();
+  await user.clear(search);
+  expect(screen.getByText('Seafoam')).toBeVisible();
+});

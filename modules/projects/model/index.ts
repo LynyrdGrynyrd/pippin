@@ -26,3 +26,4 @@ export type { NoRank } from './pi-ranking';
 export type { NewProjectProbabilities } from './new-project';
 export { STAGE1_PASTED_MAX, STAGE1_REVIEWED_MAX, STAGE1_STEPS, Stage1FindingSchema, Stage1ResearchSchema } from './stage1-research';
 export type { Stage1Finding, Stage1Research, Stage1Step, Stage1StepId } from './stage1-research';
+export { csvRow } from './project-csv';

@@ -18,12 +18,12 @@ type Cell = string | number | null | undefined;
 
 /**
  * One CSV cell (RFC 4180). A string that a spreadsheet would read as a formula
- * (OWASP's list: = + - @ tab, carriage return) gets a leading apostrophe; numbers
- * are safe. Then any cell holding a comma, quote or line break is quoted.
+ * gets a leading apostrophe, including after trimming whitespace. Numeric cells
+ * stay numeric. Quote cells holding a comma, quote or line break.
  */
 function csvCell(value: Cell): string {
   if (value === null || value === undefined) return '';
-  const str = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+  const str = typeof value === 'string' && /^(?:[\t\r\n]|\s*[=+@＝＋－＠-])/.test(value) ? `'${value}` : String(value);
   return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 

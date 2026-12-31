@@ -109,6 +109,47 @@ describe('CapacityPlanner', () => {
     expect(impact).toBeEmptyDOMElement();
   });
 
+  it('compares a full handoff week by week before saving the same hours to a different person', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    await user.click(screen.getByRole('button', { name: /Adjust Kenji Watanabe on Laser/ }));
+    const modal = await screen.findByRole('dialog', {}, { timeout: 5_000 });
+    const dialog = within(modal);
+    expect(dialog.getByRole('option', { name: /Kenji Watanabe.*8 h short/ })).toBeInTheDocument();
+    expect(dialog.getByRole('option', { name: /Aisha Bello.*16 h short/ })).toBeInTheDocument();
+    await user.selectOptions(dialog.getByLabelText('Person'), dialog.getByRole('option', { name: /Grace Liu.*8 h left/ }));
+    expect(dialog.getByRole('status')).toHaveTextContent('1 clash resolved');
+    await user.click(dialog.getByText('Weekly impact'));
+    expect(dialog.getByText('40 h → 24 h')).toBeVisible();
+    expect(dialog.getByText('0 h → 16 h')).toBeVisible();
+    expect(await axe(modal)).toHaveNoViolations();
+    fireEvent.change(dialog.getByLabelText('Weeks'), { target: { value: '2' } });
+    expect(dialog.getByRole('status')).toHaveTextContent('1 new clash');
+    expect(dialog.getByText('16 h → 32 h')).toBeVisible();
+    fireEvent.change(dialog.getByLabelText('Weeks'), { target: { value: '1' } });
+    expect(readPlan()).toEqual(portfolio.settings.capacityPlan);
+    await user.click(dialog.getByRole('button', { name: 'Save assignment' }));
+    expect(await screen.findByText('No staffing clashes')).toBeVisible();
+    const stored = (await localStorageDAL.portfolio.get())?.settings.capacityPlan?.assignments;
+    expect(stored).toEqual(portfolio.settings.capacityPlan?.assignments.map((work) =>
+      work.id === 'mark-test' ? { ...work, personId: 'tm-gl' } : work));
+  }, 15_000);
+
+  it('distinguishes a duplicate booking from insufficient hours and leaves the plan untouched on discard', async () => {
+    const user = userEvent.setup();
+    render(<CapacityPlanner />);
+    await user.click(screen.getByRole('button', { name: /Adjust Kenji Watanabe on Halogen/ }));
+    const dialog = within(await screen.findByRole('dialog', {}, { timeout: 5_000 }));
+    await user.selectOptions(dialog.getByLabelText('Person'), dialog.getByRole('option', { name: /Aisha Bello.*Already assigned/ }));
+    expect(dialog.getByRole('status')).toBeEmptyDOMElement();
+    expect(dialog.getByText(/already assigned to that project/)).toBeVisible();
+    expect(dialog.queryByText('Weekly impact')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Discard/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(readPlan()).toEqual(portfolio.settings.capacityPlan);
+  }, 15_000);
+
   it('keeps the person, availability and a complete week together on narrow screens', async () => {
     vi.stubGlobal('innerWidth', 390);
     const user = userEvent.setup();

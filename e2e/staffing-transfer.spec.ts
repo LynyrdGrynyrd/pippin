@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+import { collectErrors } from './page-errors';
+
+test('a director compares both workloads and moves the full assignment on a phone @engines', async ({ page }) => {
+  const errors: string[] = [];
+  collectErrors(page, errors);
+  await page.setViewportSize({ width: 768, height: 740 });
+  await page.goto('/capacity');
+  const adjust = page.getByRole('button', { name: /Adjust Kenji Watanabe on Laser-Marking/ });
+  await expect(adjust).toBeVisible({ timeout: 20_000 });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(768);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(page.getByRole('button', { name: 'Next week' })).toBeVisible();
+  const hoursTable = page.getByRole('region', { name: 'Weekly hours by person' });
+  expect(await hoursTable.evaluate((table) => table.scrollWidth <= table.clientWidth)).toBe(true);
+  await adjust.click();
+  const dialog = page.getByRole('dialog', { name: 'Edit assignment' });
+  const person = dialog.getByLabel('Person', { exact: true });
+  await expect(person).toContainText(/Grace Liu.*8 h left/);
+  await person.selectOption('tm-gl');
+  await expect(dialog.getByRole('status')).toContainText('1 clash resolved');
+  await dialog.getByText('Weekly impact').click();
+  const hours = dialog.getByRole('region', { name: 'Hours before and after by week' });
+  await expect(hours.getByRole('listitem').filter({ hasText: 'Kenji Watanabe' })).toContainText('40 h → 24 h');
+  await expect(hours.getByRole('listitem').filter({ hasText: 'Grace Liu' })).toContainText('0 h → 16 h');
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'Save assignment' }).click();
+  await expect(page.getByText('No staffing clashes')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('No staffing clashes')).toBeVisible();
+  const assignment = page.getByRole('button', { name: /Edit assignment for Grace Liu on Laser-Marking/ });
+  await assignment.click();
+  await expect(dialog.getByLabel('Hours per week')).toHaveValue('16');
+  expect(errors).toEqual([]);
+});

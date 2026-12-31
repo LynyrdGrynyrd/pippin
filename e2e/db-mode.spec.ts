@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { checkLargeHistory } from './history-scale';
 import { createHmac } from 'node:crypto';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
@@ -215,6 +216,33 @@ test.describe('DB mode', () => {
       await expect(update).toContainText('E2E Owner');
       await expect(update).toContainText('E2E Low-Haze Film');
       await expect(entries.filter({ hasNotText: recordId! })).toHaveCount(0);
+      const time = (await update.locator('time').getAttribute('datetime'))!;
+      await update.locator('summary').click();
+      await update.getByRole('button', { name: 'Filter by actor' }).click();
+      await expect(history.getByLabel('Actor ID')).toBeFocused();
+      const actor = await history.getByLabel('Actor ID').inputValue();
+      expect(actor).toBeTruthy();
+      await history.getByRole('combobox', { name: 'Event' }).selectOption({ label: 'Record updated' });
+      await history.getByLabel('From (UTC)').fill(time.slice(0, 10));
+      await history.getByLabel('Through (UTC)').fill(time.slice(0, 10));
+      await view.click();
+      await expect(update).toContainText(time);
+      await expect(entries.filter({ hasNotText: 'update · projects' })).toHaveCount(0);
+
+      const downloading = page.waitForEvent('download');
+      await history.getByRole('button', { name: 'Export page to CSV' }).click();
+      const download = await downloading;
+      const csv = await readFile((await download.path())!, 'utf8');
+      const events = csv.split('\r\n').slice(1);
+      expect(events).toHaveLength(await entries.count());
+      for (const row of events) expect(row).toContain(`,${actor},update,projects,${recordId},`);
+      expect(csv).not.toContain('E2E Owner');
+      expect(csv).not.toContain('E2E Low-Haze Film');
+
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      await page.evaluate(() => document.fonts.ready);
+      expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await history.getByRole('button', { name: 'Clear filter' }).click();
       await view.click();
       await expect(entries.filter({ hasText: 'Signed in' }).filter({ hasText: 'E2E Owner' }).first()).toBeVisible();

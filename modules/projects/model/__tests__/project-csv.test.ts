@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { importProjectsFromCsv } from '@/composition/data/csv-import';
-import { exportProjectsToCsv } from '../project-csv';
+import { csvRow, exportProjectsToCsv } from '../project-csv';
 import { EVEN_PROBABILITIES, chancesUntouched } from '../new-project';
 import { deriveFinancials } from '../project-lifecycle';
 import type { PrismProject } from '../prism-project';
@@ -341,4 +341,8 @@ describe('exportProjectsToCsv with no ECV (Gate 1)', () => {
     const csv = exportProjectsToCsv([project]);
     expect(csv).not.toContain('null');
   });
+});
+
+it('preserves spreadsheet text with a leading line feed or whitespace before a formula marker', () => {
+  expect(csvRow(['  +12', '\nA', ' @Team', '  text', -12])).toBe(`'  +12,"'\nA",' @Team,  text,-12`);
 });

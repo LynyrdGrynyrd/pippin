@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { gateActionsCsv, openGateActions } from '../gate-actions';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import { moveQualificationStage, type CustomerQualification } from '@/modules/projects/model';
 import { GateReviewRecordSchema, isGoDecision, type GateCondition, type GateReviewRecord } from '../gate-review';
@@ -88,5 +89,49 @@ describe('projectConditions', () => {
       ['c1', '2027-01-31', 'g4'],
       ['c2', '2026-09-30', 'g3'],
     ]);
+  });
+});
+
+describe('openGateActions', () => {
+  const project = makeProject({ id: 'p1', name: 'Plant film', status: 'active' });
+  const paused = makeProject({ id: 'p2', name: 'Powder', status: 'on-hold' });
+  const today = '2026-09-30';
+  const first = review({ decision: 'conditional-go', conditions: [condition()] });
+  const hold = review({ id: 'r2', projectId: 'p2', decision: 'hold' });
+
+  it('uses the latest terms of restated conditions, excludes met and inactive work and keeps undated Holds separate', () => {
+    const revised = review({ id: 'r3', decision: 'conditional-go', createdAt: '2026-05-03',
+      conditions: [condition({ owner: 'Drew', dueDate: '2026-09-28' }), condition({ id: 'closed', metAt: '2026-08-17' })] });
+    const actions = openGateActions([paused, project], [revised, first, hold], today);
+    expect(actions).toMatchObject([
+      { owner: 'Drew', status: 'Overdue', review: { id: 'r3' } },
+      { owner: null, due: null, status: 'No date', review: { id: 'r2' } },
+    ]);
+    expect(openGateActions([{ ...project, status: 'killed' }, { ...paused, status: 'completed' }], [first, hold], today)).toEqual([]);
+    expect(openGateActions([project], [hold], today)).toEqual([]);
+    expect(openGateActions([paused], [], today)).toEqual([]);
+  });
+
+  it('preserves customer milestones and distinguishes due today from overdue', () => {
+    const linkedReview = { ...first, conditions: [linked] };
+    const withCustomer = { ...project, customerQualifications: [converter] };
+    const [action] = openGateActions([withCustomer], [linkedReview], today);
+    expect(action).toMatchObject({ status: 'Due today', owner: 'Priya' });
+    expect(action?.milestone).toContain('Converter');
+    const reached = moveQualificationStage(converter, 'plant-trial', today);
+    expect(openGateActions([{ ...project, customerQualifications: [reached] }], [linkedReview], today)).toEqual([]);
+  });
+
+  it('sorts current Holds and conditions by deadline, and exports the original review IDs with spreadsheet-safe user text', () => {
+    const terms = { owner: '=Team', reviewBy: '2026-09-10', reopenWhen: 'Confirm $1,500' };
+    const dated = { ...hold, after: { gateNumber: 3, stage: paused.stage, status: paused.status, hold: terms } };
+    const actions = openGateActions([project, paused], [first, dated], today);
+    expect(actions.map((a) => a.status)).toEqual(['Overdue', 'Due today']);
+    const csv = gateActionsCsv(actions);
+    expect(csv).toContain("'=Team");
+    expect(csv).toContain('"Confirm $1,500"');
+    expect(csv).toContain('r2');
+    expect(csv).toContain('2026-09-30');
+    expect(openGateActions([paused], [dated, { ...hold, decision: 'recycle', createdAt: '2026-10-01' }], today)).toEqual([]);
   });
 });

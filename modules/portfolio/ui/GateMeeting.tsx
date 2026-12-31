@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Presentation, Printer } from 'lucide-react';
 import { useStore } from '@/composition/store';
 import { byRecorded, currentHold, reviewGate, type GateReviewRecord } from '@/modules/gates/model';
+import { GateActions } from '@/modules/gates/ui/GateActions';
 import { DecisionMinutes } from '@/modules/gates/ui/DecisionMinutes';
 import { decisionText, holdText } from '@/modules/gates/ui/gate-review-meta';
 import { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
@@ -23,7 +24,12 @@ import { MeetingComparison } from './MeetingComparison';
 
 type Flagged = ReturnType<typeof useGateAgenda>['flagged'];
 
-export function GateMeeting({ gateReviewsUnreadable }: { gateReviewsUnreadable: boolean }) {
+interface MeetingOptions {
+  initialTab: 'agenda' | 'actions';
+  exportProblem: () => string | null;
+}
+
+export function GateMeeting({ gateReviewsUnreadable, ...options }: MeetingOptions & { gateReviewsUnreadable: boolean }) {
   const projects = useStore((s) => s.prismProjects);
   const reviews = useStore((s) => s.gateReviews);
   const { ready, unavailable, flagged } = useGateAgenda(projects, gateReviewsUnreadable);
@@ -36,11 +42,11 @@ export function GateMeeting({ gateReviewsUnreadable }: { gateReviewsUnreadable: 
       </>
     );
   }
-  return <Meeting projects={projects} reviews={reviews} flagged={flagged} />;
+  return <Meeting {...options} projects={projects} reviews={reviews} flagged={flagged} />;
 }
 
 /** Freeze the order and gate on entry. A decision must never move the next project under the pointer. */
-function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; reviews: GateReviewRecord[]; flagged: Flagged }) {
+function Meeting({ projects, reviews, flagged, initialTab, exportProblem }: MeetingOptions & { projects: PrismProject[]; reviews: GateReviewRecord[]; flagged: Flagged }) {
   const portfolio = useStore((s) => s.prismPortfolio);
   const plan = portfolio?.settings.capacityPlan;
   const clashes = useMemo(() => plan ? staffingSchedule(plan, projects).clashes : [], [plan, projects]);
@@ -53,7 +59,7 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
       return gate === null ? [] : [{ id: project.id, name: project.name, gate, previous: latest.get(project.id)?.id }];
     });
   });
-  const [tab, setTab] = useState('agenda');
+  const [tab, setTab] = useState<string>(initialTab);
   const brief = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const [stacked, setStacked] = useState(false);
@@ -90,7 +96,7 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
   const current = entries[position];
   const hold = current?.project && currentHold(current.project, reviews);
   const visible = entries.filter((entry) => entry.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const printLabel = tab === 'agenda' ? 'Print brief' : tab === 'compare' ? 'Print comparison' : 'Print minutes';
+  const printLabel = tab === 'agenda' ? 'Print brief' : tab === 'compare' ? 'Print comparison' : tab === 'actions' ? 'Print actions' : 'Print minutes';
 
   return (
     <article data-wide className="@container mx-auto grid w-full max-w-[100rem] grid-cols-1 gap-4 wrap-anywhere print:gap-2">
@@ -104,10 +110,11 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
       } />
       <Tabs orientation={stacked ? 'vertical' : 'horizontal'} value={tab} onValueChange={setTab} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList ref={tabs} aria-label="Gate meeting" className="max-w-full @max-[16rem]:grid @max-[16rem]:h-auto @max-[16rem]:w-full print:hidden">
+          <TabsList ref={tabs} aria-label="Gate meeting" className="max-w-full @max-[24rem]:[&>button]:px-2 @max-[19rem]:grid @max-[19rem]:h-auto @max-[19rem]:w-full print:hidden">
             <TabsTrigger value="agenda">Agenda</TabsTrigger>
             <TabsTrigger value="compare">What if</TabsTrigger>
             <TabsTrigger value="decisions">Decisions</TabsTrigger>
+            <TabsTrigger value="actions">Actions</TabsTrigger>
           </TabsList>
           <p className="text-sm wrap-anywhere text-muted-foreground">{[portfolio?.name, formatDate(todayIso())].filter(Boolean).join(' · ')}</p>
         </div>
@@ -183,6 +190,9 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
         </TabsContent>
         <TabsContent value="decisions" className="mt-4">
           <DecisionMinutes projects={projects} reviews={reviews} />
+        </TabsContent>
+        <TabsContent value="actions" className="mt-4">
+          <GateActions projects={projects} reviews={reviews} exportProblem={exportProblem} />
         </TabsContent>
       </Tabs>
     </article>

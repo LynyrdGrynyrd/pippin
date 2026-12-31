@@ -248,3 +248,14 @@ describe('legacy gate files', () => {
     expect(csv).toContain('35000');
   });
 });
+
+it('locates blank inputs once per project and field without creating values or dropping explicit zeroes', async () => {
+  const sheet = new File(['Name,Launch cost,Development cost,Owner\nSeafoam,,15000,Casey\nDune,,25000,\nSeafoam,,15000,'], 'sheet.csv');
+  const notes = new File(['Project: dune\nLaunch cost: 0'], 'notes.txt');
+  const batch = await readGateFiles([sheet, notes]);
+  expect(batch.missing).toEqual([{ project: 'Seafoam', label: 'Launch cost', location: 'B2', file: 'sheet.csv', raw: '' }]);
+  expect(batch.skipped[0]).toMatchObject({ project: 'Seafoam', label: 'Owner', location: 'D2' });
+  const { evidence } = reviewedRows(batch, new Map());
+  expect(evidence.get('seafoam')?.some((source) => source.field === 'commercialization_cost')).toBe(false);
+  expect(evidence.get('dune')).toContainEqual(expect.objectContaining({ field: 'commercialization_cost', value: '0' }));
+});

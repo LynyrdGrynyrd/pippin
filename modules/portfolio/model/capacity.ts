@@ -93,3 +93,61 @@ export function staffingSchedule(plan: CapacityPlan, projects: readonly PrismPro
   const clashes = weeks.flatMap(({ loads }) => [...loads.values()].filter((load) => load.short > 0));
   return { assignments, weeks, clashes };
 }
+
+// The dates and hours can be filled in before choosing a person.
+const BookingSchema = AssignmentSchema.omit({ personId: true });
+
+/** Compare the two schedules on every person-week the booking occupies or releases. */
+export function assignmentPreview(plan: CapacityPlan, projects: readonly PrismProject[], draft: Assignment) {
+  const project = projects.find((p) => p.id === draft.projectId);
+  if (!project || !isActiveProject(project) || !BookingSchema.safeParse(draft).success) return null;
+
+  const before = staffingSchedule(plan, projects);
+  const current = new Map(before.weeks.map(({ monday, loads }) => [monday, loads]));
+  const proposed = Array.from({ length: draft.weeks }, (_, i) => shiftDays(draft.monday, i * 7));
+  const options = new Map<string, { overlap: boolean; remaining: number }>();
+  for (const person of plan.people) {
+    let overlap = false;
+    let peak = 0;
+    for (const monday of proposed) {
+      const load = current.get(monday)?.get(person.id);
+      if (!load) continue;
+      let needed = load.needed;
+      for (const { assignment } of load.assignments) {
+        // A move replaces the old booking, even if its dates or hours also change.
+        if (assignment.id === draft.id) needed -= assignment.hours;
+        else if (assignment.projectId === draft.projectId) overlap = true;
+      }
+      peak = Math.max(peak, needed);
+    }
+    options.set(person.id, { overlap, remaining: person.availableHours - peak - draft.hours });
+  }
+  const choice = options.get(draft.personId);
+  if (!choice) return { options };
+  if (choice.overlap) return { options, impact: null };
+
+  const previous = before.assignments.find(({ assignment }) => assignment.id === draft.id);
+  const old = previous?.project && isActiveProject(previous.project) ? previous.assignment : undefined;
+  const affected = [old?.personId, draft.personId];
+  const assignments = plan.assignments.filter((work) => affected.includes(work.personId) && work.id !== draft.id);
+  const after = staffingSchedule({ people: plan.people, assignments: [...assignments, draft] }, projects);
+  const next = new Map(after.weeks.map(({ monday, loads }) => [monday, loads]));
+  const peak = proposed.map((monday) => next.get(monday)!.get(draft.personId)!)
+    .reduce((a, b) => a.needed >= b.needed ? a : b);
+
+  const released = old ? Array.from({ length: old.weeks }, (_, i) => shiftDays(old.monday, i * 7)) : [];
+  const weeks = [...new Set([...released, ...proposed])].sort().flatMap((monday) => {
+    const people = new Set<CapacityPerson>();
+    if (previous && released.includes(monday)) people.add(previous.person);
+    if (proposed.includes(monday)) people.add(peak.person);
+    return [...people].map((person) => ({
+      monday, person,
+      before: current.get(monday)?.get(person.id)?.needed ?? 0,
+      after: next.get(monday)?.get(person.id)?.needed ?? 0,
+    }));
+  });
+  const resolved = weeks.filter((row) => row.before > row.person.availableHours && row.after <= row.person.availableHours).length;
+  const introduced = weeks.filter((row) => row.before <= row.person.availableHours && row.after > row.person.availableHours).length;
+  const ongoing = weeks.filter((row) => row.before > row.person.availableHours && row.after > row.person.availableHours).length;
+  return { options, impact: { project, peak, weeks, resolved, introduced, ongoing } };
+}

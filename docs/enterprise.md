@@ -10,6 +10,14 @@ Use a fresh browser profile with fictional data. A browser stores its own edits 
 4. Return to **Agenda**. In team mode, only directors can choose **Record decision**. Recording applies the decision immediately. Evaluators and viewers can follow the agenda, compare options and print.
 5. Open **Decisions**, choose the review date and select **Print minutes**. Pippin builds the minutes from all portfolio decisions for that date, including reviews made from project pages. **End meeting** returns to the review pack without saving a separate copy of the minutes. Keep an approved printout or PDF if you need a fixed record. A director can use **Undo decision** on a project’s latest eligible review under **Gate Reviews**, which removes it from future copies.
 
+## Follow up after a decision
+
+Open **Actions** in the meeting or press Ctrl K or Command K and search for **Gate actions**. This list spans all review dates. It shows open conditions and current gate Holds for active projects, with the earliest deadline first. A later review can restate a condition. The list uses its latest terms and removes met conditions, including those met through a linked customer milestone.
+
+- Find a project, owner or customer milestone, or narrow the list by deadline. **No date** finds older Holds that lack follow-up terms. Missing owners and dates stay blank in the export. A manually paused project alone creates no gate action.
+- Open the project to work on the condition, or **Recorded gate sheet** to see the original decision. Both open in another tab. Resolve a Hold by recording a new review.
+- **Print actions** and **Export actions to CSV** use the displayed selection. The CSV includes the project, review and condition IDs. Keep these files within your company.
+
 ## Update or export projects
 
 In **Pipeline → Grid**, check the projects you want. Filtering removes hidden rows from the selection. Choose **Export selected to CSV** for checked rows only. The top **Export CSV** button includes all projects by default, even hidden killed and completed projects. With a search or filter applied, it exports the matching rows.
@@ -24,6 +32,16 @@ Use **Undo** after saving or **Settings → Data Management → Previous Data �
 2. Choose **Enterprise → Review sources → Try fictional files**. Compare the $160,000 spreadsheet entry with the $180,000 meeting note. Select one or skip the field, review changes, then confirm. Open **Imported sources** to see the location and original excerpt, including the alternative. Check the current financials and use the source link to return. A later manual edit can differ from an imported estimate.
 3. The **Gate agenda** on Enterprise shows the same projects and reasons as Portfolio Review. Open a project’s gate sheet or choose **Open review** for the full meeting pack. Check the gate, funding and staffing decisions with the portfolio owner. In **Launch odds** choose a product and open **Financials → Names like this one**. Save answers, then return to **Enterprise** to see the two percentages at the time of saving, the model version and the accuracy page. These refer to US trademark use and registration. They never set Pc or change ECV, PRISM or funding decisions.
 4. Under [Connectors → Excel](connectors.md), download the current portfolio. Include imported sources only if the recipients may read the filenames and excerpts. The separate **Fictional workbook** download always uses the original fictional portfolio.
+
+### Compare assignments
+
+On the unchanged Specialty Materials sample, open **Capacity** and choose **Adjust** for Kenji's Laser-Marking work. Keep the full 16 hours and choose Grace Liu instead. The person list shows how much time would remain in the tightest week after the change. Open **Weekly impact** to check both schedules. Kenji drops from 40 to 24 hours and Grace moves from 0 to 16. One person-week over capacity clears. Check for new and ongoing clashes before choosing **Save assignment**. Cancelling leaves the original assignment in place.
+
+### Reconcile a batch
+
+**Migration** shows up to 20 projects per page. Search by project, field or source. **Disagreements** includes differing readings even after you choose one. **Skipped inputs** shows fields you chose to omit. **Find conflict** takes you to the first unresolved choice across all pages and clears any filters hiding it. **Review changes** covers the whole selection, including other pages.
+
+**Blank inputs** identifies an empty table cell under a recognized heading when the batch supplied no reading for that input. A reference here helps locate a gap. A blank supplies no evidence or zero. An explicit zero is a reading. **Left out** lists values the reader could not use. If several payoffs need supporting inputs, **Review payoff** takes you to the affected project.
 
 The reader accepts tables in CSV, TSV, XLSX, PPTX and DOCX. Include a Project or Name column and at least one input such as Development cost. Repeat the header whenever columns change order. Leave missing cells blank. Numbers on cover sheets without a project column appear under **Left out**. A reference such as `Slide 1 · Table 2!C3` points to the third column and third row of the second table on the first slide, counting the header. Separate nested tables and unmerge Word or PowerPoint data cells before importing.
 
@@ -61,6 +79,10 @@ Renaming a member preserves the Pippin ID, issuer, subject and role. Changing th
 Directors can open **Enterprise → Audit history → View changes** to see recent activity, including sign-ins and session endings. A session can end for several reasons, including removal by a director.
 
 Choose a **Project** by name or enter a **Record ID**, then select **View changes**. The project list shows the current names and includes the ID when names match. Use the ID to find a deleted project's history. Expand an event for the actor and record IDs, the original fields and the exact time in UTC. **Hide changes** closes the list and keeps your filter. **Older changes** moves back 50 events at a time and keeps the filter. **Clear filter** returns to all records.
+
+To find changes by one person or service, expand an event, select **Filter by actor** and choose **View changes**. You can also paste an exact **Actor ID**. **From (UTC)** and **Through (UTC)** include both full UTC dates. Filters apply together. The project selector uses the project record ID, while a gate review or session has its own ID. Use **All records** with the appropriate **Event** filter for gate reviews, sign-ins and session endings.
+
+**Export page to CSV** downloads only the displayed events, up to 50. Use **Older changes** to select an earlier page. Each row contains the event ID, UTC time, actor ID, action, record type, record ID and changed column names. Treat the export as private. It excludes display names, project titles, field values and source excerpts. Use a database backup for the full history.
 
 Migration 0067 begins recording row creation, updates and deletion in the same SQLite transaction as the change. It records actor ID, record ID, operation, time and updated column names. An API actor has an `api:` prefix. Provisioning uses `directory`. Operations outside a request use the related account where available or `system`. The service omits field values, including passwords and source excerpts. History covers writes, with no reconstruction of earlier activity, read log or field-level history inside JSON columns.
 

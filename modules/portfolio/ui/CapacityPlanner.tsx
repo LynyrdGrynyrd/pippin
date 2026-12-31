@@ -20,6 +20,8 @@ import type { CapacityEdit } from './CapacityEditor';
 const CapacityEditor = lazy(() => import('./CapacityEditor'));
 const EMPTY: CapacityPlan = { people: [], assignments: [] };
 const WEEKS_PER_PAGE = 4;
+const pager = 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-center tabular-nums print:hidden @max-[11rem]:gap-1';
+const hoursCell = 'whitespace-nowrap text-right @max-[17rem]:flex @max-[17rem]:flex-wrap @max-[17rem]:justify-between @max-[17rem]:gap-1 @max-[17rem]:p-2 @max-[14rem]:flex-col @max-[14rem]:items-start';
 type Schedule = ReturnType<typeof staffingSchedule>;
 
 function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
@@ -37,9 +39,9 @@ function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
       <div className="flex flex-wrap items-center gap-3">
         <SectionHeader title="Staffing clashes" id="clashes" className="mb-0 flex-1" />
         {clashes.length > 1 && (
-          <div className="flex items-center gap-2 tabular-nums print:hidden">
+          <div className={pager}>
             <Button size="icon" variant="outline" aria-label="Previous clash" disabled={index === 0} onClick={() => setPosition(index - 1)}><ChevronLeft /></Button>
-            {index + 1} of {clashes.length}
+            <span>{index + 1} of {clashes.length}</span>
             <Button size="icon" variant="outline" aria-label="Next clash" disabled={index + 1 === clashes.length} onClick={() => setPosition(index + 1)}><ChevronRight /></Button>
           </div>
         )}
@@ -59,8 +61,8 @@ function StaffingClashes({ clashes, adjust }: Pick<Schedule, 'clashes'> & {
             </div>
             <ul className="divide-y">
               {clash.assignments.map(({ assignment, project }) => (
-                <li key={assignment.id} className="flex items-center gap-3 px-4 py-2">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <li key={assignment.id} className="flex items-center gap-3 px-4 py-2 @max-[15rem]:flex-col @max-[15rem]:items-start @max-[15rem]:px-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1 @min-[36rem]:flex-row @min-[36rem]:items-center @min-[36rem]:justify-between @min-[36rem]:gap-3">
                     <Link className="break-words font-medium underline underline-offset-4" href={`/pipeline/${encodeURIComponent(assignment.projectId)}`}>{project?.name}</Link>
                     <span className="shrink-0 tabular-nums">{assignment.hours} h/week</span>
                   </div>
@@ -95,33 +97,33 @@ function WeeklyHours({ weeks, people, edit }: Pick<Schedule, 'weeks'> & Pick<Cap
       <div className="flex flex-wrap items-center gap-3">
         <SectionHeader title="Weekly hours" id="weekly-hours" className="mb-0 flex-1" />
         {last > 0 && (
-          <div className="flex items-center gap-2 tabular-nums print:hidden">
+          <div className={pager}>
             <Button variant="outline" size={mobile ? 'icon' : 'sm'} aria-label={mobile ? 'Previous week' : 'Earlier weeks'}
               disabled={current === 0} onClick={() => setFirstWeek((current - 1) * pageSize)}>
-              <ChevronLeft />{!mobile && 'Earlier weeks'}
+              <ChevronLeft />{!mobile && <span className="@max-[17rem]:sr-only">Earlier weeks</span>}
             </Button>
-            {current + 1} of {last + 1}
+            <span>{current + 1} of {last + 1}</span>
             <Button variant="outline" size={mobile ? 'icon' : 'sm'} aria-label={mobile ? 'Next week' : 'Later weeks'}
               disabled={current === last} onClick={() => setFirstWeek((current + 1) * pageSize)}>
-              {!mobile && 'Later weeks'}<ChevronRight />
+              {!mobile && <span className="@max-[17rem]:sr-only">Later weeks</span>}<ChevronRight />
             </Button>
           </div>
         )}
       </div>
-      <Table className="max-md:table-fixed" aria-label="Hours needed by week starting Monday" scrollLabel="Weekly hours by person" wrapperClassName="rounded-lg border bg-card">
-        <TableHeader>
+      <Table className="max-md:table-fixed @max-[17rem]:grid @max-[17rem]:grid-cols-1" aria-label="Hours needed by week starting Monday" scrollLabel="Weekly hours by person" wrapperClassName="rounded-lg border bg-card">
+        <TableHeader className="@max-[17rem]:sr-only">
           <TableRow className="bg-muted/50">
             <TableHead scope="col">Person</TableHead>
             {!mobile && <TableHead scope="col" className="text-right">Available</TableHead>}
             {visible.map(({ monday }) => <TableHead scope="col" key={monday} className="text-right max-md:w-32 md:whitespace-nowrap" aria-live="polite">{formatDate(monday)}</TableHead>)}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="@max-[17rem]:grid @max-[17rem]:grid-cols-1">
           {people.map((person) => (
-            <TableRow key={person.id} className="tabular-nums">
-              <TableHead scope="row" className="py-2 text-foreground md:min-w-48">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 break-words">
+            <TableRow key={person.id} className="tabular-nums @max-[17rem]:grid @max-[17rem]:grid-cols-1 @max-[17rem]:py-2">
+              <TableHead scope="row" className="py-2 text-foreground md:min-w-48 @max-[17rem]:h-auto @max-[17rem]:min-w-0 @max-[17rem]:px-2">
+                <div className="flex items-center justify-between gap-2 @max-[17rem]:flex-wrap">
+                  <div className="min-w-0 wrap-anywhere">
                     {person.name}
                     {person.role && <span className="block text-xs font-normal text-muted-foreground">{person.role}</span>}
                     {mobile && <span className="block font-normal">{person.availableHours} h available</span>}
@@ -133,11 +135,17 @@ function WeeklyHours({ weeks, people, edit }: Pick<Schedule, 'weeks'> & Pick<Cap
                   )}
                 </div>
               </TableHead>
-              {!mobile && <TableCell className="whitespace-nowrap text-right font-medium">{person.availableHours} h</TableCell>}
+              {!mobile && (
+                <TableCell className={hoursCell + ' font-medium'}>
+                  <span aria-hidden="true" className="hidden @max-[17rem]:block">Available</span>
+                  <span>{person.availableHours} h</span>
+                </TableCell>
+              )}
               {visible.map(({ monday, loads }) => {
                 const load = loads.get(person.id);
                 return (
-                  <TableCell key={monday} className="whitespace-nowrap text-right">
+                  <TableCell key={monday} className={hoursCell}>
+                    <span aria-hidden="true" className="hidden @max-[17rem]:block">{formatDate(monday)}</span>
                     {load?.short ? (
                       <StatusBadge tone="warning"><span className="sr-only">Over capacity, </span>{load.needed} h</StatusBadge>
                     ) : <span>{load?.needed ?? 0} h</span>}
@@ -171,13 +179,13 @@ export function CapacityPlanner() {
   const unstaffed = open.filter((project) => !staffed.has(project.id));
 
   return (
-    <div ref={planner} tabIndex={-1} className="flex min-w-0 flex-col gap-6 text-sm">
+    <div ref={planner} tabIndex={-1} className="@container flex min-w-0 flex-col gap-6 text-sm wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="tabular-nums">
           {plan.people.length} {plan.people.length === 1 ? 'person' : 'people'} · {open.length - unstaffed.length} of {open.length} open projects staffed
         </p>
         {canEdit && (
-          <div className="flex flex-wrap gap-2 print:hidden">
+          <div className="flex min-w-0 flex-wrap gap-2 print:hidden @max-[11rem]:[&>button]:w-full @max-[11rem]:[&>button]:px-1">
             <Button variant={hasPeople ? 'outline' : 'default'} onClick={(event) => edit({ kind: 'person' }, event.currentTarget)}><UserPlus />Add person</Button>
             {hasPeople && open.length > 0 && (
               <Button onClick={(event) => edit({ kind: 'assignment' }, event.currentTarget)}><Plus />Assign work</Button>
@@ -192,12 +200,12 @@ export function CapacityPlanner() {
           <SectionHeader title="Assignments" id="assignments" />
           <ul className="divide-y rounded-lg border bg-card">
             {assignments.map(({ person, project, assignment }) => (
-              <li key={assignment.id} className="flex items-center justify-between gap-2 px-4 py-3">
-                <div className="grid min-w-0 flex-1 items-center gap-1 break-words md:grid-cols-[2fr_1.2fr_2fr_auto] md:gap-4">
+              <li key={assignment.id} className="flex items-center justify-between gap-2 px-4 py-3 @max-[15rem]:flex-col @max-[15rem]:items-start @max-[15rem]:px-2">
+                <div className="grid min-w-0 flex-1 grid-cols-1 items-center gap-1 @min-[40rem]:grid-cols-[2fr_1.2fr_2fr_auto] @min-[40rem]:gap-4">
                   {project ? <Link className="font-medium underline underline-offset-4" href={`/pipeline/${encodeURIComponent(project.id)}`}>{project.name}</Link> : 'Deleted project'}
                   <span>{person.name}</span>
                   <span>{formatDate(assignment.monday)} – {formatDate(lastDay(assignment))}</span>
-                  <span className="text-right tabular-nums">
+                  <span className="tabular-nums @min-[15rem]:text-right">
                     {assignment.hours} h/week
                     {(!project || !isActiveProject(project)) && <StatusBadge tone="neutral">Released</StatusBadge>}
                   </span>

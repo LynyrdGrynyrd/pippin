@@ -59,14 +59,22 @@ export async function migrationRequest(review: ReturnType<typeof reviewedRows>) 
   // partial set of gate documents into an apparent commercial value.
   const valued = request.changes.filter(({ after }) => review.evidence.get(csvNameKey(after.name))
     ?.some((item) => item.field === 'payoff_pv')).map(({ after }) => after);
+  const incomplete: { name: string; gaps: string }[] = [];
   for (const project of [...request.added, ...valued]) {
     if (noEcvReason(project) !== null) continue;
     const probabilities = unconfirmedEcvInputs(project.financials, ecvGate(project));
     const costs = missingCosts(project);
     if (probabilities.length || costs) {
       const gaps = [...probabilities, costs].filter(Boolean).join(', ');
-      return { error: `${project.name} needs confirmed inputs (${gaps}). Supply the missing sources or skip Payoff PV for now.` };
+      incomplete.push({ name: project.name, gaps });
     }
+  }
+  if (incomplete.length) {
+    const first = incomplete[0]!;
+    const message = incomplete.length === 1
+      ? `${first.name} needs confirmed inputs (${first.gaps}).`
+      : `${incomplete.length} projects need confirmed inputs.`;
+    return { error: `${message} Supply the missing sources or skip Payoff PV for now.`, incomplete };
   }
   const pending = new Map(review.evidence);
   function attach(project: PrismProject) {
