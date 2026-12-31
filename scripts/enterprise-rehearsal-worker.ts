@@ -12,6 +12,7 @@ import { demoSnapshot, ReplaceAllSnapshotSchema } from '@/composition/data/repla
 import { MATERIALS_SET } from '@/composition/demo/materials-set';
 import { auditScope } from '@/db/audit';
 import { getDb, getDbClient, type Db } from '@/db/client';
+import type { AuditPage } from '@/db/audit-history';
 import { runMigrations } from '@/db/migrate';
 import { newProject, PrismProjectSchema, settleProject, type PrismProject } from '@/modules/projects/model';
 import { createInvite } from '@/platform/auth/invites';
@@ -92,6 +93,37 @@ function append(project: PrismProject, tag: string) {
   return settleProject({ ...project, tags: [...project.tags, tag] }, project, now);
 }
 
+/** Verify the same tags and audit actors through a director's normal project list and audit pages. */
+async function readBack(origin: string, cookie: string, expected: string[]) {
+  async function get<T>(path: string): Promise<T> {
+    const response = await fetch(origin + '/api/dal/' + path, { headers: { cookie }, redirect: 'error' });
+    assert.equal(response.status, 200, 'Readback failed');
+    return response.json();
+  }
+  const projects = await get<PrismProject[]>('projects');
+  assert.equal(projects.length, PROJECTS);
+  const tags = savedEdits(projects);
+  assert(isDeepStrictEqual(tags.sort(), expected), 'Project list does not match acknowledged edits');
+  const audits: string[] = [];
+  let cursor: number | null = null;
+  do {
+    const page: AuditPage = await get<AuditPage>('audit' + (cursor === null ? '' : '?before=' + cursor));
+    for (const event of page.entries) {
+      if (event.action !== 'update' || event.entity !== 'projects') continue;
+      assert(event.fields.split(',').includes('tags'));
+      audits.push(event.recordId + '/' + event.actor);
+    }
+    assert(page.next === null || cursor === null || page.next < cursor, 'Audit pagination did not advance');
+    cursor = page.next;
+  } while (cursor !== null);
+  assert(isDeepStrictEqual(audits.sort(), expected), 'Audit pages do not match acknowledged edits');
+  return { httpEdits: tags.length, httpAuditUpdates: audits.length };
+}
+
+function savedEdits(projects: PrismProject[]) {
+  return projects.flatMap((p) => p.tags.filter((tag) => tag.startsWith('edit-')).map((tag) => p.id + '/' + tag.slice(5)));
+}
+
 async function run() {
   assert(process.send && process.env.NODE_ENV === 'test', 'Run scripts/enterprise-rehearsal.ts instead');
   process.once('disconnect', () => process.exit(1));
@@ -108,7 +140,14 @@ async function run() {
     if (editors.length % 50 === 0) console.log('Local editors ready', editors.length);
   }
   assert.equal(new Set(editors.map((editor) => editor.id)).size, EDITORS);
-  const endpoint = await listen();
+  const production = process.argv.includes('--production');
+  const origin = process.env.BETTER_AUTH_URL!;
+  if (production) {
+    const serving = once(process, 'message');
+    process.send('seeded');
+    assert.equal((await serving)[0], 'serve');
+  }
+  const endpoint = production ? origin + '/api/dal/projects/' : await listen();
   console.log('Running authenticated project edits on loopback');
   const expected: string[] = [];
   let conflicts = 0;
@@ -130,7 +169,7 @@ async function run() {
       for (let attempt = 0; attempt < EDITORS / SHARED; attempt++) {
         const response = await fetch(uri, {
           method: 'PATCH', redirect: 'error',
-          headers: { cookie, 'content-type': 'application/json', [BASE_VERSION_HEADER]: base.updatedAt },
+          headers: { cookie, origin, 'content-type': 'application/json', [BASE_VERSION_HEADER]: base.updatedAt },
           body: JSON.stringify(append(base, 'edit-' + id)),
         });
         const body = await response.json();
@@ -154,14 +193,15 @@ async function run() {
   assert.equal(new Set(expected).size, PROJECTS + EDITORS);
   const projects = await dal.projects.list();
   assert.equal(projects.length, PROJECTS);
-  const saved = projects.flatMap((p) => p.tags.filter((tag) => tag.startsWith('edit-')).map((tag) => p.id + '/' + tag.slice(5)));
+  const saved = savedEdits(projects);
   assert(isDeepStrictEqual(saved.sort(), expected), 'A confirmed edit is missing or duplicated');
   const rows = await getDbClient()!.execute("SELECT recordId, actor FROM auditEvents WHERE entity='projects' AND action='update'");
   const audits = rows.rows.map((event) => event['recordId'] + '/' + event['actor']);
   assert(isDeepStrictEqual(audits.sort(), expected), 'An edit was missing, duplicated or attributed to the wrong actor in the audit log');
 
+  const http = production ? await readBack(origin, editors[0]!.cookie, expected) : {};
   const ready = once(process, 'message');
-  process.send({ editors: editors.length, projects: projects.length, edits: saved.length, audited: audits.length, conflicts, elapsedMs });
+  process.send({ editors: editors.length, projects: projects.length, edits: saved.length, audited: audits.length, conflicts, elapsedMs, ...http });
   assert.equal((await ready)[0], 'begin');
   await auditScope.run({ actor: editors[0]!.id }, () => db.transaction(async (tx) => {
     const transaction = createDrizzleDAL(tx);

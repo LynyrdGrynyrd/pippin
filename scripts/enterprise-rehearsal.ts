@@ -3,14 +3,15 @@
  * Both databases are disposable. Never forward the operator's environment to the server or admin tool.
  */
 import assert from 'node:assert/strict';
-import { fork, spawnSync } from 'node:child_process';
+import { fork, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import { join, resolve } from 'node:path';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { createClient } from '@libsql/client';
+import { checkBuild, choosePort, host, ready, stop } from './enterprise-team-server';
 
 function admin(command: 'backup' | 'restore', db: string, input?: Buffer) {
   const result = spawnSync(process.execPath, ['scripts/team-admin.mjs', command], {
@@ -49,23 +50,49 @@ async function inventory(url: string) {
 async function rehearse(folder: string) {
   const db = 'file:' + join(folder, 'team.db');
   const restored = 'file:' + join(folder, 'restored.db');
-  const worker = fork('scripts/enterprise-rehearsal-worker.ts', [], {
-    execArgv: ['--import', 'tsx'],
-    env: {
-      NODE_ENV: 'test', PIPPIN_DB: db, NEXT_PUBLIC_AUTH_ENABLED: 'true',
-      BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
-      BETTER_AUTH_URL: 'http://127.0.0.1', PIPPIN_OWNER_EMAIL: 'editor-0@example.test',
-    },
+  const { values } = parseArgs({ options: { production: { type: 'boolean', default: false } } });
+  const build = resolve('.next/standalone');
+  if (values.production) await checkBuild(build);
+  const port = values.production ? await choosePort() : null;
+  const origin = 'http://' + host + (port ? ':' + port : '');
+  const env = {
+    PIPPIN_DB: db, NEXT_PUBLIC_AUTH_ENABLED: 'true', BETTER_AUTH_URL: origin,
+    BETTER_AUTH_SECRET: randomBytes(32).toString('hex'), PIPPIN_OWNER_EMAIL: 'editor-0@example.test',
+  };
+  const worker = fork('scripts/enterprise-rehearsal-worker.ts', port ? ['--production'] : [], {
+    execArgv: ['--import', 'tsx'], env: { ...env, NODE_ENV: 'test' },
   });
+  let server: ChildProcess | undefined;
   const exit = once(worker, 'exit');
   const next = async () => {
     const result = await Promise.race([once(worker, 'message'), exit.then(() => null)]);
     assert(result, 'The rehearsal server exited before finishing');
     return result[0];
   };
-  const timeout = setTimeout(() => worker.kill('SIGKILL'), 600_000);
+  const interrupt = () => {
+    process.exitCode = 1;
+    if (worker.exitCode === null && worker.signalCode === null) worker.kill('SIGKILL');
+  };
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
+  const timeout = setTimeout(interrupt, 600_000);
   try {
+    // Seed first. Only the production process serves requests in this mode.
+    if (port) {
+      assert.equal(await next(), 'seeded');
+      server = spawn(process.execPath, [join(build, 'server.js')], {
+        stdio: 'ignore',
+        env: { ...env, NODE_ENV: 'production', HOSTNAME: host, PORT: String(port), NEXT_TELEMETRY_DISABLED: '1' },
+      });
+      await ready(server, origin);
+      worker.send('serve');
+    }
     const run = await next();
+    if (port) {
+      await stop(server);
+      assert.equal(run.httpEdits, 1200);
+      assert.equal(run.httpAuditUpdates, 1200);
+    }
     assert.equal(run.edits, 1200);
     assert(run.conflicts >= 160);
     const expected = await inventory(db);
@@ -78,11 +105,14 @@ async function rehearse(folder: string) {
     const copy = admin('backup', db);
     admin('restore', restored, copy);
     assert(isDeepStrictEqual(await inventory(restored), expected), 'The restored database differs from the live database');
-    console.log('PASS', { ...run, tablesRestored: expected.contents.size, backupBytes: copy.length, interruptedWriteRolledBack: true });
+    console.log('PASS', { transport: port ? 'Next.js' : 'handler', ...run, tablesRestored: expected.contents.size, backupBytes: copy.length, interruptedWriteRolledBack: true });
   } finally {
     clearTimeout(timeout);
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
     if (worker.exitCode === null && worker.signalCode === null) worker.kill('SIGKILL');
     await exit;
+    await stop(server);
   }
 }
 

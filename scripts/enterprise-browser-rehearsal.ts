@@ -1,9 +1,7 @@
 /** Two editors per project, using the production team UI. See docs/enterprise-rehearsal.md. */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
-import { access, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -16,53 +14,14 @@ import { MATERIALS_SET } from '@/composition/demo/materials-set';
 import type { AuditPage } from '@/db/audit-history';
 import { newProject, settleProject, type PrismProject } from '@/modules/projects/model';
 
-const host = '127.0.0.1';
+import { check, checkBuild, choosePort, Failure, host, ready, stop } from './enterprise-team-server';
+
 const secret = () => randomBytes(32).toString('hex');
 const ownerEmail = 'editor-0@example.test';
 const projectId = (index: number) => 'rehearsal-' + index;
 const pathFor = (index: number) => '/pipeline/' + projectId(index);
 
-// Do not print server logs, Playwright errors (which can contain passwords and invite URLs) or responses.
-class Failure extends Error {}
-function check(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Failure(message);
-}
 let phase = 'checking arguments and standalone build';
-
-async function choosePort() {
-  const server = createServer().listen(0, host);
-  await once(server, 'listening');
-  const address = server.address();
-  await new Promise<void>((done) => server.close(() => done()));
-  check(address && typeof address === 'object', 'No loopback port');
-  return address.port;
-}
-
-async function stop(child: ChildProcess | undefined) {
-  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
-  const finished = once(child, 'exit');
-  child.kill();
-  const timeout = setTimeout(() => child.kill('SIGKILL'), 5000);
-  try { await finished; } finally { clearTimeout(timeout); }
-}
-
-async function ready(child: ChildProcess, origin: string) {
-  await once(child, 'spawn');
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    check(child.exitCode === null && child.signalCode === null, 'Production server exited');
-    const result = await fetch(origin + '/api/ready', {
-      redirect: 'error', signal: AbortSignal.timeout(5000),
-    }).then((r) => r.ok ? r.json() : null).catch(() => null);
-    if (result) {
-      check(result.app === 'pippin' && result.status === 'ready' && result.mode === 'db'
-        && result.authEnabled && result.nodeEnv === 'production', 'Need the production team build');
-      return;
-    }
-    await pause(250);
-  }
-  throw new Failure('Server did not become ready');
-}
 
 function sample(count: number) {
   const snapshot = emptySnapshot(MATERIALS_SET.portfolio.settings);
@@ -246,8 +205,7 @@ async function main() {
   check(Number.isInteger(count) && count >= 1 && count <= 8, 'Choose 1 to 8 pairs');
   check(Number.isInteger(size) && size >= count && size <= 1000, 'Choose at least one project per pair, up to 1000');
   const build = resolve(values['build-dir']);
-  check(!(await readdir(build)).some((file) => /^\.env($|\.)/.test(file)), 'Use a standalone build without environment files');
-  for (const item of ['server.js', 'public', '.next/static', 'drizzle']) await access(join(build, item));
+  await checkBuild(build);
   const port = String(await choosePort());
   const origin = 'http://' + host + ':' + port;
   const directory = await mkdtemp(join(tmpdir(), 'pippin-browser-'));
@@ -275,8 +233,9 @@ async function main() {
     const editors = [owner];
     for (let i = 1; i < 2 * count; i++) {
       phase = 'creating invited editor ' + i;
-      // Each signup is an ordinary request from the same machine. Space them out.
-      await pause(3500);
+      // All profiles share one host. Allow a full Better Auth sign-up window after each
+      // group of three registrations, including the owner. Setup is outside the timed edits.
+      if (i % 3 === 0) await pause(11_000);
       const invite = await owner.page.request.post('/api/dal/invites', {
         headers: { origin }, data: { role: 'director' }, maxRedirects: 0,
       });
@@ -339,6 +298,7 @@ async function main() {
   }
 }
 
+// Keep Playwright exceptions private. They can contain passwords and invite URLs.
 main().catch((error: unknown) => {
   console.error('Browser rehearsal failed while ' + phase + (error instanceof Failure ? '. ' + error.message : '.'));
   process.exitCode = 1;
