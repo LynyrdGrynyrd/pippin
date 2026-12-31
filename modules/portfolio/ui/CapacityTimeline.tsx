@@ -140,10 +140,10 @@ export function CapacityTimeline({ weeks, people, edit, start, goTo, exportProbl
         )}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="grid w-full max-w-[17rem] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 @max-[16rem]:grid-cols-2">
           <Button variant="outline" size="icon" aria-label={mobile ? 'Previous week' : 'Earlier weeks'} disabled={start <= FIRST}
             onClick={() => goTo(previous < FIRST ? FIRST : previous)}><ChevronLeft /></Button>
-          <Input aria-label="Go to date" className="min-w-0 max-w-full basis-44 px-2" type="date" min={FIRST} max={LAST}
+          <Input aria-label="Go to date" className="min-w-0 max-w-full px-2 @max-[16rem]:col-span-2 @max-[16rem]:row-start-1" type="date" min={FIRST} max={LAST}
             key={start} defaultValue={hasLikelyYear(start) ? start : ''}
             onChange={(event) => {
               const field = event.currentTarget;

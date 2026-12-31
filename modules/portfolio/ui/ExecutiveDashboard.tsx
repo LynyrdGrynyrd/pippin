@@ -130,15 +130,15 @@ function ExecutiveReport({ agendaIncomplete = false, meetingUnavailable }: Execu
           )}
         </div>
       </div>
-      <dl className="grid break-inside-avoid gap-4 rounded-xl border bg-primary p-4 text-primary-foreground tabular-nums sm:p-6 @min-[28rem]:grid-cols-2 @min-[49rem]:grid-cols-[1.4fr_1fr_1fr_1fr] dark:bg-card dark:text-foreground print:grid-cols-4 print:bg-card print:p-3 print:text-foreground [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:tracking-wide [&_dt]:uppercase">
+      <dl className="grid break-inside-avoid gap-4 rounded-xl border bg-primary p-4 text-primary-foreground tabular-nums sm:p-6 @min-[21rem]:grid-cols-2 @min-[49rem]:grid-cols-[1.4fr_1fr_1fr_1fr] dark:bg-card dark:text-foreground print:grid-cols-4 print:bg-card print:p-3 print:text-foreground [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:tracking-wide [&_dt]:uppercase">
         <div>
           <dt>Current <Term id="ECV" /></dt>
-          <dd className="my-1 text-3xl font-bold">{value === null ? NO_VALUE : formatCurrencyShort(value)}</dd>
+          <dd className="my-1 text-2xl font-bold @min-[28rem]:text-3xl print:text-3xl">{value === null ? NO_VALUE : formatCurrencyShort(value)}</dd>
           <dd>{valued} of {count} valued · {provisional} provisional</dd>
         </div>
         <div>
           <dt>Open projects</dt>
-          <dd className="my-1 text-3xl font-bold">
+          <dd className="my-1 text-2xl font-bold @min-[28rem]:text-3xl print:text-3xl">
             <Link href="/pipeline" prefetch={false} className="group inline-flex items-center gap-2">
               <span className="sr-only">Open projects </span>{count}
               <ArrowRight className="size-4 group-hover:translate-x-1 print:hidden" aria-hidden="true" />
@@ -148,12 +148,12 @@ function ExecutiveReport({ agendaIncomplete = false, meetingUnavailable }: Execu
         </div>
         <div>
           <dt>Gate reviews needed</dt>
-          <dd className="my-1 text-3xl font-bold">{ready ? flagged.length : NO_VALUE}</dd>
+          <dd className="my-1 text-2xl font-bold @min-[28rem]:text-3xl print:text-3xl">{ready ? flagged.length : NO_VALUE}</dd>
           {ready && <dd>{overdue} overdue {overdue === 1 ? 'gate' : 'gates'}</dd>}
         </div>
         <div>
           <dt>Open risks</dt>
-          <dd className="my-1 text-3xl font-bold">{risks.length}</dd>
+          <dd className="my-1 text-2xl font-bold @min-[28rem]:text-3xl print:text-3xl">{risks.length}</dd>
           <dd>{high} in the High band</dd>
         </div>
       </dl>

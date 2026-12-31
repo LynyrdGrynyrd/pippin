@@ -50,7 +50,7 @@ export default function BoardPackView({ onBack, returnToReview, workbook, export
     }
   }
   return (
-    <article ref={root} aria-label="Board pack" tabIndex={-1} className="mx-auto max-w-5xl space-y-5 wrap-anywhere outline-hidden print:space-y-3">
+    <article ref={root} aria-label="Board pack" tabIndex={-1} className="@container mx-auto max-w-5xl space-y-5 wrap-anywhere outline-hidden print:space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         {returnToReview ? <Button variant="ghost" asChild><Link href="/portfolio/review"><ArrowLeft />Back to review</Link></Button>
           : <Button variant="ghost" onClick={onBack}><ArrowLeft />Back to meeting</Button>}
@@ -69,11 +69,11 @@ export default function BoardPackView({ onBack, returnToReview, workbook, export
         <>
           <section className="break-inside-avoid rounded-xl border bg-card p-4 shadow-xs md:p-6 print:p-3">
             <p className="text-sm font-medium text-muted-foreground">{pack.name} · {formatDate(pack.today)}</p>
-            <dl className="my-4 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4 print:grid-cols-4 print:gap-1">
+            <dl className="my-4 grid grid-cols-1 gap-4 @min-[21rem]:grid-cols-2 @min-[39rem]:grid-cols-4 print:grid-cols-4 print:gap-1">
               {pack.metrics.map(metric => (
                 <div key={metric.label}>
                   <dt className="text-sm text-muted-foreground">{metric.label}</dt>
-                  <dd className="mt-1 text-3xl font-semibold tracking-tight text-primary tabular-nums print:text-2xl">{metric.value}</dd>
+                  <dd className="mt-1 text-2xl @min-[28rem]:text-3xl font-semibold tracking-tight text-primary tabular-nums print:text-2xl">{metric.value}</dd>
                 </div>
               ))}
             </dl>
