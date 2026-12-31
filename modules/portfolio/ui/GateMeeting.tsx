@@ -138,6 +138,7 @@ function Meeting({ projects, reviews, flagged }: { projects: PrismProject[]; rev
                 {!visible.length && <p role="status" className="py-2 max-lg:hidden">No matching projects.</p>}
               </nav>
               <div className="min-w-0 space-y-3">
+                <SectionHeader title="Decision brief" className="sr-only" />
                 <div className="flex items-center justify-between gap-2 print:hidden">
                   <Button variant="outline" size="sm" className="max-sm:px-2" aria-label="Previous project" disabled={position === 0} onClick={() => { setQuery(''); setPosition(position - 1); }}>
                     <ChevronLeft aria-hidden="true" /> Previous

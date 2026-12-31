@@ -33,3 +33,15 @@ test('directors can compare staffing, record one decision and recover the minute
   await page.getByRole('link', { name: 'End meeting' }).click();
   await expect(page.getByRole('link', { name: 'Start meeting' })).toBeVisible();
 });
+
+test('the phone picker keeps the current decision brief under a named heading', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/portfolio/review?meeting=1');
+  const picker = page.getByRole('combobox', { name: 'Select agenda project' });
+  await expect(picker).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Decision brief' })).toBeAttached();
+  await picker.selectOption({ index: 1 });
+  await expect(page.getByRole('heading', { name: 'Strain-Indicating Pigment System' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous project' })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
