@@ -36,7 +36,9 @@ Group sync, directory renames and dormant account reactivation require further w
 
 ### Audit and recovery
 
-Directors can open **Enterprise → Audit history → View changes**. Paste a record ID to follow its changes or leave the field empty for the whole team. **Older changes** moves back 50 events at a time and keeps the same filter.
+Directors can open **Enterprise → Audit history → View changes** to see recent activity, including sign-ins and session endings. A session can end for several reasons, including removal by a director.
+
+Choose a **Project** by name or enter a **Record ID**, then select **View changes**. The project list shows the current names and includes the ID when names match. Use the ID to find a deleted project's history. **Older changes** moves back 50 events at a time and keeps the filter. **Clear filter** returns to all records.
 
 Migration 0067 begins recording row creation, updates and deletion in the same SQLite transaction as the change. It records actor ID, record ID, operation, time and updated column names. An API actor has an `api:` prefix. Provisioning uses `directory`. Operations outside a request use the related account where available or `system`. The service omits field values, including passwords and source excerpts. History covers writes, with no reconstruction of earlier activity, read log or field-level history inside JSON columns.
 

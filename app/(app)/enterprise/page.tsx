@@ -22,13 +22,14 @@ export default function EnterprisePage() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader title="Enterprise" label={<StatusBadge tone="info">{team ? 'Team workspace' : 'Browser pilot'}</StatusBadge>} />
+      {team && <HydrationGate><AuditHistory /></HydrationGate>}
       <HydrationGate>
         <EnterpriseOverview />
         <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
           <ConnectorPreview />
         </div>
       </HydrationGate>
-      {team ? <HydrationGate><AuditHistory /></HydrationGate> : (<>
+      {!team && (<>
         <section aria-labelledby="checks" className="rounded-xl border bg-card p-4 sm:p-5">
           <SectionHeader title="Local checks" id="checks" />
           <ul className="grid gap-4 text-sm md:grid-cols-3">

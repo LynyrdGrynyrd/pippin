@@ -50,3 +50,52 @@ it('a director can page through just one record and losing the role clears the v
   expect(screen.queryByText('Kai (user1)')).toBeNull();
   expect(screen.queryByLabelText('Record ID')).toBeNull();
 }, 20_000);
+
+it('finds a project by name, keeps its current name alongside the audit ID, and clears the filter', async () => {
+  vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
+  useStore.setState({ viewerRole: 'director' });
+  const project = MATERIALS_SET.projects[0]!;
+  const entry = {
+    id: 72, at: 1800000000000, name: 'Kai', actor: 'user1', entity: 'projects',
+    action: 'update', fields: 'lead', recordId: project.id,
+  };
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ entries: [entry], next: 72 }))
+    .mockResolvedValueOnce(Response.json({ entries: [], next: null }));
+  vi.stubGlobal('fetch', request);
+  const { container } = render(<EnterprisePage />);
+  const chooser = screen.getByRole('combobox', { name: 'Project' });
+  expect(screen.getByRole('option', { name: project.name })).toHaveValue(project.id);
+  fireEvent.change(chooser, { target: { value: project.id } });
+  expect(screen.getByLabelText('Record ID')).toHaveValue(project.id);
+  fireEvent.click(screen.getByText('View changes'));
+  const row = (await screen.findByText('update · projects')).closest('li');
+  expect(row).toHaveTextContent(project.name);
+  expect(row).toHaveTextContent(project.id);
+  expect(request.mock.calls[0]?.[0]).toBe('/api/dal/audit?record=' + project.id);
+  expect(await axe(container)).toHaveNoViolations();
+  act(() => useStore.setState({ prismProjects: [] }));
+  expect(row).not.toHaveTextContent(project.name);
+  expect(row).toHaveTextContent(project.id);
+  expect(screen.getByLabelText('Record ID')).toHaveValue(project.id);
+  fireEvent.click(screen.getByText('Clear filter'));
+  expect(screen.queryByText('Older changes')).toBeNull();
+  expect(screen.getByLabelText('Record ID')).toHaveValue('');
+  fireEvent.click(screen.getByText('View changes'));
+  expect(await screen.findByText('No changes recorded.')).toBeVisible();
+  expect(request.mock.calls[1]?.[0]).toBe('/api/dal/audit');
+}, 20_000);
+
+it('labels sign-ins and session endings without losing the original session events', async () => {
+  vi.stubEnv('NEXT_PUBLIC_AUTH_ENABLED', 'true');
+  useStore.setState({ viewerRole: 'director' });
+  const session = { at: 1800000000000, name: 'Kai', actor: 'user1', entity: 'session', fields: '', recordId: 'session42' };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    entries: [{ ...session, action: 'delete', id: 4 }, { ...session, action: 'create', id: 3 }], next: null,
+  })));
+  render(<EnterprisePage />);
+  fireEvent.click(screen.getByText('View changes'));
+  const start = (await screen.findByText('Signed in')).closest('li');
+  expect(start).toHaveTextContent('Kai (user1)');
+  expect(start).toHaveTextContent('create · session · session42');
+  expect(screen.getByText('Session ended').closest('li')).toHaveTextContent('delete · session · session42');
+});
