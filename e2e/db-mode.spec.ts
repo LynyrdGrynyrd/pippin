@@ -245,7 +245,9 @@ test.describe('DB mode', () => {
       expect(all.suggestedFilename()).toMatch(/^pippin-audit-all-\d+-\d+\.csv$/);
       const matched = await readFile(await all.path(), 'utf8');
       expect(matched).toBe(csv);
-      await expect(history.getByRole('status')).toContainText('CSV ready');
+      await expect(history.getByRole('status').filter({ hasText: 'CSV ready' })).toHaveText(
+        'CSV ready for ' + events.length + (events.length === 1 ? ' event.' : ' events.'),
+      );
 
       await page.setViewportSize({ width: 320, height: 800 });
       await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
