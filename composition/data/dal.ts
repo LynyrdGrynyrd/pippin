@@ -3,6 +3,7 @@
  * Three implementations: dal-client.ts (localStorage), dal-api.ts (API proxy), dal-server.ts (Drizzle).
  */
 
+import type { DiscussionEntry } from '@/modules/projects/model';
 import type { PrismProject } from '@/modules/projects/model/prism-project';
 import type { IdeaModel } from '@/modules/ideas/model/idea-model';
 import type { SnapshotChange, PortfolioSnapshot } from '@/modules/portfolio/model/snapshot-schema';
@@ -39,6 +40,8 @@ export interface DataAccessLayer {
     list(): Promise<PrismProject[]>;
     get(id: string): Promise<PrismProject | null>;
     create(project: PrismProject): Promise<PrismProject>;
+    /** The API sends a single append. The local adapter saves the project as a whole. */
+    appendDiscussion?(project: PrismProject, entry: DiscussionEntry): Promise<void>;
     update(id: string, project: PrismProject): Promise<void>;
     delete(id: string): Promise<void>;
     /**

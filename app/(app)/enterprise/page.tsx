@@ -10,6 +10,7 @@ import { isAuthEnabled } from '@/platform/runtime/auth-flag';
 import { LaunchReferences } from './launch-references';
 import { EnterpriseOverview } from './overview';
 import { AuditHistory } from './audit-history';
+import { WorkspaceSetup } from './workspace-setup';
 
 export const metadata: Metadata = { title: 'Enterprise | Pippin' };
 
@@ -26,6 +27,7 @@ export default function EnterprisePage() {
         </>}
       />
       <HydrationGate>
+        <WorkspaceSetup team={team} />
         {team && <AuditHistory />}
         <EnterpriseOverview />
         <LaunchReferences />

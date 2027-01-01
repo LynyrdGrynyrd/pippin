@@ -35,8 +35,10 @@ export const GATE_DRAFTS_KEY = 'prismos-gate-drafts';
 /** Set once the warning that this browser may delete the data was answered (composition/data/ui/ShortLivedStorageNotice.tsx). */
 export const STORAGE_NOTICE_KEY = 'prismos-storage-notice-dismissed';
 
+export const SHORTCUTS_KEY = 'prismos-workspace-links';
+
 /** Per-browser data that Clear All and Start Fresh also remove. */
-export const BROWSER_DATA_KEYS = [REVIEWER_NAME_KEY, LEGACY_ANALYTICS_KEY, GATE_DRAFTS_KEY] as const;
+export const BROWSER_DATA_KEYS = [REVIEWER_NAME_KEY, LEGACY_ANALYTICS_KEY, GATE_DRAFTS_KEY, SHORTCUTS_KEY] as const;
 
 /**
  * Every localStorage key Pippin uses. They keep the app's first name, since browsers hold people's data
@@ -61,4 +63,5 @@ export function clearSharedData(): void {
     window.localStorage.removeItem(key);
   }
   window.sessionStorage.removeItem(PREVIOUS_DATA_KEY);
+  window.sessionStorage.removeItem(SHORTCUTS_KEY);
 }

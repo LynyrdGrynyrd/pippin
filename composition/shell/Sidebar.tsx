@@ -40,7 +40,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
-      <SidebarHeader>
+      <SidebarHeader className="border-b">
         {/* Named for when the sidebar collapses to icons and the name is hidden. Collapsed, the rail is
             3rem: the 2rem tile fits only without the link's side padding. */}
         <Link
@@ -50,7 +50,7 @@ export function AppSidebar() {
           className="flex items-center gap-2 px-2 py-2 group-data-[collapsible=icon]:px-0"
         >
           <BrandMark className="h-8 w-8" />
-          <span className="font-semibold text-sm group-data-[collapsible=icon]:hidden">
+          <span className="font-semibold tracking-tight text-lg group-data-[collapsible=icon]:hidden">
             Pippin
           </span>
         </Link>
@@ -59,7 +59,7 @@ export function AppSidebar() {
         <nav aria-label="Main navigation">
           {NAV_GROUPS.map((group, i) => (
             <SidebarGroup key={group.label ?? 'app'} className="py-1">
-              {group.label && <SidebarGroupLabel id={`${groupId}-${i}`}>{group.label}</SidebarGroupLabel>}
+              {group.label && <SidebarGroupLabel className="text-xs font-semibold tracking-wide text-sidebar-foreground/80" id={`${groupId}-${i}`}>{group.label}</SidebarGroupLabel>}
               <SidebarGroupContent>
                 <SidebarMenu {...(group.label && { 'aria-labelledby': `${groupId}-${i}` })}>
                   {group.items.map(({ title, href, icon: Icon }) => (
@@ -67,6 +67,7 @@ export function AppSidebar() {
                       <SidebarMenuButton
                         asChild
                         isActive={href === current}
+                        className="data-[active=true]:font-semibold"
                         // The sheet always shows names; a hidden tooltip there would take the first Escape.
                         {...(isMobile ? {} : { tooltip: title })}
                         aria-label={title}
@@ -102,7 +103,7 @@ export function AppSidebar() {
             <UserMenu />
           </div>
         )}
-        <div className="space-y-1 px-2 pb-2 text-xs text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden">
+        <div className="space-y-1 px-2 pb-2 text-xs text-sidebar-foreground/80 group-data-[collapsible=icon]:hidden">
           <p>
             Based on Cooper&apos;s published frameworks
           </p>

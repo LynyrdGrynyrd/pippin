@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useStore } from '@/composition/store';
 import { isActiveProject, type PrismProject } from '@/modules/projects/model';
@@ -19,16 +19,24 @@ import {
 } from '@/shared/ui/alert-dialog';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { CapacityPlanSchema, mondayOf, staffingSchedule, type Assignment, type CapacityPerson, type CapacityPlan } from '@/modules/portfolio/model/capacity';
+import { assignmentPreview, CapacityPlanSchema, lastDay, mondayOf, type Assignment, type CapacityPerson, type CapacityPlan } from '@/modules/portfolio/model/capacity';
 import type { PortfolioView } from '@/modules/portfolio/model/prism-portfolio';
 
 export type CapacityEdit =
   | { kind: 'person'; record?: CapacityPerson }
-  | { kind: 'assignment'; record?: Assignment };
+  | { kind: 'assignment'; record?: Assignment; moveTo?: Pick<Assignment, 'personId' | 'monday'> };
 
 const selectClass = 'h-10 w-full min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm';
 
-function AssignmentFields({ work, people, projects }: {
+type Preview = ReturnType<typeof assignmentPreview>;
+
+function balance(hours: number) {
+  return hours < 0 ? `${-hours} h short` : `${hours} h left`;
+}
+
+function AssignmentFields({ work, people, projects, preview, moving }: {
+  moving: Assignment | undefined;
+  preview: Preview;
   work: Assignment | undefined;
   people: CapacityPerson[];
   projects: PrismProject[];
@@ -36,36 +44,52 @@ function AssignmentFields({ work, people, projects }: {
   const open = projects.filter(isActiveProject);
   return (
     <>
+      {moving && (
+        <div className="rounded-md border p-3 text-sm">
+          <strong>{open.find((project) => project.id === moving.projectId)?.name}</strong>
+          <p>From {people.find((person) => person.id === moving.personId)?.name} · {moving.hours} h/week</p>
+          <p>{formatDate(moving.monday)} – {formatDate(lastDay(moving))}</p>
+          <input type="hidden" name="projectId" value={moving.projectId} />
+        </div>
+      )}
       <div className="grid min-w-0 gap-2">
         <Label htmlFor="person">Person</Label>
-        <select id="person" name="personId" required className={selectClass} defaultValue={work?.personId ?? ''}>
+        <select id="person" name="personId" required className={selectClass} defaultValue={work?.personId ?? ''}
+          aria-invalid={preview?.impact === null} aria-describedby={preview?.impact === null ? 'assignment-overlap' : undefined}>
           <option value="" disabled>Choose a person</option>
-          {people.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.name}{person.role && ' · ' + person.role} · {person.availableHours} h/week
-            </option>
-          ))}
+          {people.map((person) => {
+            const option = preview?.options.get(person.id);
+            return (
+              <option key={person.id} value={person.id}>
+                {person.name}{option && ' · ' + (option.overlap ? 'Already assigned' : balance(option.remaining) + ' at peak')}
+                {person.role && ' · ' + person.role} · {person.availableHours} h/week
+              </option>
+            );
+          })}
         </select>
+        {preview?.impact === null && (
+          <FieldError id="assignment-overlap">This person is already assigned to that project in one of these weeks. Choose another person or different weeks.</FieldError>
+        )}
       </div>
-      <div className="grid min-w-0 gap-2">
+      {!moving && <div className="grid min-w-0 gap-2">
         <Label htmlFor="project">Project</Label>
         <select id="project" name="projectId" className={selectClass} required
           defaultValue={open.find((project) => project.id === work?.projectId)?.id ?? ''}>
           <option value="" disabled>Choose an open project</option>
           {open.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select>
-      </div>
-      <div className="grid gap-2">
+      </div>}
+      <div className="grid grid-cols-1 gap-2">
         <Label htmlFor="monday">First Monday</Label>
-        <Input id="monday" name="monday" required type="date" min="2000-01-03" max="2099-12-31" step={7}
+        <Input className="min-w-0 @max-[12rem]:px-1" id="monday" name="monday" required type="date" min="2000-01-03" max="2099-12-31" step={7}
           defaultValue={work?.monday ?? mondayOf(todayIso())} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-4 @min-[14rem]:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2">
           <Label htmlFor="weeks">Weeks</Label>
           <Input id="weeks" name="weeks" required type="number" min={1} max={52} defaultValue={work?.weeks ?? 1} />
         </div>
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <Label htmlFor="hours">Hours per week</Label>
           <Input id="hours" name="hours" required type="number" min={1} max={168} defaultValue={work?.hours} />
         </div>
@@ -121,15 +145,15 @@ function PersonFields({ person, people }: { person: CapacityPerson | undefined; 
   return (
     <>
       {!person && directorId && <TeamMember key={directorId} people={people} prefill={setName} />}
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         <Label htmlFor="person-name">Name</Label>
         <Input id="person-name" name="name" maxLength={100} required value={name} onChange={(event) => setName(event.target.value)} />
       </div>
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         <Label htmlFor="person-role">Role</Label>
         <Input id="person-role" name="role" maxLength={100} defaultValue={person?.role} />
       </div>
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         <Label htmlFor="available">Available hours per week</Label>
         <Input id="available" name="available" required type="number" min={0} max={168} defaultValue={person?.availableHours} />
       </div>
@@ -145,42 +169,63 @@ function replace<T extends { id: string }>(records: T[], next: T): T[] {
 
 function assignmentFromForm(data: FormData, id: string): Assignment {
   return {
-    id, personId: String(data.get('personId')), projectId: String(data.get('projectId')),
+    id, personId: String(data.get('personId') ?? ''), projectId: String(data.get('projectId') ?? ''),
     monday: String(data.get('monday')), weeks: Number(data.get('weeks')), hours: Number(data.get('hours')),
   };
 }
 
-// Preview only the selected person's bookings and only weeks covered by this draft.
-function AssignmentImpact({ draft, plan, projects }: {
-  draft: Assignment;
-  plan: CapacityPlan;
-  projects: PrismProject[];
-}) {
-  const parsed = CapacityPlanSchema.safeParse({
-    people: plan.people.filter((person) => person.id === draft.personId),
-    assignments: replace(plan.assignments.filter((work) => work.personId === draft.personId), draft),
-  });
-  if (!parsed.success) return null;
-  const { weeks } = staffingSchedule(parsed.data, projects);
-  let peak;
-  for (const { loads } of weeks) {
-    const load = loads.get(draft.personId);
-    if (!load?.assignments.some(({ assignment }) => assignment.id === draft.id)) continue;
-    if (!peak || load.needed > peak.needed) peak = load;
-  }
-  if (!peak) return null;
-  const project = peak.assignments.find(({ assignment }) => assignment.id === draft.id)?.project;
+type Impact = NonNullable<NonNullable<Preview>['impact']>;
+
+function AssignmentImpact({ peak, project, resolved, introduced, ongoing, shortBefore, shortAfter }: Impact) {
   return (
-    <div className="flex flex-col gap-1 rounded-md border bg-card p-3 text-sm tabular-nums">
+    <div className="flex min-w-0 flex-col gap-1 rounded-md border bg-card p-3 text-sm tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">Peak week of {formatDate(peak.monday)}</span>
         <StatusBadge tone={peak.short ? 'warning' : 'success'}>
           {peak.short ? `${peak.short} h short` : 'Within capacity'}
         </StatusBadge>
       </div>
-      <span className="wrap-anywhere">{peak.person.name} · {project?.name}</span>
+      <span className="wrap-anywhere">{peak.person.name} · {project.name}</span>
       <span>{peak.needed} h needed · {peak.person.availableHours} h available</span>
+      {(shortBefore > 0 || shortAfter > 0) && (
+        <span>Shortage {shortBefore} h → {shortAfter} h across affected weeks</span>
+      )}
+      {(resolved > 0 || introduced > 0 || ongoing > 0) && (
+        <div className="mt-1 flex flex-wrap gap-2">
+          {resolved > 0 && <StatusBadge tone="success">{resolved} {resolved === 1 ? 'clash' : 'clashes'} resolved</StatusBadge>}
+          {ongoing > 0 && <StatusBadge tone="warning">{ongoing} ongoing {ongoing === 1 ? 'clash' : 'clashes'}</StatusBadge>}
+          {introduced > 0 && <StatusBadge tone="warning">{introduced} new {introduced === 1 ? 'clash' : 'clashes'}</StatusBadge>}
+        </div>
+      )}
     </div>
+  );
+}
+
+function WeeklyImpact({ weeks, expanded }: Pick<Impact, 'weeks'> & { expanded: boolean }) {
+  return (
+    <details open={expanded} className="min-w-0 rounded-md border bg-card text-sm">
+      <summary className="cursor-pointer p-3 font-medium text-primary">Weekly impact</summary>
+      <div role="region" aria-label="Hours before and after by week" tabIndex={0}
+        className="max-h-[35dvh] overflow-y-auto border-t tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+        <ul className="divide-y">
+          {weeks.map(({ monday, person, before, after }) => (
+            <li key={monday + person.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <div className="min-w-0 wrap-anywhere">
+                <p className="font-medium">{person.name}{person.role && <span className="block text-xs font-normal text-muted-foreground">{person.role}</span>}</p>
+                <p className="text-xs text-muted-foreground">{formatDate(monday)} · {person.availableHours} h available</p>
+              </div>
+              <div className="flex flex-col items-end gap-1">
+                <span aria-hidden="true">{before} h → {after} h</span>
+                <span className="sr-only">{before} hours before, {after} hours after</span>
+                <StatusBadge tone={after > person.availableHours ? 'warning' : 'success'}>
+                  {balance(person.availableHours - after)}
+                </StatusBadge>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }
 
@@ -192,14 +237,19 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
   returnFocus: () => void;
 }) {
   const [recordId] = useState(() => edit.record?.id ?? newId());
-  const [draft, setDraft] = useState(edit.kind === 'assignment' ? edit.record : undefined);
+  const moving = edit.kind === 'assignment' && edit.moveTo ? edit.record : undefined;
+  const initial = edit.kind === 'assignment' && edit.record ? { ...edit.record, ...edit.moveTo } : undefined;
+  const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [changed, setChanged] = useState(false);
   const [discard, setDiscard] = useState(false);
-  const plan = base?.settings.capacityPlan ?? { people: [], assignments: [] };
+  const plan = useMemo(() => base?.settings.capacityPlan ?? { people: [], assignments: [] }, [base]);
+  const preview = useMemo(() => draft ? assignmentPreview(plan, projects, draft) : null, [plan, projects, draft]);
   const save = useStore((s) => s.saveCapacityPlan);
-  const title = edit.record ? 'Edit ' + edit.kind : edit.kind === 'person' ? 'Add person' : 'Assign work';
+  const title = moving ? 'Move assignment' : edit.record ? 'Edit ' + edit.kind : edit.kind === 'person' ? 'Add person' : 'Assign work';
+  const invalidMove = !!moving && (!preview?.impact || !draft || (draft.personId === moving.personId && draft.monday === moving.monday
+    && draft.weeks === moving.weeks && draft.hours === moving.hours));
   const cancel = () => {
     if (busy) return;
     if (changed) setDiscard(true);
@@ -225,6 +275,7 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invalidMove) return;
     const data = new FormData(event.currentTarget);
     const id = String(data.get('teamMember') ?? '') || recordId;
     if (edit.kind === 'person') {
@@ -233,7 +284,7 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
       void persist({ ...plan, people }, 'Person saved');
     } else {
       const work = assignmentFromForm(data, id);
-      void persist({ ...plan, assignments: replace(plan.assignments, work) }, 'Assignment saved');
+      void persist({ ...plan, assignments: replace(plan.assignments, work) }, moving ? 'Assignment moved' : 'Assignment saved');
     }
   }
 
@@ -248,29 +299,30 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) cancel(); }}>
-      <DialogContent aria-describedby={undefined} onCloseAutoFocus={(event) => {
+      <DialogContent className="grid-cols-1 max-sm:px-3" aria-describedby={undefined} onCloseAutoFocus={(event) => {
         event.preventDefault();
         returnFocus();
       }}>
-        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="pr-8 wrap-anywhere">{title}</DialogTitle></DialogHeader>
         <form onSubmit={submit} onChange={(event) => {
           setChanged(true);
           setError('');
           if (edit.kind === 'assignment') {
             setDraft(assignmentFromForm(new FormData(event.currentTarget), recordId));
           }
-        }} className="grid min-w-0 gap-4">
+        }} className="@container grid min-w-0 grid-cols-1 gap-4 wrap-anywhere">
           {edit.kind === 'person'
             ? <PersonFields person={edit.record} people={plan.people} />
-            : <AssignmentFields work={edit.record} people={plan.people} projects={projects} />}
+            : <AssignmentFields work={initial} moving={moving} people={plan.people} projects={projects} preview={preview} />}
           {edit.kind === 'assignment' && (
-            <div role="status" aria-atomic="true" className="empty:hidden">
-              {draft && <AssignmentImpact draft={draft} plan={plan} projects={projects} />}
+            <div role="status" aria-atomic="true" className="min-w-0 empty:hidden">
+              {preview?.impact && <AssignmentImpact {...preview.impact} />}
             </div>
           )}
+          {preview?.impact && <WeeklyImpact weeks={preview.impact.weeks} expanded={!!moving} />}
           {error && <FieldError>{error}</FieldError>}
           <DialogFooter>
-            {edit.record && !assigned && (
+            {edit.record && !assigned && !moving && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button type="button" variant="outline" className="sm:mr-auto" disabled={busy}>Remove</Button>
@@ -288,7 +340,7 @@ export default function CapacityEditor({ edit, base, projects, close, returnFocu
               </AlertDialog>
             )}
             <Button type="button" variant="outline" onClick={cancel} disabled={busy}>Cancel</Button>
-            <Button type="submit" disabled={busy}>Save {edit.kind}</Button>
+            <Button type="submit" className="h-auto min-h-10 whitespace-normal" disabled={busy || preview?.impact === null || invalidMove}>Save {moving ? 'move' : edit.kind}</Button>
           </DialogFooter>
         </form>
         <DiscardDraftConfirm open={discard} onOpenChange={setDiscard} title="Discard staffing changes?" onDiscard={close} />

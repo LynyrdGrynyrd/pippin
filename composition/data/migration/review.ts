@@ -50,6 +50,15 @@ function withEvidence(project: PrismProject, sources: Evidence[]): PrismProject 
   return { ...project, financials: { ...deriveFinancials(project), importEvidence } };
 }
 
+export function missingPayoffMessage(incomplete: { name: string; gaps: string }[]) {
+  const first = incomplete[0];
+  if (!first) return '';
+  const message = incomplete.length === 1
+    ? `${first.name} needs confirmed inputs (${first.gaps}).`
+    : `${incomplete.length} projects need confirmed inputs.`;
+  return `${message} Supply the missing sources or skip Payoff PV for now.`;
+}
+
 /** Match, validate and check Holds through the standard CSV path before the atomic preview and Undo. */
 export async function migrationRequest(review: ReturnType<typeof reviewedRows>) {
   if (review.conflicts || !review.evidence.size) return { error: 'Review the inputs first.' };
@@ -59,15 +68,17 @@ export async function migrationRequest(review: ReturnType<typeof reviewedRows>) 
   // partial set of gate documents into an apparent commercial value.
   const valued = request.changes.filter(({ after }) => review.evidence.get(csvNameKey(after.name))
     ?.some((item) => item.field === 'payoff_pv')).map(({ after }) => after);
+  const incomplete: { name: string; gaps: string }[] = [];
   for (const project of [...request.added, ...valued]) {
     if (noEcvReason(project) !== null) continue;
     const probabilities = unconfirmedEcvInputs(project.financials, ecvGate(project));
     const costs = missingCosts(project);
     if (probabilities.length || costs) {
       const gaps = [...probabilities, costs].filter(Boolean).join(', ');
-      return { error: `${project.name} needs confirmed inputs (${gaps}). Supply the missing sources or skip Payoff PV for now.` };
+      incomplete.push({ name: project.name, gaps });
     }
   }
+  if (incomplete.length) return { error: missingPayoffMessage(incomplete), incomplete };
   const pending = new Map(review.evidence);
   function attach(project: PrismProject) {
     const key = csvNameKey(project.name);

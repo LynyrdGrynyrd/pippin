@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { answer } from '@/app/api/dal/_answer';
 import { parseBody } from '@/composition/data/api/parse-body';
-import { PrismProjectSchema } from '@/modules/projects/model';
+import { DiscussionEntrySchema, PrismProjectSchema } from '@/modules/projects/model';
 import { baseVersion, missingBase } from '@/app/api/dal/_base-version';
 import { requirePermission } from '@/app/api/dal/_helpers';
 import { hasPermission } from '@/platform/auth/permissions';
@@ -21,12 +21,20 @@ export const GET = answer(async (req: Request, { params }: { params: Promise<{ i
 export const PATCH = answer(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { user, error } = await requirePermission(req, 'view:all');
   if (error) return error;
-  // A director changes anything; an evaluator saves their own PRISM scores, which live on the project.
+  // Evaluators can discuss proposals or save their own PRISM scores.
   const canEdit = hasPermission(user.role, 'edit:projects');
   if (!canEdit && !hasPermission(user.role, 'run:prism')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   const dal = routeDal();
   if (!dal) return NextResponse.json({ error: 'DB not configured' }, { status: 503 });
   const { id } = await params;
+  if (new URL(req.url).searchParams.has('discussion')) {
+    const entry = await parseBody(req, DiscussionEntrySchema, 32 * 1024);
+    if ('error' in entry) return entry.error;
+    const base = baseVersion(req);
+    if (base === null) return missingBase(await dal.projects.get(id));
+    await dal.projects.discuss(id, entry.data, base, user.userId);
+    return NextResponse.json({ ok: true });
+  }
   const body = await parseBody(req, PrismProjectSchema);
   if ('error' in body) return body.error;
   // The record keeps the id in its URL: the adapters would disagree on a changed one.

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { makeProject } from '@/composition/testing/fixtures/minimal-project';
+import type { DiscussionEntry } from '@/modules/projects/model';
+import { BROWSER_REVIEWER } from '@/modules/gates/model/discussion';
+import { exportToJson, importFromJson } from '../import-export';
 import { DEMO_SETS } from '@/composition/demo/demo-sets';
 import { csvSnapshot, demoSnapshot, emptySnapshot, jsonSnapshot } from '../replace-all-snapshot';
 
@@ -7,6 +11,24 @@ const [demo] = DEMO_SETS;
 const settings = { ...demo.portfolio.settings, okrs: [] };
 
 describe('replace-all snapshot builders', () => {
+  it('round-trips local assignments but archives team signers when restoring a JSON file in a browser', () => {
+    const member = { id: 'consultant', name: 'Eli' };
+    const entry: DiscussionEntry = {
+      id: 'one', after: null, at: '2025-01-01T00:00:00.000Z', gate: 4, author: { id: 'director', name: 'Drew' },
+      action: { kind: 'request', text: 'Review the lab result', to: member },
+    };
+    const local: DiscussionEntry = {
+      ...entry, id: 'two', author: { id: BROWSER_REVIEWER, name: 'Drew' },
+      action: { kind: 'comment', text: 'Second revision', to: { id: BROWSER_REVIEWER, name: 'Eli' } },
+    };
+    const projects = [makeProject({ gateDiscussion: [entry, local] })];
+    const file = exportToJson({ projects, ideas: [], portfolio: null, gateReviews: [], postLaunchReviews: [], scenarios: [], objectives: [], scorecards: [] });
+    const restored = importFromJson(file);
+    if ('error' in restored) throw new Error(restored.error);
+    expect(restored.data.projects).toEqual(projects);
+    expect(jsonSnapshot(restored.data, settings).projects[0]?.gateDiscussion).toEqual([{ ...entry, imported: true }, local]);
+  });
+
   it('keeps staffing in a backup but never carries it into a new project list', () => {
     const older = { projects: [], ideas: [], portfolio: null, gateReviews: [], postLaunchReviews: [], scenarios: [], objectives: [], scorecards: [] };
     expect(jsonSnapshot({ ...older, portfolio: demo.portfolio }, settings).portfolio.settings.capacityPlan).toBeDefined();

@@ -162,12 +162,15 @@ export async function importRequest(file: File, kind: 'json' | 'csv'): Promise<R
   if (kind === 'json') {
     const result = importFromJson(read.text);
     if ('error' in result) return { error: `${file.name} was not imported: ${result.error}` };
+    const snapshot = jsonSnapshot(result.data, settings);
+    const archived = snapshot.projects.some((project) => project.gateDiscussion?.some((entry) => entry.imported || isAuthEnabled()));
+    const warning = archived ? ['Imported team approvals are unverified. Request approval again for any outstanding proposals.'] : [];
     return {
       ...request,
-      snapshot: jsonSnapshot(result.data, settings),
+      snapshot,
       ...(!result.data.portfolio && { stillCurrent: checkKeptData() }),
       exportedAt: result.exportedAt,
-      notes: [...result.notes, ...(result.data.portfolio ? [] : notes)],
+      notes: [...result.notes, ...warning, ...(result.data.portfolio ? [] : notes)],
       done: 'Imported',
     };
   }

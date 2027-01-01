@@ -8,6 +8,7 @@
  * ./db-codec (JSON text for arrays and objects; Zod validates every row read).
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { and, eq, getTableColumns, inArray, sql, type Table } from 'drizzle-orm';
 import type { ResultSet } from '@libsql/client';
 import type { BaseSQLiteDatabase, SQLiteTable } from 'drizzle-orm/sqlite-core';
@@ -15,6 +16,7 @@ import * as schema from '@/db/schema';
 import type { DataAccessLayer } from './dal';
 import type { ProjectWrite } from './project-write';
 import { mergeOwnRater, mergeOwnScores, type Scorer } from './api/own-scores';
+import { RECORD_BODY_LIMIT } from './api/read-body';
 import { RefusedWrite } from './api/refused-write';
 import type { SharedData } from './shared-data';
 import { decodeRow, encodeRecord, type EntityCodec } from './db-codec/codec';
@@ -32,7 +34,9 @@ import type { Scenario } from '@/modules/scenarios/model/scenario';
 import { byRecorded, type GateReviewRecord } from '@/modules/gates/model/gate-review';
 import type { IdeaModel } from '@/modules/ideas/model';
 import { canUndoReview, heldEditRefusal, holdDecisionRefusal } from '@/modules/gates/model/hold-policy';
-import { changesStanding, editRefusal, type PrismProject } from '@/modules/projects/model';
+import { discussion, discussionRefusal, importedDiscussion } from '@/modules/gates/model/discussion';
+import { normalizeRole } from '@/platform/auth/auth-user';
+import { changesStanding, editRefusal, type DiscussionEntry, type PrismProject } from '@/modules/projects/model';
 import type { KeyResult, Objective, ScorecardRater, ScorecardRecord } from '@/modules/strategy/model';
 
 // ---------------------------------------------------------------------------
@@ -73,6 +77,11 @@ const KIND_TABLES = {
 
 const CHANGED = 'The record changed since it was loaded';
 
+/** A project save may carry the same discussion, never change it or silently lose a colleague's work. */
+function keepDiscussion(stored: unknown, project: PrismProject) {
+  if (!isDeepStrictEqual(stored, project.gateDiscussion)) throw new RefusedWrite(403, 'The gate discussion is append-only.');
+}
+
 /** SQLite takes 32,766 values in one statement, and a project has dozens. */
 const ROWS_PER_INSERT = 100;
 
@@ -109,6 +118,7 @@ export interface ServerDAL extends DataAccessLayer {
     update(id: string, project: PrismProject, base?: string): Promise<void>;
     /** Saves a project edited from the copy stamped `base`, as far as the person may change it (`mergeOwnScores`). */
     save(id: string, sent: PrismProject, base: string, scorer: Scorer): Promise<void>;
+    discuss(id: string, entry: DiscussionEntry, base: string, userId: string): Promise<void>;
   };
   gateReviews: DataAccessLayer['gateReviews'] & {
     update(id: string, review: GateReviewRecord, base?: string): Promise<void>;
@@ -300,12 +310,54 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
     projects: {
       ...projects,
 
+      // A database restore or first browser copy cannot vouch for an exported author's identity.
+      create(project) {
+        return projects.create(importedDiscussion(project, 'team'));
+      },
+
+      async discuss(id, entry, base, userId) {
+        await db.transaction(async (tx) => {
+          const dal = createDrizzleDAL(tx);
+          const stored = await dal.projects.get(id);
+          if (!stored) throw new RefusedWrite(404, 'Not found');
+          if (Date.parse(base) !== Date.parse(stored.updatedAt)) throw new RefusedWrite(409, CHANGED, stored);
+          const at = Date.parse(entry.at);
+          if (at <= Date.parse(base) || Math.abs(at - Date.now()) > 60_000) {
+            throw new RefusedWrite(400, 'Check your clock and retry.');
+          }
+          const to = 'to' in entry.action ? entry.action.to : undefined;
+          const { user } = schema;
+          const people = await tx.select({ id: user.id, name: user.name, role: user.role, email: user.email })
+            .from(user).where(inArray(user.id, to ? [userId, to.id] : [userId]));
+          const actor = people.find((person) => person.id === userId);
+          if (!actor || entry.author.id !== userId || entry.author.name !== (actor.name.trim() || actor.email)) {
+            throw new RefusedWrite(403, 'Only the signed-in author may post.');
+          }
+          if (to && !people.some((p) => p.id === to.id && p.name.trim() === to.name && normalizeRole(p.role) !== 'viewer')) {
+            throw new RefusedWrite(403, 'Choose a current reviewer.');
+          }
+          const reviews = await dal.gateReviews.listByProject(id);
+          if (dal.unreadRecords()) throw new RefusedWrite(409, 'Some decisions could not be loaded.');
+          const thread = discussion(stored, reviews.toSorted(byRecorded).at(-1)?.id ?? null);
+          const refusal = discussionRefusal(thread, entry, normalizeRole(actor.role));
+          if (refusal) throw new RefusedWrite(403, refusal);
+          const gateDiscussion = [...thread.all, entry];
+          const next = { ...stored, gateDiscussion, updatedAt: entry.at };
+          // A discussion must leave room for the normal project and gate-decision writers.
+          if (Buffer.byteLength(JSON.stringify(next)) > RECORD_BODY_LIMIT - 64 * 1024) {
+            throw new RefusedWrite(400, 'The project is too large to add another message.');
+          }
+          await dal.projects.update(id, next, base);
+        });
+      },
+
       async save(id, sent, base, scorer) {
         await db.transaction(async (tx) => {
           const dal = createDrizzleDAL(tx);
           const stored = await dal.projects.get(id);
           if (!stored) throw new RefusedWrite(404, 'Not found');
           const fresh = Date.parse(stored.updatedAt) === Date.parse(base);
+          if (fresh) keepDiscussion(stored.gateDiscussion, sent);
           if (scorer.mayEdit && fresh) {
             if (stored.status === 'on-hold' && changesStanding(sent, stored)) {
               const refusal = heldEditRefusal(stored, sent, await dal.gateReviews.listByProject(id));
@@ -328,11 +380,15 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
       async saveTogether(writes) {
         const { projects: table, scenarioProjects, scorecards, gateReviews, postLaunchReviews } = schema;
         await db.transaction(async (tx) => {
-          const { id: rowId, updatedAt, stage, processVariant, status, gateNumber } = table;
-          const rowsNow = await tx.select({ id: rowId, updatedAt, stage, processVariant, status, gateNumber }).from(table).where(inArray(rowId, writes.map(({ id }) => id)));
+          const { id: rowId, updatedAt, stage, processVariant, status, gateNumber, gateDiscussion } = table;
+          const rowsNow = await tx.select({ id: rowId, updatedAt, stage, processVariant, status, gateNumber, gateDiscussion }).from(table).where(inArray(rowId, writes.map(({ id }) => id)));
           const stored = new Map(rowsNow.map((row) => [row.id, row]));
           const isCurrent = ({ id, base }: ProjectWrite) => (base === null ? !stored.has(id) : stored.get(id)?.updatedAt === Date.parse(base));
           if (!writes.every(isCurrent)) throw new RefusedWrite(409, CHANGED);
+          for (const { id, project } of writes) {
+            const entries = stored.get(id)?.gateDiscussion;
+            if (project) keepDiscussion(entries == null ? undefined : jsonRead(entries), project);
+          }
 
           const moved = writes.flatMap(({ id, project }) => {
             const row = stored.get(id);
@@ -556,6 +612,10 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
       async undo(id: string, project: PrismProject, base?: string) {
         await db.transaction(async (tx) => {
           const dal = createDrizzleDAL(tx);
+          const stored = await dal.projects.get(project.id);
+          if (!stored) throw new RefusedWrite(404, 'Not found');
+          if (base && Date.parse(base) !== Date.parse(stored.updatedAt)) throw new RefusedWrite(409, CHANGED, stored);
+          keepDiscussion(stored.gateDiscussion, project);
           if (!canUndoReview(id, project, await dal.gateReviews.listByProject(project.id))) {
             throw new RefusedWrite(409, 'Only the latest decision can be undone.');
           }
@@ -569,6 +629,7 @@ export function createDrizzleDAL(db: BaseSQLiteDatabase<'async', ResultSet, type
           const stored = await dal.projects.get(project.id);
           if (!stored) throw new RefusedWrite(404, 'Not found');
           if (base && Date.parse(base) !== Date.parse(stored.updatedAt)) throw new RefusedWrite(409, CHANGED, stored);
+          keepDiscussion(stored.gateDiscussion, project);
           if (review.decision === 'hold' || stored.status === 'on-hold' || project.status === 'on-hold') {
             const refused = holdDecisionRefusal(stored, project, review, await dal.gateReviews.listByProject(project.id));
             if (refused) throw new RefusedWrite(400, refused);

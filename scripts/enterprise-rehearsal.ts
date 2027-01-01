@@ -41,6 +41,15 @@ async function inventory(url: string) {
     assert.equal(contents.get('user')?.length, 200);
     assert.equal(contents.get('projects')?.length, 1000);
     assert.equal(contents.get('auditContext')?.length, 0);
+    // A separate edit lost its acknowledgment. Check the marker and its actor again on each restored copy.
+    const updates = await query("SELECT count(*) FROM auditEvents WHERE entity='projects' AND action='update'");
+    assert.equal(updates[0]?.[0], 1201, 'Expected one project update beyond the load run');
+    const receipts = await query(`
+      SELECT count(*) FROM projects AS p
+      JOIN auditEvents AS event ON event.recordId = p.id
+      JOIN json_each(p.tags) AS tag ON tag.value = 'receipt-' || event.actor
+      WHERE event.entity='projects' AND event.action='update' AND instr(',' || event.fields || ',', ',tags,') > 0`);
+    assert.equal(receipts[0]?.[0], 1, 'Expected exactly one recovered tag and matching audit entry');
     return { schema, contents };
   } finally {
     client.close();
@@ -105,7 +114,10 @@ async function rehearse(folder: string) {
     const copy = admin('backup', db);
     admin('restore', restored, copy);
     assert(isDeepStrictEqual(await inventory(restored), expected), 'The restored database differs from the live database');
-    console.log('PASS', { transport: port ? 'Next.js' : 'handler', ...run, tablesRestored: expected.contents.size, backupBytes: copy.length, interruptedWriteRolledBack: true });
+    console.log('PASS', {
+      transport: port ? 'Next.js' : 'handler', ...run, tablesRestored: expected.contents.size, backupBytes: copy.length,
+      recoveredEditRestored: true, interruptedWriteRolledBack: true,
+    });
   } finally {
     clearTimeout(timeout);
     process.off('SIGINT', interrupt);

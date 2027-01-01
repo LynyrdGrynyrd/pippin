@@ -1,22 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { FileSearch, FolderOpen, Upload } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { FolderOpen, Upload } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/composition/store';
-import type { PrismProject } from '@/modules/projects/model';
+import { sourceComparison, type PrismProject } from '@/modules/projects/model';
 import { allows } from '@/platform/auth/permissions';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
-import { cn } from '@/shared/lib/utils';
+import { FilterChip } from '@/shared/components/FilterChip';
+import { formatDate } from '@/shared/lib/format-utils';
 import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog';
-import { readGateFiles, type GateFiles, type Input, type Source } from '../migration/gate-files';
-import { choicesFor, migrationRequest, reviewedRows, selectedValue } from '../migration/review';
+import { csvNameKey } from '../csv-import';
+import { dataProblem } from '../data-problem';
+import { readGateFiles, type GateFiles, type Input } from '../migration/gate-files';
+import { receiptFor, reconcile, type Receipt, type Reconciliation, type ReviewIssue } from '../migration/reconciliation';
+import { migrationRequest, missingPayoffMessage, reviewedRows } from '../migration/review';
+import { Input as SearchInput } from '@/shared/ui/input';
+import { matchesSource, MigrationInputs, SourceLink } from './MigrationInputs';
+import { MigrationReport, MigrationReceipt } from './MigrationReport';
 import { fieldName, shown } from './migration-format';
 import { ReplaceAllDialog } from './ReplaceAllDialog';
 import type { CsvUpdate, ImportProblems } from './replace-all-requests';
+import { useUnreadData } from './use-unread-data';
 
 function exampleFiles() {
   return [
@@ -28,93 +35,26 @@ function exampleFiles() {
   ];
 }
 
-function SourceLink({ source }: { source: Source }) {
-  return (
-    <Dialog>
-      <DialogTrigger className="inline-flex min-h-9 items-center gap-1 rounded-sm py-1 text-left text-sm wrap-anywhere text-primary underline underline-offset-4 hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring md:min-h-7">
-        <FileSearch className="size-4 shrink-0" aria-hidden />
-        {source.file} · {source.location}
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="pr-5 wrap-anywhere">{source.file}</DialogTitle>
-          <DialogDescription>{source.location}</DialogDescription>
-        </DialogHeader>
-        <blockquote className="rounded-md border bg-muted/40 p-4 whitespace-pre-wrap wrap-anywhere">
-          <span className="block text-sm text-muted-foreground">{source.label}</span>
-          <strong>{source.raw}</strong>
-        </blockquote>
-      </DialogContent>
-    </Dialog>
-  );
+type Comparison = ReturnType<typeof sourceComparison>;
+type Field = Comparison['fields'][number];
+
+function differs({ status }: Field) {
+  return status === 'changed' || status === 'blank';
 }
 
-function ReviewField({ input, value, choose, goToReview }: {
-  input: Input;
-  value: string | undefined;
-  choose: (value: string) => void;
-  goToReview: (() => void) | undefined;
+function displayReading(field: string, value: string) {
+  if (field.endsWith('_date') && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
+  if ((field.startsWith('prob_') || field.endsWith('_cost') || field === 'payoff_pv') && !Number.isFinite(Number(value))) return value;
+  return shown(field, value);
+}
+
+function SavedSources({ project, comparison, changedOnly }: {
+  project: PrismProject;
+  comparison: Comparison;
+  changedOnly: boolean;
 }) {
-  const id = useId();
-  const options = choicesFor(input);
-  const multiple = options.length > 1;
-  const label = fieldName(input.field);
-  const headings = [...new Set(input.sources.map((source) => source.label))]
-    .filter((heading) => heading.toLowerCase().replaceAll('_', ' ') !== label.toLowerCase());
-  return (
-    <div className="grid items-start gap-2 py-3 text-sm md:grid-cols-[minmax(12rem,32%)_1fr]">
-      <div>
-        <div className="flex flex-wrap items-center gap-2 font-medium">
-          {label}
-          {value === undefined && <StatusBadge tone="warning">Conflict</StatusBadge>}
-          {value === '' && <StatusBadge tone="neutral">Skipped</StatusBadge>}
-          {multiple && value && <StatusBadge tone="success">Selected</StatusBadge>}
-        </div>
-        {headings.length > 0 && <p className="text-xs wrap-anywhere text-muted-foreground">From {headings.join(', ')}</p>}
-      </div>
-      <div className="flex min-w-0 flex-col gap-1" data-conflict={value === undefined || undefined} role={multiple ? 'radiogroup' : 'group'} aria-label={label}>
-        {options.map((option, index) => (
-          <div key={option} className={cn(
-            'grid items-start gap-x-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
-            multiple && 'rounded-md border px-3 py-1',
-            multiple && value === option && 'border-primary bg-primary/5',
-          )}>
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 py-1 font-medium tabular-nums wrap-anywhere md:min-h-7">
-              <input
-                type={multiple ? 'radio' : 'checkbox'}
-                name={id}
-                checked={value === option}
-                aria-label={multiple ? shown(input.field, option) : `Include ${label}`}
-                aria-describedby={multiple ? `${id}-sources-${index}` : `${id}-value ${id}-sources-${index}`}
-                onChange={(event) => choose(event.target.checked ? option : '')}
-                className="size-4 shrink-0 accent-primary"
-              />
-              <span id={multiple ? undefined : `${id}-value`}>{shown(input.field, option)}</span>
-            </label>
-            <div id={`${id}-sources-${index}`} className="flex min-w-0 flex-col items-start">
-              {input.sources.filter((source) => source.value === option).map((source, i) => <SourceLink key={i} source={source} />)}
-            </div>
-          </div>
-        ))}
-        {multiple && (
-          <label className="flex min-h-9 cursor-pointer items-center gap-2 px-3 py-1">
-            <input type="radio" name={id} checked={value === ''} onChange={() => choose('')} className="size-4 accent-primary" />
-            Skip this field
-          </label>
-        )}
-      </div>
-      {multiple && goToReview && (
-        <button type="button" className="sr-only focus:not-sr-only focus:underline md:col-start-2" onClick={goToReview}>
-          Jump to the review button
-        </button>
-      )}
-    </div>
-  );
-}
-
-function SavedSources({ project }: { project: PrismProject }) {
   const details = useRef<HTMLDetailsElement>(null);
-  const disputed = new Set(project.financials.importEvidence?.filter((source) => !source.selected).map((source) => source.field));
+  const [expanded, setExpanded] = useState(false);
   const id = `sources-${project.id}`;
   useEffect(() => {
     if (details.current && window.location.hash === '#' + encodeURIComponent(id)) {
@@ -124,61 +64,102 @@ function SavedSources({ project }: { project: PrismProject }) {
   }, [id]);
 
   return (
-    <details id={id} ref={details} className="scroll-mt-20 rounded-lg border bg-card p-4 text-sm" tabIndex={-1}>
-      <summary className="cursor-pointer font-medium wrap-anywhere">{project.name}</summary>
-      <ul className="mt-3 divide-y">
-        {project.financials.importEvidence?.map((source, i) => (
-          <li className="grid items-center gap-1 py-2 wrap-anywhere sm:grid-cols-3" key={i}>
-            <span>{fieldName(source.field)}</span>
-            <span className="flex flex-wrap items-center gap-2 tabular-nums">
-              {shown(source.field, source.value)}
-              {source.selected && disputed.has(source.field) && <StatusBadge tone="success">Selected at import</StatusBadge>}
-              {!source.selected && <StatusBadge tone="neutral">Not selected</StatusBadge>}
-            </span>
-            <SourceLink source={source} />
-          </li>
-        ))}
-      </ul>
-      <Button asChild variant="outline" size="sm" className="mt-3">
-        <Link href={`/pipeline/${project.id}/financials`}>Current financials</Link>
-      </Button>
+    <details id={id} ref={details} onToggle={(event) => setExpanded(event.currentTarget.open)} className="scroll-mt-20 rounded-lg border bg-card p-4 text-sm" tabIndex={-1}>
+      <summary className="cursor-pointer font-medium wrap-anywhere">
+        <span className="mr-2">{project.name}</span>
+        {comparison.changed > 0 && <StatusBadge tone="warning" className="mr-2">{comparison.changed} of {comparison.total} changed</StatusBadge>}
+        {comparison.unavailable > 0 && <StatusBadge tone="neutral">{comparison.unavailable} unavailable</StatusBadge>}
+      </summary>
+      {expanded && <Excerpts project={project} fields={changedOnly ? comparison.fields.filter(differs) : comparison.fields} />}
     </details>
   );
 }
 
-function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void }) {
+// Avoid mounting a dialog and its trigger for every row of a large import.
+function Excerpts({ project, fields }: { project: PrismProject; fields: Field[] }) {
+  return (
+    <>
+      <div className="mt-3 divide-y border-t">
+        {fields.map(({ field, current, sources, status }) => {
+          const disputed = sources.some((source) => !source.selected);
+          return (
+            <div key={field} className="grid min-w-0 items-start gap-2 py-3 wrap-anywhere md:grid-cols-3">
+              <div className="grid min-w-0 justify-items-start gap-1">
+                <strong className="font-medium">{fieldName(field)}</strong>
+                {current !== undefined && <span className="tabular-nums">Current {displayReading(field, current)}</span>}
+                {status === 'changed' && <StatusBadge tone="warning">Changed</StatusBadge>}
+                {status === 'blank' && <StatusBadge tone="warning">Now blank</StatusBadge>}
+                {status === 'unavailable' && <StatusBadge tone="neutral">Cannot compare</StatusBadge>}
+              </div>
+              <ul className="flex min-w-0 flex-col gap-2 md:col-span-2" aria-label={fieldName(field) + ' at import'}>
+                {sources.map((source, i) => (
+                  <li key={i} className="grid min-w-0 items-start gap-1 sm:grid-cols-2 sm:gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 tabular-nums">
+                      <span>At import {displayReading(field, source.value)}</span>
+                      {source.selected && disputed && <StatusBadge tone="success">Selected at import</StatusBadge>}
+                      {!source.selected && <StatusBadge tone="neutral">Not selected</StatusBadge>}
+                    </div>
+                    <SourceLink source={source} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      <Button asChild variant="outline" size="sm" className="mt-3 h-auto min-h-9 whitespace-normal">
+        <Link href={`/pipeline/${project.id}/financials`}>Current financials</Link>
+      </Button>
+    </>
+  );
+}
+
+function Review({ batch, onStored, saving, setSaving, problem }: {
+  batch: GateFiles;
+  onStored: (receipt: Receipt) => void;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
+  problem: string | null;
+}) {
   const [choices, setChoices] = useState(new Map<Input, string>());
-  const [request, setRequest] = useState<CsvUpdate | ImportProblems | null>(null);
+  const [request, setRequest] = useState<(CsvUpdate & { review: Reconciliation }) | ImportProblems | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const preparing = useRef(false);
-  const review = reviewedRows(batch, choices);
-  const selected = [...review.evidence.values()].reduce((sum, sources) => sum + new Set(sources.map((item) => item.field)).size, 0);
+  const [incomplete, setIncomplete] = useState<{ name: string; gaps: string }[]>([]);
+  const [issues, setIssues] = useState<ReviewIssue[]>([]);
+  const stored = useStore((s) => s.prismProjects);
+  const review = useMemo(() => reconcile(batch, choices, problem ? null : stored, issues), [batch, choices, problem, stored, issues]);
   const section = useRef<HTMLElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const heading = useId();
 
   useEffect(() => { section.current?.focus({ preventScroll: true }); }, []);
 
-  function findConflict() {
-    const first = section.current?.querySelector<HTMLInputElement>('[data-conflict] input');
-    const project = first?.closest('details');
-    if (project) project.open = true;
-    first?.focus();
-    first?.scrollIntoView?.({ block: 'center' });
-  }
-
   async function preview() {
     // Keep the opener focusable for Cancel while guarding even clicks before the busy state renders.
-    if (preparing.current) return;
+    if (preparing.current || saving || problem) return;
     preparing.current = true;
     setBusy(true);
     setError('');
+    setIncomplete([]);
+    setIssues([]);
     try {
-      const next = await migrationRequest(review);
-      if ('error' in next) setError(next.error);
-      else if ('problems' in next) setRequest(next);
-      else setRequest({ ...next, file: 'Reviewed files', reviewedGateFiles: true });
+      const next = await migrationRequest(reviewedRows(batch, choices));
+      if ('error' in next) {
+        setError(next.error);
+        if ('incomplete' in next) {
+          setIncomplete(next.incomplete);
+          setIssues(next.incomplete.map(({ name, gaps }) => ({ name, reason: `Confirm ${gaps}` })));
+        }
+      } else if ('problems' in next) {
+        setIssues(next.problems.map(({ project, column, problem }) => ({ name: project, reason: `${fieldName(column)} · ${problem}` })));
+        setRequest(next);
+      } else {
+        // CSV validation refreshed the store. Freeze exactly that comparison before the dialog opens.
+        const review = reconcile(batch, choices, useStore.getState().prismProjects, []);
+        setRequest({ ...next, file: 'Reviewed files', reviewedGateFiles: true, review });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare the project changes.');
     } finally {
@@ -188,77 +169,70 @@ function Review({ batch, onStored }: { batch: GateFiles; onStored: () => void })
   }
 
   return (
-    <section ref={section} tabIndex={-1} aria-labelledby={heading} className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-hidden">
-      <SectionHeader id={heading} title="Review inputs" />
+    <section ref={section} tabIndex={-1} data-editing aria-labelledby={heading} className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-hidden">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader id={heading} title="Review inputs" className="mb-0 flex-1" />
+        <MigrationReport review={review} disabled={!!problem || busy || saving} />
+      </div>
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <div role="status" className="flex flex-wrap items-center gap-2">
-            <span>{batch.projects.length} {batch.projects.length === 1 ? 'project' : 'projects'}</span>
-            <span>· {selected} {selected === 1 ? 'input' : 'inputs'} selected</span>
-            {review.conflicts > 0 && <StatusBadge tone="warning">{review.conflicts} {review.conflicts === 1 ? 'conflict' : 'conflicts'} to resolve</StatusBadge>}
-            {!batch.projects.length && <p>Check the project names and field labels in your files.</p>}
-          </div>
-          {review.conflicts > 0 && <Button size="sm" variant="outline" onClick={findConflict}>Find conflict</Button>}
-        </div>
-        {batch.skipped.length > 0 && (
-          <details className="rounded-md border p-3 text-sm">
-            <summary className="cursor-pointer font-medium">Left out ({batch.skipped.length})</summary>
-            <ul className="mt-2 divide-y">
-              {batch.skipped.map((source, i) => (
-                <li key={i} className="grid items-center gap-1 py-2 wrap-anywhere sm:grid-cols-3">
-                  <span>{source.label} · {source.raw}</span>
-                  <span>{source.reason}</span>
-                  <SourceLink source={source} />
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {batch.projects.map(({ name, fields }, i) => (
-          <details key={name} open={i === 0 || fields.some((input) => choicesFor(input).length > 1)} className="rounded-lg border bg-card px-4">
-            <summary className="cursor-pointer py-4 font-semibold wrap-anywhere">{name}</summary>
-            <fieldset className="min-w-0 divide-y border-t" disabled={busy}>
-              {fields.map((input) => (
-                <ReviewField
-                  key={input.field}
-                  input={input}
-                  value={selectedValue(input, choices)}
-                  goToReview={!review.conflicts && selected ? () => submit.current?.focus() : undefined}
-                  choose={(value) => setChoices(new Map(choices).set(input, value))}
-                />
-              ))}
-            </fieldset>
-          </details>
-        ))}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <MigrationInputs
+          review={review}
+          busy={busy || saving}
+          error={problem ?? error}
+          incomplete={incomplete}
+          goToReview={() => submit.current?.focus()}
+          choose={(input, value) => {
+            setChoices(new Map(choices).set(input, value));
+            const key = review.projects.find((project) => project.fields.includes(input))?.key;
+            const other = incomplete.filter(({ name }) => csvNameKey(name) !== key);
+            setError(missingPayoffMessage(other));
+            setIncomplete(other);
+            setIssues(issues.filter(({ name }) => csvNameKey(name) !== key));
+          }}
+        />
         <Button
           ref={submit}
-          disabled={!!review.conflicts || !review.evidence.size}
+          disabled={!!problem || saving || !!review.conflicts || !review.selected}
           aria-disabled={busy || undefined}
           onClick={preview}
-          className="aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:self-end"
+          className="h-auto min-h-10 whitespace-normal aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:self-end"
         >
-          {busy ? 'Checking changes…' : 'Review changes'}
+          {saving ? 'Saving changes…' : busy ? 'Checking changes…' : 'Review changes'}
         </Button>
       </div>
-      <ReplaceAllDialog request={request} onClose={() => setRequest(null)} onCsvStored={onStored} />
+      <ReplaceAllDialog
+        request={request}
+        onClose={() => setRequest(null)}
+        onCsvSaving={() => setSaving(true)}
+        onCsvFailed={() => {
+          setSaving(false);
+          setError('Save could not be confirmed. Check the portfolio and review changes again. Your choices are still here.');
+        }}
+        onCsvStored={() => {
+          setSaving(false);
+          if (request && 'review' in request) onStored(receiptFor(request.review, request, new Date().toISOString()));
+        }}
+      />
     </section>
   );
 }
 
-function FilePicker() {
+function FilePicker({ problem }: { problem: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const [batch, setBatch] = useState<GateFiles | null>(null);
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   async function read(files: File[]) {
-    if (reading || !files.length) return;
+    if (reading || saving || !files.length) return;
     setError('');
     setReading(true);
     setBatch(null);
     try {
       setBatch(await readGateFiles(files));
+      setReceipt(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read these files.');
     } finally {
@@ -269,7 +243,7 @@ function FilePicker() {
   return (
     <>
       <Card
-        className="flex flex-col gap-4 p-5"
+        className="flex flex-col gap-4 p-4 wrap-anywhere sm:p-5"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -281,18 +255,18 @@ function FilePicker() {
             <p className="font-medium">Drop project files here</p>
             <p className="text-sm text-muted-foreground">CSV, TSV, XLSX, PPTX, DOCX or TXT · 20 files, 10 MB total</p>
           </div>
-          <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <input
-              type="file" multiple hidden ref={input} aria-label="Project files" accept=".csv,.tsv,.xlsx,.pptx,.docx,.txt"
+              type="file" multiple hidden disabled={reading || saving} ref={input} aria-label="Project files" accept=".csv,.tsv,.xlsx,.pptx,.docx,.txt"
               onChange={(event) => {
                 void read(Array.from(event.target.files ?? []));
                 event.target.value = '';
               }}
             />
-            <Button disabled={reading} onClick={() => input.current?.click()}>
+            <Button className="h-auto min-h-10 whitespace-normal" disabled={reading || saving} onClick={() => input.current?.click()}>
               <Upload aria-hidden />{reading ? 'Reading files…' : 'Choose files'}
             </Button>
-            <Button disabled={reading} variant="outline" onClick={() => read(exampleFiles())}>
+            <Button className="h-auto min-h-10 whitespace-normal" disabled={reading || saving} variant="outline" onClick={() => read(exampleFiles())}>
               <FolderOpen aria-hidden />Try fictional files
             </Button>
           </div>
@@ -309,21 +283,48 @@ function FilePicker() {
         </details>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </Card>
-      {batch && <Review batch={batch} onStored={() => setBatch((shown) => shown === batch ? null : shown)} />}
+      {batch && <Review batch={batch} saving={saving} setSaving={setSaving} problem={problem} onStored={(receipt) => {
+        setReceipt(receipt);
+        setBatch(null);
+      }} />}
+      {receipt && <MigrationReceipt receipt={receipt} problem={problem} />}
     </>
   );
 }
 
 export function MigrationWorkbench() {
   const canImport = useStore((s) => allows(s.viewerRole, 'manage:settings'));
-  const projects = useStore((s) => s.prismProjects).filter((project) => project.financials.importEvidence?.length);
+  const viewer = useStore((s) => s.viewer?.id);
+  useStore((s) => s.loadFailures);
+  useUnreadData();
+  const problem = dataProblem();
+  const portfolio = useStore((s) => s.prismProjects);
+  const projects = useMemo(() => portfolio.filter((project) => project.financials.importEvidence?.length)
+    .map((project) => ({ project, comparison: sourceComparison(project) })), [portfolio]);
+  const [query, setQuery] = useState('');
+  const [changedOnly, setChangedOnly] = useState(false);
+  const term = query.trim().toLowerCase();
+  const visible = projects.filter(({ project, comparison }) => {
+    if (changedOnly && !comparison.changed) return false;
+    return !term || project.name.toLowerCase().includes(term) || comparison.fields.some((item) =>
+      (!changedOnly || differs(item)) && (fieldName(item.field).toLowerCase().includes(term)
+        || item.sources.some((source) => matchesSource(source, term))));
+  });
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      {canImport ? <FilePicker /> : <p className="text-sm">A director can import project files.</p>}
-      {projects.length > 0 && (
+      {canImport ? <FilePicker key={viewer} problem={problem} /> : <p className="text-sm">A director can import project files.</p>}
+      {!problem && projects.length > 0 && (
         <section className="flex flex-col gap-3">
           <SectionHeader title="Imported sources" className="mb-0" />
-          {projects.map((project) => <SavedSources key={project.id} project={project} />)}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <SearchInput type="search" className="min-w-0 max-w-sm" aria-label="Search imported sources"
+              placeholder="Project, field or source" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <FilterChip active={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>Changed fields only</FilterChip>
+          </div>
+          {(term || changedOnly) && <p role="status" className="text-sm">{visible.length} of {projects.length} projects</p>}
+          {visible.map(({ project, comparison }) => (
+            <SavedSources key={project.id} project={project} comparison={comparison} changedOnly={changedOnly} />
+          ))}
         </section>
       )}
     </div>

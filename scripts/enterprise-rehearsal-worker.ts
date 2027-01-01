@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { text } from 'node:stream/consumers';
 import { isDeepStrictEqual } from 'node:util';
 import { BASE_VERSION_HEADER } from '@/composition/data/api/base-version';
+import { createApiDAL } from '@/composition/data/dal-api';
 import { createDrizzleDAL } from '@/composition/data/dal-server';
 import { demoSnapshot, ReplaceAllSnapshotSchema } from '@/composition/data/replace-all-snapshot';
 import { MATERIALS_SET } from '@/composition/demo/materials-set';
@@ -124,6 +125,47 @@ function savedEdits(projects: PrismProject[]) {
   return projects.flatMap((p) => p.tags.filter((tag) => tag.startsWith('edit-')).map((tag) => p.id + '/' + tag.slice(5)));
 }
 
+/** Only this isolated worker acts as the browser. Drop one reply after the server has committed. */
+async function loseAcknowledgment(endpoint: string, origin: string, projectId: string, editor: { id: string; cookie: string }) {
+  const uri = endpoint + projectId;
+  const transport = globalThis.fetch;
+  const methods: string[] = [];
+  const dropped: RequestInit[] = [];
+  const projects = createApiDAL().projects;
+  const tag = 'receipt-' + editor.id;
+  let change: PrismProject;
+  try {
+    globalThis.fetch = async (path, init) => {
+      assert(path === '/api/dal/projects/' + projectId, 'Unexpected project request');
+      methods.push(init?.method ?? 'GET');
+      const headers = new Headers(init?.headers);
+      headers.set('cookie', editor.cookie);
+      headers.set('origin', origin);
+      const request: RequestInit = { ...init, headers, redirect: 'error' };
+      const response = await transport(uri, request);
+      if (init?.method !== 'PATCH') return response;
+      assert(response.status === 200 && (await response.json()).ok, 'The response-loss edit did not commit');
+      dropped.push(request);
+      throw new TypeError('Simulated response loss');
+    };
+    const base = await projects.get(projectId);
+    assert(base && base.id === projectId && !base.tags.includes(tag), 'Expected a project without a recovery marker');
+    change = append(base, tag);
+    await projects.update(projectId, change);
+  } finally {
+    globalThis.fetch = transport;
+  }
+  assert.deepEqual(methods, ['GET', 'PATCH', 'GET'], 'The API client should reconcile the missing reply by reading once');
+  assert.equal(dropped.length, 1);
+  // Repeat the exact request on its original base, independently of the client that reconciled it.
+  const retry = await transport(uri, dropped[0]!);
+  assert.equal(retry.status, 409, 'The stale retry was not refused');
+  const current = PrismProjectSchema.parse((await retry.json()).current);
+  assert(current.id === projectId && current.updatedAt === change.updatedAt && isDeepStrictEqual(current.tags, change.tags),
+    'The stale retry did not return the committed edit and all prior tags');
+  return { repliesLost: dropped.length, staleRetryStatus: retry.status };
+}
+
 async function run() {
   assert(process.send && process.env.NODE_ENV === 'test', 'Run scripts/enterprise-rehearsal.ts instead');
   process.once('disconnect', () => process.exit(1));
@@ -200,8 +242,10 @@ async function run() {
   assert(isDeepStrictEqual(audits.sort(), expected), 'An edit was missing, duplicated or attributed to the wrong actor in the audit log');
 
   const http = production ? await readBack(origin, editors[0]!.cookie, expected) : {};
+  // The final project was last changed by a different editor. Keep this probe outside the timed workload.
+  const recovery = await loseAcknowledgment(endpoint, origin, data.projects.at(-1)!.id, editors[0]!);
   const ready = once(process, 'message');
-  process.send({ editors: editors.length, projects: projects.length, edits: saved.length, audited: audits.length, conflicts, elapsedMs, ...http });
+  process.send({ editors: editors.length, projects: projects.length, edits: saved.length, audited: audits.length, conflicts, elapsedMs, ...http, ...recovery });
   assert.equal((await ready)[0], 'begin');
   await auditScope.run({ actor: editors[0]!.id }, () => db.transaction(async (tx) => {
     const transaction = createDrizzleDAL(tx);

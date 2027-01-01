@@ -6,6 +6,13 @@ test('from the home page a keyboard user lands at the dashboard', async ({ page 
   await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeFocused();
   const review = page.getByRole('status').getByRole('link', { name: 'Review portfolio' });
   await expect(review).toBeVisible();
+  const views = page.getByRole('navigation', { name: 'Dashboard views' });
+  const operating = views.getByRole('link', { name: 'Operating' });
+  await page.keyboard.press('Tab');
+  await expect(operating).toBeFocused();
+  await expect(operating).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Tab');
+  await expect(views.getByRole('link', { name: 'Executive' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(review).toBeFocused();
 });

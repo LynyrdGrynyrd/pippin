@@ -247,6 +247,17 @@ const scorecardA: ScorecardRecord = {
   updatedAt: '2026-12-02T11:00:00.000Z',
 };
 
+const proposal = {
+  id: 'contract-request', gate: 3, after: null, at: '2026-04-08T09:00:00.000Z',
+  author: { id: 'd', name: 'Director' },
+  action: { kind: 'request', text: 'Approve a trial', to: { id: 'e', name: 'Evaluator' }, due: '2026-04-09' },
+} as const;
+const approval = {
+  id: 'contract-answer', gate: 3, after: null, at: '2026-04-09T09:00:00.000Z',
+  author: proposal.action.to,
+  action: { kind: 'approve', text: 'Trial reviewed', requestId: proposal.id },
+} as const;
+
 // Every schema key set, each to a value its column must keep, so a dropped column shows.
 const fullProject: PrismProject = {
   ...clone(projectA),
@@ -265,6 +276,8 @@ const fullProject: PrismProject = {
   stageChangedAt: '2026-04-20T09:00:00.000Z',
   nextGateDate: '2026-09-01',
   gateReviewRequestedAt: '2026-04-25',
+  // A project copy carries the words, but importing it cannot authenticate the signers.
+  gateDiscussion: [{ ...proposal, imported: true }, { ...approval, imported: true }],
   targetLaunchDate: '2027-03-01',
   actualLaunchDate: '2027-03-15',
   projectedGateDates: { '4': '2026-09-01', '5': '2027-01-15' },
@@ -594,7 +607,7 @@ function contract(entity: keyof DataAccessLayer, name: string, run: () => Promis
   it(name, run);
 }
 
-describe.each(adapterFactories)('$name contract', ({ create }) => {
+describe.each(adapterFactories)('$name contract', ({ name, create }) => {
   let harness: AdapterHarness;
 
   beforeEach(async () => {
@@ -635,6 +648,16 @@ describe.each(adapterFactories)('$name contract', ({ create }) => {
     await dal.projects.update(fullProject.id, revived);
     expect(await dal.projects.get(fullProject.id)).toStrictEqual(revived);
   });
+
+  if (name === 'API DAL') {
+    contract('projects', 'archives imported proposals and approvals and refuses to remove those marks through a project edit', async () => {
+      const { projects } = harness.dal;
+      const incoming = { ...clone(fullProject), gateDiscussion: [proposal, approval] };
+      expect(await projects.create(incoming)).toStrictEqual(fullProject);
+      await expect(projects.update(incoming.id, incoming)).rejects.toMatchObject({ status: 403 });
+      expect(await projects.get(incoming.id)).toStrictEqual(fullProject);
+    });
+  }
 
   contract('projects', "round-trips an evaluation's criteria version, and its absence", async () => {
     const { dal } = harness;

@@ -81,6 +81,7 @@ vi.mock('@/composition/data/dal-server', () => ({
       save: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
       saveTogether: vi.fn().mockResolvedValue(undefined),
+      discuss: vi.fn().mockResolvedValue(undefined),
     },
     ideas: {
       list: vi.fn().mockResolvedValue([]),
@@ -321,6 +322,18 @@ const MATRIX: RouteCase[] = [
         body: json({ ...PROJECT, id: 'p1' }),
         headers: { 'Content-Type': 'application/json', 'x-base-version': PROJECT.updatedAt },
       }),
+    ctx: makeCtx('p1'),
+    expected: { director: 200, evaluator: 200, viewer: 403, anon: 401 },
+  },
+  {
+    label: 'PATCH /projects/[id]?discussion',
+    handler: projectByIdPATCH,
+    buildReq: () => new Request('http://localhost/api/dal/projects/p1?discussion', {
+      method: 'PATCH',
+      body: json({ id: 'c1', gate: 4, after: null, at: PROJECT.updatedAt,
+        author: { id: 'u1', name: 'Eli' }, action: { kind: 'comment', text: 'Check the sample' } }),
+      headers: { 'Content-Type': 'application/json', 'x-base-version': PROJECT.updatedAt },
+    }),
     ctx: makeCtx('p1'),
     expected: { director: 200, evaluator: 200, viewer: 403, anon: 401 },
   },
@@ -682,6 +695,12 @@ const MATRIX: RouteCase[] = [
   },
 
   // ── members ────────────────────────────────────────────────────────
+  {
+    label: 'GET /members?reviewers',
+    handler: membersGET,
+    buildReq: () => new Request('http://localhost/api/dal/members?reviewers'),
+    expected: { director: 200, evaluator: 200, viewer: 403, anon: 401 },
+  },
   {
     label: 'GET /members  (director only)',
     handler: membersGET,

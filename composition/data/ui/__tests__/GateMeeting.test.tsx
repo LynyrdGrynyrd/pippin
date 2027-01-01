@@ -117,3 +117,27 @@ it('keeps the reopening test visible for a future Hold without a dashboard signa
   render(<StoredPortfolioReview />);
   expect(screen.getByText(/Casey.*Orders reach 100 units/)).toBeVisible();
 });
+
+it('filters open actions across decision dates and keeps the source sheet and current owner visible', async () => {
+  const user = userEvent.setup();
+  useStore.setState({ viewerRole: 'viewer' });
+  const { container } = render(<StoredPortfolioReview />);
+  await user.click(screen.getByRole('tab', { name: 'Actions' }));
+  const actions = screen.getByRole('region', { name: 'Open gate actions' });
+  expect(actions).toHaveTextContent('Plant trial at flexible-packaging converter');
+  expect(actions).toHaveTextContent('Strain-Indicating Pigment System');
+  const filter = within(actions).getByRole('searchbox');
+  await user.type(filter, 'Priya');
+  expect(actions).not.toHaveTextContent('Strain-Indicating Pigment System');
+  expect(within(actions).getByRole('link', { name: /Recorded gate sheet/ })).toHaveAttribute('href', '/pipeline/proj-chem-recycled-pe/one-pager?review=gd-cpe-g3');
+  expect(screen.getByRole('button', { name: 'Print actions' })).toBeEnabled();
+  expect(await axe(container)).toHaveNoViolations();
+  await user.type(filter, '???');
+  expect(screen.getByRole('button', { name: 'Export actions to CSV' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Action deadline' }), 'No date');
+  expect(actions).toHaveTextContent('Strain-Indicating Pigment System');
+  expect(actions).not.toHaveTextContent('Priya');
+  act(() => useStore.setState({ gateReviews: [] }));
+  expect(actions).toHaveTextContent('No open gate actions');
+}, 20000);

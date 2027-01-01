@@ -315,6 +315,8 @@ export function createApiDAL(): DataAccessLayer {
   return {
     projects: {
       ...projects.records,
+      appendDiscussion: (project, entry) =>
+        projects.save(project, `/api/dal/projects/${encodeURIComponent(project.id)}?discussion`, 'PATCH', entry, true),
       // The new versions are noted by the reload that follows: an edit made meanwhile is still on the copies before them.
       saveTogether: async (writes) => {
         try {

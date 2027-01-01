@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronLeft, ChevronRight, CircleX, ExternalLink, Folder, Presentation, Search } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, CircleX, ClipboardCheck, ExternalLink, Folder, Presentation, Search } from 'lucide-react';
 import { useUnreadData } from '@/composition/data/ui/use-unread-data';
 import { useStore } from '@/composition/store';
 import type { PrismProject } from '@/modules/projects/model';
@@ -10,6 +10,7 @@ import { ProjectStatusBadge } from '@/modules/projects/ui/ProjectStatusBadge';
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import { shortcuts } from './shortcuts';
 import { NAV_GROUPS, type NavItem } from './nav';
 
 interface Result extends NavItem {
@@ -19,6 +20,8 @@ interface Result extends NavItem {
 const PAGE_SIZE = 12;
 const pages: readonly Result[] = [
   { title: 'Gate meeting', href: '/portfolio/review?meeting=1', icon: Presentation, keywords: 'decisions agenda' },
+  { title: 'Gate actions', href: '/portfolio/review?meeting=1&view=actions', icon: ClipboardCheck, keywords: 'follow up overdue conditions hold' },
+  ...shortcuts,
   ...NAV_GROUPS.flatMap((group) => group.items),
 ];
 const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[-\s]+/g, ' ').trim();

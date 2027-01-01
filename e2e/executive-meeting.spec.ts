@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 
 test('directors can compare staffing, record one decision and recover the minutes after reload', async ({ page }) => {
@@ -53,7 +54,7 @@ test('the meeting controls reflow with doubled text in every meeting view', asyn
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 760 });
-    for (const name of ['Agenda', 'What if', 'Decisions']) {
+    for (const name of ['Agenda', 'What if', 'Decisions', 'Actions']) {
       await page.getByRole('tab', { name }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth), name + ' at ' + width).toBeLessThanOrEqual(width);
     }
@@ -81,4 +82,24 @@ test('a keyboard user can skip the queue and follow the direction of stacked tab
   await agenda.focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('tab', { name: 'What if' })).toBeFocused();
+});
+
+test('exports only the gate actions shown, with a route back to their recorded evidence @engines', async ({ page }) => {
+  await page.goto('/portfolio/review?meeting=1&view=actions');
+  const actions = page.getByRole('region', { name: 'Open gate actions' });
+  await expect(actions).toBeVisible();
+  await actions.getByRole('searchbox').fill('Priya');
+  await expect(actions.getByRole('heading', { name: /Strain-Indicating Pigment System/ })).toHaveCount(0);
+  const downloading = page.waitForEvent('download');
+  await actions.getByRole('button', { name: 'Export actions to CSV' }).click();
+  const download = await downloading;
+  const csv = await readFile((await download.path())!, 'utf8');
+  expect(csv).toContain('Priya Natarajan');
+  expect(csv).toContain('gd-cpe-g3');
+  expect(csv).not.toContain('gd-strain-g3');
+  await actions.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(actions.getByRole('heading', { name: /Strain-Indicating Pigment System/ })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(actions.getByRole('searchbox')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

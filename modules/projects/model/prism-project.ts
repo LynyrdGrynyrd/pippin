@@ -12,6 +12,7 @@
 import * as z from '@/shared/lib/zod';
 import { PrismEvaluationModelSchema } from './prism-evaluation';
 import { ProjectAssumptionSchema } from './assumptions';
+import { GateDiscussionSchema } from './gate-discussion';
 import { ProjectRiskSchema } from './risk-register';
 import { ProjectFinancialsSchema } from '@/modules/financials/model';
 
@@ -350,6 +351,7 @@ export const PrismProjectSchema = z.object({
   nextGateDate: z.string().exactOptional(),
   /** YYYY-MM-DD, when a gate review was requested between gates; the next recorded decision clears it. */
   gateReviewRequestedAt: z.iso.date().exactOptional(),
+  gateDiscussion: GateDiscussionSchema.exactOptional(),
   /** ISO date string (YYYY-MM-DD) for the target launch/completion date. */
   targetLaunchDate: z.string().exactOptional(),
   /** ISO date string (YYYY-MM-DD) for the actual launch date. Set after project launches. */

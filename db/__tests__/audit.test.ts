@@ -30,9 +30,9 @@ it('attributes simultaneous edits to the right people, omits values and rolls ba
     expect((await client.execute('select * from auditContext')).rows).toHaveLength(0);
     const { rows } = await client.execute('select actor, recordId, action, fields from auditEvents order by id');
     expect(rows).toHaveLength(4);
-    const history = await auditHistory(db, undefined, 'Kai');
+    const history = await auditHistory(db, { record: 'Kai' });
     expect(history.entries.map(({ actor }) => actor)).toEqual(['Kai', 'Kai']);
-    const previous = await auditHistory(db, history.entries[0]!.id, 'Kai');
+    const previous = await auditHistory(db, { before: history.entries[0]!.id, record: 'Kai' });
     expect(previous.entries.map(({ action }) => action)).toEqual(['create']);
     for (const actor of ['Ada', 'Kai']) {
       expect(rows.filter((r) => r['actor'] === actor)).toEqual([

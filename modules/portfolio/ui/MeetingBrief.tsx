@@ -13,13 +13,15 @@ import { allows } from '@/platform/auth/permissions';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { formatCurrencyShort, formatDate, NO_VALUE, todayIso } from '@/shared/lib/format-utils';
 import { Button } from '@/shared/ui/button';
+import { MeetingEvidence } from './MeetingEvidence';
 import type { staffingSchedule } from '@/modules/portfolio/model/capacity';
 
 type Clashes = ReturnType<typeof staffingSchedule>['clashes'];
 
-export function MeetingBrief({ project, gate, changed, decision, clashes, hold }: {
+export function MeetingBrief({ project, gate, previous, changed, decision, clashes, hold }: {
   project: PrismProject;
   gate: number;
+  previous: string | null;
   changed: boolean;
   decision: GateReviewRecord | undefined;
   clashes: Clashes;
@@ -28,7 +30,8 @@ export function MeetingBrief({ project, gate, changed, decision, clashes, hold }
   const canDecide = useStore((s) => allows(s.viewerRole, 'edit:projects'));
   const [reviewing, setReviewing] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
-  const ask = gateAsk(project, gate, todayIso());
+  const today = todayIso();
+  const ask = gateAsk(project, gate, today);
   const projected = project.projectedGateDates?.[String(gate)];
   const current = !changed && reviewGate(project) === gate;
   // Keep the form mounted until it closes, including while the optimistic write changes the gate.
@@ -72,6 +75,7 @@ export function MeetingBrief({ project, gate, changed, decision, clashes, hold }
       )}
       {!reviewing && (current ? (
         <>
+          <MeetingEvidence project={project} previous={previous} today={today} />
           {clashes.length > 0 && (
             <div className="flex flex-wrap items-start gap-2 rounded-lg border p-3 text-sm">
               <StatusBadge tone="warning" icon={Users}>Staffing clash</StatusBadge>
