@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { FolderOpen, Upload } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/composition/store';
-import type { PrismProject } from '@/modules/projects/model';
+import { sourceComparison, type PrismProject } from '@/modules/projects/model';
 import { allows } from '@/platform/auth/permissions';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { StatusBadge } from '@/shared/components/StatusBadge';
+import { FilterChip } from '@/shared/components/FilterChip';
+import { formatDate } from '@/shared/lib/format-utils';
 import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
 import { csvNameKey } from '../csv-import';
@@ -33,7 +35,24 @@ function exampleFiles() {
   ];
 }
 
-function SavedSources({ project }: { project: PrismProject }) {
+type Comparison = ReturnType<typeof sourceComparison>;
+type Field = Comparison['fields'][number];
+
+function differs({ status }: Field) {
+  return status === 'changed' || status === 'blank';
+}
+
+function displayReading(field: string, value: string) {
+  if (field.endsWith('_date') && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
+  if ((field.startsWith('prob_') || field.endsWith('_cost') || field === 'payoff_pv') && !Number.isFinite(Number(value))) return value;
+  return shown(field, value);
+}
+
+function SavedSources({ project, comparison, changedOnly }: {
+  project: PrismProject;
+  comparison: Comparison;
+  changedOnly: boolean;
+}) {
   const details = useRef<HTMLDetailsElement>(null);
   const [expanded, setExpanded] = useState(false);
   const id = `sources-${project.id}`;
@@ -46,30 +65,48 @@ function SavedSources({ project }: { project: PrismProject }) {
 
   return (
     <details id={id} ref={details} onToggle={(event) => setExpanded(event.currentTarget.open)} className="scroll-mt-20 rounded-lg border bg-card p-4 text-sm" tabIndex={-1}>
-      <summary className="cursor-pointer font-medium wrap-anywhere">{project.name}</summary>
-      {expanded && <Excerpts project={project} />}
+      <summary className="cursor-pointer font-medium wrap-anywhere">
+        <span className="mr-2">{project.name}</span>
+        {comparison.changed > 0 && <StatusBadge tone="warning" className="mr-2">{comparison.changed} of {comparison.total} changed</StatusBadge>}
+        {comparison.unavailable > 0 && <StatusBadge tone="neutral">{comparison.unavailable} unavailable</StatusBadge>}
+      </summary>
+      {expanded && <Excerpts project={project} fields={changedOnly ? comparison.fields.filter(differs) : comparison.fields} />}
     </details>
   );
 }
 
 // Avoid mounting a dialog and its trigger for every row of a large import.
-function Excerpts({ project }: { project: PrismProject }) {
-  const disputed = new Set(project.financials.importEvidence?.filter((source) => !source.selected).map((source) => source.field));
+function Excerpts({ project, fields }: { project: PrismProject; fields: Field[] }) {
   return (
     <>
-      <ul className="mt-3 divide-y">
-        {project.financials.importEvidence?.map((source, i) => (
-          <li className="grid items-center gap-1 py-2 wrap-anywhere sm:grid-cols-3" key={i}>
-            <span>{fieldName(source.field)}</span>
-            <span className="flex flex-wrap items-center gap-2 tabular-nums">
-              {shown(source.field, source.value)}
-              {source.selected && disputed.has(source.field) && <StatusBadge tone="success">Selected at import</StatusBadge>}
-              {!source.selected && <StatusBadge tone="neutral">Not selected</StatusBadge>}
-            </span>
-            <SourceLink source={source} />
-          </li>
-        ))}
-      </ul>
+      <div className="mt-3 divide-y border-t">
+        {fields.map(({ field, current, sources, status }) => {
+          const disputed = sources.some((source) => !source.selected);
+          return (
+            <div key={field} className="grid min-w-0 items-start gap-2 py-3 wrap-anywhere md:grid-cols-3">
+              <div className="grid min-w-0 justify-items-start gap-1">
+                <strong className="font-medium">{fieldName(field)}</strong>
+                {current !== undefined && <span className="tabular-nums">Current {displayReading(field, current)}</span>}
+                {status === 'changed' && <StatusBadge tone="warning">Changed</StatusBadge>}
+                {status === 'blank' && <StatusBadge tone="warning">Now blank</StatusBadge>}
+                {status === 'unavailable' && <StatusBadge tone="neutral">Cannot compare</StatusBadge>}
+              </div>
+              <ul className="flex min-w-0 flex-col gap-2 md:col-span-2" aria-label={fieldName(field) + ' at import'}>
+                {sources.map((source, i) => (
+                  <li key={i} className="grid min-w-0 items-start gap-1 sm:grid-cols-2 sm:gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 tabular-nums">
+                      <span>At import {displayReading(field, source.value)}</span>
+                      {source.selected && disputed && <StatusBadge tone="success">Selected at import</StatusBadge>}
+                      {!source.selected && <StatusBadge tone="neutral">Not selected</StatusBadge>}
+                    </div>
+                    <SourceLink source={source} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
       <Button asChild variant="outline" size="sm" className="mt-3 h-auto min-h-9 whitespace-normal">
         <Link href={`/pipeline/${project.id}/financials`}>Current financials</Link>
       </Button>
@@ -261,21 +298,33 @@ export function MigrationWorkbench() {
   useStore((s) => s.loadFailures);
   useUnreadData();
   const problem = dataProblem();
-  const projects = useStore((s) => s.prismProjects).filter((project) => project.financials.importEvidence?.length);
+  const portfolio = useStore((s) => s.prismProjects);
+  const projects = useMemo(() => portfolio.filter((project) => project.financials.importEvidence?.length)
+    .map((project) => ({ project, comparison: sourceComparison(project) })), [portfolio]);
   const [query, setQuery] = useState('');
+  const [changedOnly, setChangedOnly] = useState(false);
   const term = query.trim().toLowerCase();
-  const visible = projects.filter((project) => !term || project.name.toLowerCase().includes(term)
-    || project.financials.importEvidence?.some((source) => fieldName(source.field).toLowerCase().includes(term) || matchesSource(source, term)));
+  const visible = projects.filter(({ project, comparison }) => {
+    if (changedOnly && !comparison.changed) return false;
+    return !term || project.name.toLowerCase().includes(term) || comparison.fields.some((item) =>
+      (!changedOnly || differs(item)) && (fieldName(item.field).toLowerCase().includes(term)
+        || item.sources.some((source) => matchesSource(source, term))));
+  });
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {canImport ? <FilePicker key={viewer} problem={problem} /> : <p className="text-sm">A director can import project files.</p>}
       {!problem && projects.length > 0 && (
         <section className="flex flex-col gap-3">
           <SectionHeader title="Imported sources" className="mb-0" />
-          <SearchInput type="search" className="min-w-0 max-w-sm" aria-label="Search imported sources"
-            placeholder="Project, field or source" value={query} onChange={(event) => setQuery(event.target.value)} />
-          {term && <p role="status" className="text-sm">{visible.length} of {projects.length} projects</p>}
-          {visible.map((project) => <SavedSources key={project.id} project={project} />)}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <SearchInput type="search" className="min-w-0 max-w-sm" aria-label="Search imported sources"
+              placeholder="Project, field or source" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <FilterChip active={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>Changed fields only</FilterChip>
+          </div>
+          {(term || changedOnly) && <p role="status" className="text-sm">{visible.length} of {projects.length} projects</p>}
+          {visible.map(({ project, comparison }) => (
+            <SavedSources key={project.id} project={project} comparison={comparison} changedOnly={changedOnly} />
+          ))}
         </section>
       )}
     </div>

@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, History, LogIn, LogOut, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Download, History, LogIn, LogOut, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '@/composition/store';
 import type { AuditFilters } from '@/db/audit-filters';
 import type { AuditPage } from '@/db/audit-history';
@@ -11,7 +11,7 @@ import { Label } from '@/shared/ui/label';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { FieldError } from '@/shared/components/FieldError';
 import { hasLikelyYear, YEAR_ERROR } from '@/shared/lib/format-utils';
-import { exportAuditPage } from './export-audit';
+import { AuditAccessDenied, AuditExportTooLarge, exportAuditMatches, exportAuditPage, readAuditPage } from './export-audit';
 
 type AuditEvent = AuditPage['entries'][number];
 
@@ -101,8 +101,12 @@ function EventRow({ entry, project, onActor }: {
 
 export function AuditHistory() {
   const role = useStore((s) => s.viewerRole);
-  return role === 'director' ? <DirectorHistory /> : null;
+  const member = useStore((s) => s.viewer?.id);
+  return role === 'director' ? <DirectorHistory key={member} /> : null;
 }
+
+type ExportState = { state: 'preparing' | 'finished' | 'failed'; message: string };
+const eventCount = (n: number, earlier = false) => n + (earlier ? ' earlier' : '') + (n === 1 ? ' event' : ' events');
 
 function DirectorHistory() {
   const projects = useStore((s) => s.prismProjects);
@@ -112,6 +116,11 @@ function DirectorHistory() {
   const [earlier, setEarlier] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [csv, setCsv] = useState<ExportState>();
+  const exporting = csv?.state === 'preparing';
+  const busy = pending || exporting;
+  const download = useRef<AbortController | null>(null);
+  useEffect(() => () => download.current?.abort(), []);
   const [filters, setFilters] = useState(initialFilters);
   const { record, actor, event, from, through } = filters;
   const hasFilters = Object.values(filters).some(Boolean);
@@ -126,6 +135,7 @@ function DirectorHistory() {
     setFilters({ ...filters, ...change });
     setPage(undefined);
     setFailed(false);
+    setCsv(undefined);
   }
 
   function chooseActor(id: string) {
@@ -134,18 +144,12 @@ function DirectorHistory() {
   }
 
   async function read(before?: number) {
-    if (pending || fromError || throughError) return;
+    if (busy || fromError || throughError) return;
+    setCsv(undefined);
     setPending(true);
     setFailed(false);
     try {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(filters)) {
-        if (value.trim()) params.set(key, value.trim());
-      }
-      if (before) params.set('before', String(before));
-      const response = await fetch('/api/dal/audit' + (params.size ? '?' + params : ''), { cache: 'no-store' });
-      if (!response.ok) throw new Error('Audit history unavailable');
-      setPage(await response.json());
+      setPage(await readAuditPage(filters, before));
       setEarlier(before !== undefined);
     } catch {
       setFailed(true);
@@ -155,12 +159,40 @@ function DirectorHistory() {
     }
   }
 
+  async function exportAll() {
+    if (download.current) {
+      download.current.abort();
+      download.current = null;
+      setCsv({ state: 'finished', message: 'Export cancelled.' });
+      return;
+    }
+    const controller = new AbortController();
+    download.current = controller;
+    setCsv({ state: 'preparing', message: 'Preparing CSV…' });
+    try {
+      const count = await exportAuditMatches(filters, controller.signal, (events) =>
+        setCsv({ state: 'preparing', message: 'Preparing CSV · ' + eventCount(events) }));
+      if (!controller.signal.aborted) setCsv({ state: 'finished', message: 'CSV ready for ' + eventCount(count) + '.' });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof AuditAccessDenied) setPage(undefined);
+      setCsv({ state: 'failed', message: error instanceof AuditExportTooLarge
+        ? 'This export exceeds 50,000 events or 16 MiB. Narrow the filters and try again. No file was downloaded.'
+        : 'Could not export every matching event. Check your access and try again. No file was downloaded.' });
+    } finally {
+      if (download.current === controller) download.current = null;
+    }
+  }
+
+  const count = page?.entries.length;
+  const status = count ? eventCount(count, earlier) : hasFilters ? 'No changes match these filters.' : 'No changes recorded.';
+
   return (
     <section aria-labelledby="history" className="@container min-w-0 rounded-xl border bg-card p-3 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SectionHeader title="Audit history" id="history" className="mb-0 flex-1" />
-        {page && <Button type="button" variant="ghost" size="sm" className={compactButton + ' print:hidden'} disabled={pending}
-          onClick={() => { setPage(undefined); submit.current?.focus(); }}>
+        {page && <Button type="button" variant="ghost" size="sm" className={compactButton + ' print:hidden'} disabled={busy}
+          onClick={() => { setPage(undefined); setCsv(undefined); submit.current?.focus(); }}>
           <ChevronUp aria-hidden /> Hide changes
         </Button>}
       </div>
@@ -168,7 +200,7 @@ function DirectorHistory() {
         <div className={filterCell}>
           <Label htmlFor="audit-project">Project</Label>
           <select ref={picker} id="audit-project" className={selectClass}
-            disabled={pending} value={record.trim()} onChange={(e) => filterBy({ record: e.target.value })}>
+            disabled={busy} value={record.trim()} onChange={(e) => filterBy({ record: e.target.value })}>
             <option value="">All records</option>
             {record.trim() && !names.has(record.trim()) && <option value={record.trim()} disabled>Other record</option>}
             {byName.map(({ id, name }, index) => (
@@ -180,17 +212,17 @@ function DirectorHistory() {
         </div>
         <div className={filterCell}>
           <Label htmlFor="audit-record">Record ID</Label>
-          <Input id="audit-record" autoComplete="off" maxLength={256} disabled={pending} value={record}
+          <Input id="audit-record" autoComplete="off" maxLength={256} disabled={busy} value={record}
             onChange={(e) => filterBy({ record: e.target.value })} />
         </div>
         <div className={filterCell}>
           <Label htmlFor="audit-actor">Actor ID</Label>
-          <Input ref={actorInput} id="audit-actor" autoComplete="off" maxLength={256} disabled={pending} value={actor}
+          <Input ref={actorInput} id="audit-actor" autoComplete="off" maxLength={256} disabled={busy} value={actor}
             onChange={(e) => filterBy({ actor: e.target.value })} />
         </div>
         <div className={filterCell}>
           <Label htmlFor="audit-event">Event</Label>
-          <select id="audit-event" className={selectClass} disabled={pending} value={event}
+          <select id="audit-event" className={selectClass} disabled={busy} value={event}
             onChange={(e) => filterBy({ event: e.target.value })}>
             <option value="">All events</option>
             {Object.entries(events).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -198,44 +230,49 @@ function DirectorHistory() {
         </div>
         <div className={filterCell}>
           <Label htmlFor="audit-from">From (UTC)</Label>
-          <Input id="audit-from" type="date" className={nativeField} disabled={pending} value={from}
+          <Input id="audit-from" type="date" className={nativeField} disabled={busy} value={from}
             aria-invalid={!!fromError} aria-describedby={fromError ? 'audit-from-error' : undefined}
             onChange={(e) => filterBy({ from: e.target.value })} />
           {fromError && <FieldError id="audit-from-error">{fromError}</FieldError>}
         </div>
         <div className={filterCell}>
           <Label htmlFor="audit-through">Through (UTC)</Label>
-          <Input id="audit-through" type="date" className={nativeField} disabled={pending} value={through}
+          <Input id="audit-through" type="date" className={nativeField} disabled={busy} value={through}
             aria-invalid={!!throughError} aria-describedby={throughError ? 'audit-through-error' : undefined}
             onChange={(e) => filterBy({ through: e.target.value })} />
           {throughError && <FieldError id="audit-through-error">{throughError}</FieldError>}
         </div>
         <div className="col-span-full flex flex-wrap gap-2">
-          <Button ref={submit} type="submit" className="h-auto min-h-10 max-w-full grow whitespace-normal sm:grow-0" disabled={pending || !!fromError || !!throughError}>
+          <Button ref={submit} type="submit" className="h-auto min-h-10 max-w-full grow whitespace-normal sm:grow-0" disabled={busy || !!fromError || !!throughError}>
             <History aria-hidden /> {pending ? 'Loading…' : page ? 'Latest changes' : 'View changes'}
           </Button>
-          {hasFilters && <Button type="button" variant="ghost" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={pending}
+          {hasFilters && <Button type="button" variant="ghost" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy}
             onClick={() => { filterBy(initialFilters); picker.current?.focus(); }}>Clear filter</Button>}
         </div>
       </form>
       {failed && <p role="alert" className="mt-4 text-sm">Could not load the audit history. Check your access and try again.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p role="status" className="text-muted-foreground not-empty:my-3">
-          {pending ? 'Loading changes…' : page && (page.entries.length === 0 ? (hasFilters ? 'No changes match these filters.' : 'No changes recorded.') :
-            `${page.entries.length}${earlier ? ' earlier' : ''} event${page.entries.length === 1 ? '' : 's'}`)}
+          {pending ? 'Loading changes…' : page && status}
         </p>
         {page && page.entries.length > 0 && <div className="my-2 flex min-w-0 flex-wrap gap-2 print:hidden">
-          <Button type="button" variant="outline" size="sm" className={compactButton} disabled={pending} onClick={() => exportAuditPage(page)}>
+          <Button type="button" variant="outline" size="sm" className={compactButton} disabled={busy}
+            onClick={() => { setCsv(undefined); exportAuditPage(page); }}>
             <Download aria-hidden /> Export page to CSV
           </Button>
-          {page.next && <Button type="button" variant="outline" size="sm" className={compactButton} disabled={pending} onClick={() => read(page.next!)}>Older changes</Button>}
+          <Button type="button" variant="outline" size="sm" className={compactButton} disabled={pending} onClick={exportAll}>
+            {exporting ? <><X aria-hidden /> Cancel export</> : <><Download aria-hidden /> Export all matches to CSV</>}
+          </Button>
+          {page.next && <Button type="button" variant="outline" size="sm" className={compactButton} disabled={busy} onClick={() => read(page.next!)}>Older changes</Button>}
         </div>}
       </div>
+      {csv?.state === 'failed' ? <FieldError className="mb-3">{csv.message}</FieldError> :
+        <p role="status" className="text-sm text-muted-foreground not-empty:mb-3 print:hidden">{csv?.message}</p>}
       {page && page.entries.length > 0 && (
         <ol className="divide-y border-t text-sm" aria-busy={pending}>
           {page.entries.map((entry) => (
             <EventRow key={entry.id} entry={entry} project={names.get(entry.recordId)}
-              onActor={pending || actor.trim() === entry.actor ? undefined : chooseActor} />
+              onActor={busy || actor.trim() === entry.actor ? undefined : chooseActor} />
           ))}
         </ol>
       )}

@@ -10,6 +10,14 @@ The cover uses the current pipeline. Check how many projects have an expected co
 
 All three exports run in the browser. Keep the files private. A failed portfolio read blocks the pack until the data loads.
 
+## Check what changed before a decision
+
+On the meeting agenda, select a project. **Review proposal** opens its latest request in a new tab. A reviewer can approve the proposal text only. An overdue request, a request for changes or an approval never commits funds. A later decision closes that round, even when the next meeting reviews the same gate. Browser entries are unverified.
+
+**Check sources** opens the saved excerpts for the project. If a later edit differs from the selected reading, compare both estimates with the original files. A cleared estimate counts as a change. An alternative that was never chosen does not. If a comparison is unavailable, check the source directly.
+
+The board pack includes **Proposal reviews** for current proposals and **Imported inputs** for open projects with changed or unconfirmed source values. These sections follow the live portfolio, independent of the date chosen for minutes. Slides and notes include reviewer names, statuses and counts. They omit proposal text, replies, filenames and excerpts. Share the pack only with authorized recipients.
+
 ## Return to the work
 
 **My workspace** in the page header links to the executive dashboard, board pack, staffing and setup. On a project page, pin it from that menu. On Pipeline, set search, filters, layout and sort, then save a named view. The menu holds up to twelve views, twelve pins and five recently visited projects. It stores project identifiers and view settings, including search terms. Browser mode keeps them in local browser storage. Team mode keeps them per member in the current tab and clears them at sign-out. Shortcuts are private to this browser and excluded from portfolio exports.

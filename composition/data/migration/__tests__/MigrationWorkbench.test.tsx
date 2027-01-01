@@ -266,3 +266,38 @@ it('searches saved projects by source and loads excerpts only when opened', asyn
   await user.clear(search);
   expect(screen.getByText('Seafoam')).toBeVisible();
 });
+
+it('filters changed fields without hiding their competing sources and reflects corrections', async () => {
+  const user = userEvent.setup();
+  const batch = await readGateFiles([
+    new File(['Project,Development cost,Launch cost,Pc\nDune,5000,100,60%\nSeafoam,8500,150,50%'], 'projects.csv'),
+    new File(['Project: Dune\nDevelopment cost: 6500'], 'notes.txt'),
+  ]);
+  const request = await migrationRequest(reviewedRows(batch, new Map([[batch.projects[0]!.fields[0]!, '5000']])));
+  if (!('added' in request)) throw new Error('Missing preview');
+  const [dune, seafoam] = request.added;
+  const edited = { ...dune!, financials: { ...dune!.financials, devCost: 6500, commercializationCost: 0 } };
+  useStore.setState({ viewerRole: 'viewer', prismProjects: [edited, seafoam!] });
+  render(<main><MigrationWorkbench /></main>);
+  const toggle = screen.getByRole('button', { name: 'Changed fields only' });
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText('Seafoam')).not.toBeInTheDocument();
+  await user.click(screen.getByText('Dune'));
+  expect(await screen.findByText('Changed')).toBeVisible();
+  expect(screen.getByText('Now blank')).toBeVisible();
+  expect(screen.getByText('Current $6,500')).toBeVisible();
+  expect(screen.getByText('Selected at import').closest('li')).toHaveTextContent('$5,000');
+  expect(screen.getByText('Not selected').closest('li')).toHaveTextContent('notes.txt · Line 2');
+  expect(screen.queryByText('Probability of commercial success')).not.toBeInTheDocument();
+  expect((await axe(document.body)).violations).toEqual([]);
+  const search = screen.getByRole('searchbox', { name: 'Search imported sources' });
+  await user.type(search, 'Pc');
+  expect(screen.queryByText('Dune')).not.toBeInTheDocument();
+  await user.clear(search);
+  await act(async () => useStore.setState({ prismProjects: [...request.added] }));
+  expect(screen.queryByText('Dune')).not.toBeInTheDocument();
+  await user.click(toggle);
+  expect(screen.getByText('Dune')).toBeVisible();
+  expect(screen.getByText('Seafoam')).toBeVisible();
+});

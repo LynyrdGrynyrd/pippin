@@ -51,7 +51,7 @@ function furthestQualification(project: PrismProject): string | undefined {
 
 /** Keep unconfirmed defaults blank so a round trip cannot certify them. */
 function chance({ financials }: PrismProject, field: keyof NonNullable<PrismProject['financials']['probabilityEntries']>) {
-  return financials[field] === 0.5 && financials.probabilityEntries?.[field] !== 0.5 ? undefined : rounded(financials[field], 4);
+  return financials[field] === 0.5 && financials.probabilityEntries?.[field] !== 0.5 ? undefined : financials[field];
 }
 
 // ---------------------------------------------------------------------------
@@ -59,7 +59,7 @@ function chance({ financials }: PrismProject, field: keyof NonNullable<PrismProj
 // ---------------------------------------------------------------------------
 
 /** The columns of public/pippin-import-template.csv, by its names, so a file goes out, is edited and comes back in. */
-const INPUTS: readonly [header: string, cell: (project: PrismProject) => Cell][] = [
+const INPUT_FIELDS: readonly [header: string, cell: (project: PrismProject) => Cell, digits?: number][] = [
   ['name', (p) => p.name],
   ['description', (p) => p.description],
   ['stage', (p) => p.stage],
@@ -70,19 +70,33 @@ const INPUTS: readonly [header: string, cell: (project: PrismProject) => Cell][]
   ['trl', (p) => p.trl],
   ['sponsor', (p) => p.sponsor],
   ['lead', (p) => p.lead],
-  ['payoff_pv', (p) => (p.financials.cashFlows.length === 0 ? undefined : rounded(p.financials.pv, 0))],
-  ['feasibility_cost', (p) => rounded(enteredCost(p.financials, 'feasibilityCost'), 2)],
-  ['development_cost', (p) => rounded(enteredCost(p.financials, 'devCost'), 2)],
-  ['validation_cost', (p) => rounded(enteredCost(p.financials, 'validationCost'), 2)],
-  ['commercialization_cost', (p) => rounded(enteredCost(p.financials, 'commercializationCost'), 2)],
-  ['prob_feasibility', (p) => chance(p, 'probabilityFeasibilitySuccess')],
-  ['prob_development', (p) => chance(p, 'probabilityDevelopmentSuccess')],
-  ['prob_validation', (p) => chance(p, 'probabilityValidationSuccess')],
-  ['prob_commercial_success', (p) => chance(p, 'probabilityCommercialSuccess')],
+  ['payoff_pv', (p) => (p.financials.cashFlows.length === 0 ? undefined : p.financials.pv), 0],
+  ['feasibility_cost', (p) => enteredCost(p.financials, 'feasibilityCost'), 2],
+  ['development_cost', (p) => enteredCost(p.financials, 'devCost'), 2],
+  ['validation_cost', (p) => enteredCost(p.financials, 'validationCost'), 2],
+  ['commercialization_cost', (p) => enteredCost(p.financials, 'commercializationCost'), 2],
+  ['prob_feasibility', (p) => chance(p, 'probabilityFeasibilitySuccess'), 4],
+  ['prob_development', (p) => chance(p, 'probabilityDevelopmentSuccess'), 4],
+  ['prob_validation', (p) => chance(p, 'probabilityValidationSuccess'), 4],
+  ['prob_commercial_success', (p) => chance(p, 'probabilityCommercialSuccess'), 4],
   ['start_date', (p) => p.startDate],
   ['next_gate_date', (p) => p.nextGateDate],
   ['target_launch_date', (p) => p.targetLaunchDate],
 ];
+
+/** Source checks need the exact input before CSV rounding. Blank and unknown are distinct. */
+export function currentInput(project: PrismProject, field: string) {
+  const column = INPUT_FIELDS.find(([name]) => name === field);
+  return column ? column[1](project) ?? null : undefined;
+}
+
+const INPUTS: readonly [header: string, cell: (project: PrismProject) => Cell][] = INPUT_FIELDS.map(([name, read, digits]) => [
+  name,
+  (project) => {
+    const value = read(project);
+    return digits !== undefined && typeof value === 'number' ? rounded(value, digits) : value;
+  },
+]);
 
 /** The rest, which the import does not read. Numbers have the decimals the screens show. */
 const DERIVED: readonly [header: string, cell: (project: PrismProject) => Cell][] = [

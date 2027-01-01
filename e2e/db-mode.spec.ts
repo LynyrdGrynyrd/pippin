@@ -239,6 +239,14 @@ test.describe('DB mode', () => {
       expect(csv).not.toContain('E2E Owner');
       expect(csv).not.toContain('E2E Low-Haze Film');
 
+      const allMatches = page.waitForEvent('download');
+      await history.getByRole('button', { name: 'Export all matches to CSV' }).click();
+      const all = await allMatches;
+      expect(all.suggestedFilename()).toMatch(/^pippin-audit-all-\d+-\d+\.csv$/);
+      const matched = await readFile(await all.path(), 'utf8');
+      expect(matched).toBe(csv);
+      await expect(history.getByRole('status')).toContainText('CSV ready');
+
       await page.setViewportSize({ width: 320, height: 800 });
       await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
       await page.evaluate(() => document.fonts.ready);

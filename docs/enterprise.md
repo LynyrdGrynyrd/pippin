@@ -82,7 +82,11 @@ Choose a **Project** by name or enter a **Record ID**, then select **View change
 
 To find changes by one person or service, expand an event, select **Filter by actor** and choose **View changes**. You can also paste an exact **Actor ID**. **From (UTC)** and **Through (UTC)** include both full UTC dates. Filters apply together. The project selector uses the project record ID, while a gate review or session has its own ID. Use **All records** with the appropriate **Event** filter for gate reviews, sign-ins and session endings.
 
-**Export page to CSV** downloads only the displayed events, up to 50. Use **Older changes** to select an earlier page. Each row contains the event ID, UTC time, actor ID, action, record type, record ID and changed column names. Treat the export as private. It excludes display names, project titles, field values and source excerpts. Use a database backup for the full history.
+**Export page to CSV** downloads the displayed events, up to 50. **Export all matches to CSV** reads every event matching the current filters, starting with the latest match when the export begins, even if you're viewing an older page. Newer events that arrive during the export wait for the next one. Your place in the list stays the same.
+
+Follow the event count or choose **Cancel export**. The browser starts the download only after it has read every page. Cancelling, losing access or a failed read leaves no partial file. An export above 50,000 events or 16 MiB requires narrower filters. For larger histories, try separate, non-overlapping UTC date ranges.
+
+Both exports include the event ID, UTC time, actor ID, action, record type, record ID and changed column names. Filenames include the newest and oldest event IDs. Treat the files as private. They exclude display names, project titles, field values and source excerpts. Keep a database backup for recovery.
 
 Migration 0067 begins recording row creation, updates and deletion in the same SQLite transaction as the change. It records actor ID, record ID, operation, time and updated column names. An API actor has an `api:` prefix. Provisioning uses `directory`. Operations outside a request use the related account where available or `system`. The service omits field values, including passwords and source excerpts. History covers writes, with no reconstruction of earlier activity, read log or field-level history inside JSON columns.
 

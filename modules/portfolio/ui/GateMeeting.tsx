@@ -195,7 +195,7 @@ function Meeting({ projects, reviews, flagged, initialTab, workbook, exportProbl
                 </div>
                 {current.project ? (
                   <MeetingBrief key={current.id} project={current.project} gate={current.gate} changed={current.changed}
-                    decision={current.decision} hold={hold && holdText(hold)}
+                    previous={current.previous ?? null} decision={current.decision} hold={hold && holdText(hold)}
                     clashes={clashes.filter((load) => load.assignments.some(({ assignment }) => assignment.projectId === current.id))} />
                 ) : <p role="status">This project is no longer available.</p>}
               </section>

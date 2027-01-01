@@ -5,3 +5,4 @@ export { historyAtGate, checkForecasts, MIN_HISTORY } from './historical-forecas
 export type { GateReviewRecord, GateSnapshot } from './gate-review';
 export { finalReviewVerdicts, launchedOutcomeCounts, standingReview, type PostLaunchReview } from './post-launch-review';
 export { openGateActions } from './gate-actions';
+export { BROWSER_REVIEWER, discussion } from './discussion';

@@ -26,3 +26,13 @@ The CSV has a single header. Filter **Record** for Total, File, Project or Sourc
 **Before** and **After** use Pippin's project CSV precision, with dollar amounts and probabilities as fractions of one. **Selected** shows the chosen reading before the importer normalizes it. Draft reports leave **After** empty. A spreadsheet formula prefix is escaped with a leading apostrophe. Treat the file as sensitive because it includes rejected text and competing estimates.
 
 Only selected fields and their supporting and competing excerpts are saved on projects. A later import replaces those fields' references. Open **Imported sources** to inspect them after reload. Skipped fields, original files and the full report are not archived in Pippin.
+
+## Compare saved inputs with current values
+
+Open **Migration → Imported sources** and expand a project. Each field shows its current value alongside the readings and links from the latest import of that field. **Changed fields only** narrows the list to inputs that differ from the selected reading. Search also covers source filenames, locations, headings and excerpts. A rejected alternative remains visible with its field even when that alternative now matches the current value.
+
+- **Changed** means the current value differs from the selected input. Comparisons use the stored values before CSV rounding, with costs in dollars and probabilities displayed as percentages. A difference may already exist at import if CSV precision preserved an existing figure.
+- **Now blank** is included in the changed count. An explicitly entered $0 is a value. An unconfirmed default probability of 50% is blank.
+- **Cannot compare** is counted separately. Examples include unknown fields, conflicting selections in a restored file and a source date that was not recorded as YYYY-MM-DD. The file's original date order may no longer be known.
+
+Each field counts once, regardless of how many files supported the selection. The comparison describes current differences. It cannot identify who made an edit or detect an intervening edit that someone reversed.

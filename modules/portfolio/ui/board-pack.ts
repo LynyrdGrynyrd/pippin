@@ -6,6 +6,7 @@ import { isActiveProject, type PrismProject } from '@/modules/projects/model';
 import { formatCurrencyShort, formatDate, NO_VALUE } from '@/shared/lib/format-utils';
 import { staffingSchedule, type CapacityPlan } from '@/modules/portfolio/model/capacity';
 import { generatePortfolioKpis } from '@/modules/portfolio/model/portfolio-analytics';
+import { proposalLine, sourceLine } from './meeting-evidence';
 import { ecvCoverage, ecvWarnings } from './PortfolioKpiCards';
 
 interface Inputs {
@@ -69,6 +70,22 @@ export function boardPack({ name, projects, reviews, plan, today, day, excluded,
       }),
     });
   }
+  const latest = new Map(reviews.toSorted(byRecorded).map(review => [review.projectId, review.id]));
+  const proposals: BoardRow[] = [];
+  const checks: BoardRow[] = [];
+  for (const project of projects) {
+    if (!isActiveProject(project)) continue;
+    const proposal = proposalLine(project, latest.get(project.id) ?? null, today);
+    const source = sourceLine(project);
+    if (proposal) proposals.push({ title: project.name, ...proposal });
+    if (source?.needsReview) checks.push({ title: project.name, ...source });
+  }
+  if (proposals.length) groups.push({
+    title: 'Proposal reviews', caption: 'Current proposals only. Funding requires a separate gate decision.', rows: proposals,
+  });
+  if (checks.length) groups.push({
+    title: 'Imported inputs', caption: 'Open projects with changed or unconfirmed values since import', rows: checks,
+  });
   if (selected.length) {
     const without = totals(projects.filter(project => !excluded.has(project.id)), plan);
     const line = (title: string, reading: typeof live) => ({
