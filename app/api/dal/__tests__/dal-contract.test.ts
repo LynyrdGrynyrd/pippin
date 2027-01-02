@@ -278,6 +278,17 @@ const fullProject: PrismProject = {
   gateReviewRequestedAt: '2026-04-25',
   // A project copy carries the words, but importing it cannot authenticate the signers.
   gateDiscussion: [{ ...proposal, imported: true }, { ...approval, imported: true }],
+  deliverables: [
+    {
+      id: 'del-contract-1',
+      stage: 'development',
+      title: 'Gate 3 Business Case',
+      url: 'https://example.com/business-case',
+      status: 'ready',
+      owner: 'Ada',
+      updatedAt: '2026-04-25T10:00:00.000Z',
+    },
+  ],
   targetLaunchDate: '2027-03-01',
   actualLaunchDate: '2027-03-15',
   projectedGateDates: { '4': '2026-09-01', '5': '2027-01-15' },
