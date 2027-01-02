@@ -55,6 +55,9 @@ export const STORED_KEYS = [
   STORAGE_NOTICE_KEY,
 ] as const;
 
+/** Tab-only BYOK API keys kept in sessionStorage (never localStorage, never exported). */
+export const BYOK_KEYS_SESSION_KEY = 'pippin-byok-keys-v1';
+
 /** Called at sign-out. */
 export function clearSharedData(): void {
   if (typeof window === 'undefined') return;
@@ -64,4 +67,5 @@ export function clearSharedData(): void {
   }
   window.sessionStorage.removeItem(PREVIOUS_DATA_KEY);
   window.sessionStorage.removeItem(SHORTCUTS_KEY);
+  window.sessionStorage.removeItem(BYOK_KEYS_SESSION_KEY);
 }

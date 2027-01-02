@@ -1,6 +1,5 @@
 import type { ByokProviderId } from '@/modules/prism/model';
-
-const SESSION_KEYS_STORAGE = 'pippin-byok-keys-v1';
+import { BYOK_KEYS_SESSION_KEY } from '@/platform/storage/client-storage';
 
 export type ByokKeyMap = Partial<Record<ByokProviderId, string>>;
 
@@ -8,7 +7,7 @@ export type ByokKeyMap = Partial<Record<ByokProviderId, string>>;
 export function readSessionByokKeys(): ByokKeyMap {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.sessionStorage.getItem(SESSION_KEYS_STORAGE);
+    const raw = window.sessionStorage.getItem(BYOK_KEYS_SESSION_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
@@ -33,8 +32,8 @@ export function writeSessionByokKey(provider: ByokProviderId, apiKey: string): v
     const trimmed = apiKey.trim();
     if (trimmed) current[provider] = trimmed;
     else delete current[provider];
-    if (Object.keys(current).length === 0) window.sessionStorage.removeItem(SESSION_KEYS_STORAGE);
-    else window.sessionStorage.setItem(SESSION_KEYS_STORAGE, JSON.stringify(current));
+    if (Object.keys(current).length === 0) window.sessionStorage.removeItem(BYOK_KEYS_SESSION_KEY);
+    else window.sessionStorage.setItem(BYOK_KEYS_SESSION_KEY, JSON.stringify(current));
   } catch {
     // Ignore storage errors in private browsing or restricted contexts.
   }
@@ -43,7 +42,7 @@ export function writeSessionByokKey(provider: ByokProviderId, apiKey: string): v
 export function clearSessionByokKeys(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.removeItem(SESSION_KEYS_STORAGE);
+    window.sessionStorage.removeItem(BYOK_KEYS_SESSION_KEY);
   } catch {
     // Ignore storage errors in private browsing or restricted contexts.
   }
