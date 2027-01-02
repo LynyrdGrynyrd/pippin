@@ -108,8 +108,8 @@ export function DeliverablesCard({ project }: { project: PrismProject }) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-        <SectionHeader title="Deliverables" className="mb-0 flex-1" />
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+        <SectionHeader title="Deliverables" className="mb-0" />
         {canEdit && !adding && deliverables.length < DELIVERABLES_MAX && (
           <Button
             type="button"
