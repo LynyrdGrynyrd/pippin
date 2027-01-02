@@ -29,3 +29,16 @@ export type { Stage1Finding, Stage1Research, Stage1Step, Stage1StepId } from './
 export { changedCells, csvRow, exportedCell, exportProjectsToCsv } from './project-csv';
 export { sourceComparison } from './source-comparison';
 export { DiscussionEntrySchema, type DiscussionEntry, type DiscussionPerson } from './gate-discussion';
+export {
+  DELIVERABLES_MAX,
+  DELIVERABLE_OWNER_MAX,
+  DELIVERABLE_STATUS_LABELS,
+  DELIVERABLE_TITLE_MAX,
+  DELIVERABLE_URL_MAX,
+  DeliverableStatusSchema,
+  ProjectDeliverableSchema,
+  deliverablesForStage,
+  isSafeDeliverableUrl,
+  type DeliverableStatus,
+  type ProjectDeliverable,
+} from './deliverables';

@@ -48,6 +48,8 @@ vi.mock('@/composition/store', () => {
       ],
       gateTemplates: {},
     },
+    updatePortfolioName: vi.fn(async () => true),
+    updateIndustryPreset: vi.fn(async () => true),
     updateBucketTargets: vi.fn(),
     updateDiscountRate: vi.fn(),
     updateNpviLookbackYears: vi.fn(),
@@ -126,10 +128,10 @@ describe('SettingsTabs', () => {
   it('renders all four tab triggers in a named tab list', () => {
     render(<SettingsTabs />);
     expect(screen.getByRole('tablist', { name: 'Settings sections' })).toBeInTheDocument();
-    expect(screen.getByText('Portfolio')).toBeInTheDocument();
-    expect(screen.getByText('Data Management')).toBeInTheDocument();
-    expect(screen.getByText('Display')).toBeInTheDocument();
-    expect(screen.getByText('About')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Portfolio' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Data Management' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Display' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'About' })).toBeInTheDocument();
   });
 
   it('fills the selected tab, so it is not marked by text color alone', async () => {
