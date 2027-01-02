@@ -109,7 +109,7 @@ export function AppSidebar() {
           </p>
           <div className="flex items-center gap-2">
             <a
-              href="https://github.com/LynyrdGrynyrd/prismos"
+              href="https://github.com/LynyrdGrynyrd/pippin"
               target="_blank"
               rel="noopener noreferrer"
               className="underline underline-offset-2 text-sidebar-foreground/70 hover:text-sidebar-foreground"

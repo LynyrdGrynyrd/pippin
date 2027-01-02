@@ -117,7 +117,7 @@ Bundled code must be MIT-compatible: MIT, ISC, BSD, Apache-2.0, Unlicense or CC0
 ## Must never happen
 
 - **Report 09 is never committed.** It is gitignored. Before every commit, run `git status --short | grep 09-competitive` and expect no output.
-- **The first name stays in stored data.** The app was called PrismOS until 0.9.0. The browser's storage keys, the marks `prismos-demo-seeded` and `prismos-migration-done`, and the `_type` in a backup file keep that name for good, or people would lose sight of their portfolios. `composition/data/__tests__/first-name.test.ts` holds them. The repository's address keeps it until the owner renames it.
+- **The first name stays in stored data.** The app was called PrismOS until 0.9.0. The browser's storage keys, the marks `prismos-demo-seeded` and `prismos-migration-done`, and the `_type` in a backup file keep that name for good, or people would lose sight of their portfolios. `composition/data/__tests__/first-name.test.ts` holds them.
 - **Trademarks.** "Stage-Gate" is a registered trademark: write "stage-gate process" in lowercase, and keep it out of product names. ITONICS sells "ITONICS Prism"; never imply any link to it.
 - **Secrets** (`.env*`, auth secrets, database URLs) stay out of the repo and out of logs.
 
