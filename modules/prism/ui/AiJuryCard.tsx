@@ -579,11 +579,19 @@ function PastedCell({
   const run = rater.aiRun;
   if (!run) return <TableCell>{NO_VALUE}</TableCell>;
   const prompt = promptOf(evaluation, rater);
+  const sourcePrefix =
+    run.source === 'agent'
+      ? 'Sent by an agent '
+      : run.source === 'byok'
+        ? 'Run via API '
+        : run.source === 'manual'
+          ? 'Entered '
+          : '';
   return (
     <TableCell>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="whitespace-nowrap">
-          {run.source !== 'paste' && (run.source === 'agent' ? 'Sent by an agent ' : 'Entered ')}
+          {sourcePrefix}
           {formatDate(run.pastedAt)}
         </span>
         {prompt && (

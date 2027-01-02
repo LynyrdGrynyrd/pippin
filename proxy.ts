@@ -97,6 +97,6 @@ export const config = {
   matcher: [
     // Exclude: auth API, DAL API (has its own auth), the API and MCP (tokens), health and readiness probes, and the files in public/,
     // which all sit at the root: an extension deeper down is a project id, and that page needs both checks.
-    '/((?!api/auth|api/dal|api/scim/|api/v1|api/mcp|api/health|api/ready|_next|[^/?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+    '/((?!api/auth|api/dal|api/ai|api/scim/|api/v1|api/mcp|api/health|api/ready|_next|[^/?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
   ],
 };

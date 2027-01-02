@@ -15,6 +15,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, XCircle } from 'luci
 import { useShallow } from 'zustand/shallow';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { Checkbox } from '@/shared/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -29,21 +30,41 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { Textarea } from '@/shared/ui/textarea';
 import { ScoreButtonGroup } from '@/shared/components/ScoreButtonGroup';
 import { ScoreAnchors } from '@/shared/components/ScoreAnchors';
+import { STATUS_TONE } from '@/shared/components/status-tone';
 import { cn } from '@/shared/lib/utils';
+import { newId } from '@/shared/lib/new-id';
 import { raterResult, toCriterionScores } from '@/modules/prism/model/prism-calculator';
 import { CORE_STUDY_MODELS } from '@/modules/prism/model/ai-jury';
-import { PS_DISCLAIMER, PS_PRISM_LABEL, formatPs } from '@/modules/prism/model';
+import {
+  BYOK_PROVIDERS,
+  PRISM_PROMPT_VERSION,
+  PS_DISCLAIMER,
+  PS_PRISM_LABEL,
+  formatPs,
+  generatePrismPrompt,
+  type ByokProviderId,
+} from '@/modules/prism/model';
 import { useStore } from '@/composition/store';
 import { PRISM_CRITERIA } from '@/modules/prism/model/prism-criteria';
 import type { CriterionDefinition } from '@/modules/prism/model/prism-criteria';
 import { AI_MODEL_NAME_MAX, AI_RUN_PASTE_MAX, AiRunOutputSchema } from '@/modules/projects/model';
-import type { PrismRater, PrismRaterScores } from '@/modules/projects/model';
+import type { AiRunOutput, PrismRater, PrismRaterScores } from '@/modules/projects/model';
 import { AI_RUN_OUTPUT_SECTION_LABELS, SUB_FACTOR_IDS, parseAiScoresPaste, type AiScoresPaste } from '@/modules/prism/model/ai-run-output';
 import type { PsModelConfig } from '@/modules/prism/model/ps-model';
 import { latestPrompt } from '@/modules/prism/model/prompt-records';
 import type { PrismPromptRecord } from '@/modules/projects/model';
 import { formatDate } from '@/shared/lib/format-utils';
 import { useOpenerFocus } from '@/shared/hooks/use-opener-focus';
+import * as z from '@/shared/lib/zod';
+import { clearSessionByokKeys, readSessionByokKeys, writeSessionByokKey, type ByokKeyMap } from './byok-session';
+
+const ByokSuccessResponseSchema = z.object({
+  ok: z.literal(true),
+  scores: z.record(z.string(), z.number().min(0).max(10)),
+  count: z.number().int().min(1),
+  rawOutput: z.string(),
+  output: AiRunOutputSchema,
+});
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -103,22 +124,27 @@ export function AddAiRaterModal({
   projectId,
   evaluationId,
 }: AddAiRaterModalProps) {
-  const { viewer, prismProjects, portfolioSettings, addPrismRaterWithScores } = useStore(
+  const { viewer, prismProjects, portfolioSettings, addPrismRaterWithScores, recordPrismPrompt } = useStore(
     useShallow((s) => ({
       viewer: s.viewer,
       prismProjects: s.prismProjects,
       portfolioSettings: s.portfolioSettings,
       addPrismRaterWithScores: s.addPrismRaterWithScores,
+      recordPrismPrompt: s.recordPrismPrompt,
     })),
   );
   // Opened from a plain button: Radix would return focus to <body> when it closes.
   const { focusHandlers: openerFocus } = useOpenerFocus();
 
-  const evaluation = useMemo(
-    () => prismProjects.find((p) => p.id === projectId)?.prismEvaluations.find((e) => e.id === evaluationId),
-    [prismProjects, projectId, evaluationId],
+  const project = useMemo(
+    () => prismProjects.find((p) => p.id === projectId),
+    [prismProjects, projectId],
   );
-  const raters = evaluation?.raters ?? [];
+  const evaluation = useMemo(
+    () => project?.prismEvaluations.find((e) => e.id === evaluationId),
+    [project, evaluationId],
+  );
+  const raters = useMemo(() => evaluation?.raters ?? [], [evaluation]);
   // The prompt this run answers: the newest copy for a paste, none for manual entry,
   // until the user picks one.
   const prompts = (evaluation?.prompts ?? []).toSorted((a, b) => b.copiedAt.localeCompare(a.copiedAt));
@@ -132,7 +158,7 @@ export function AddAiRaterModal({
     : '';
   const [raterName, setRaterName] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'paste' | 'manual'>('paste');
+  const [activeTab, setActiveTab] = useState<'paste' | 'manual' | 'byok'>('paste');
   const pasteDefault = activeTab === 'paste' && evaluation ? latestPrompt(evaluation)?.id : undefined;
   const promptId = promptChoice ?? pasteDefault ?? NO_PROMPT;
 
@@ -144,6 +170,41 @@ export function AddAiRaterModal({
   // --- Tab 2: Manual entry state ---
   const [manualScores, setManualScores] = useState<Record<string, number>>({});
   const [openAccordions, setOpenAccordions] = useState<string[]>([PRISM_CRITERIA[0]!.id]);
+
+  // --- Tab 3: BYOK 1-click AI-PRISM state ---
+  type ByokRunStatus =
+    | { kind: 'running' }
+    | {
+        kind: 'success';
+        scores: Record<string, number>;
+        count: number;
+        ps: number | null;
+        rawOutput: string;
+        output: AiRunOutput;
+        promptId: string | null;
+        promptVersion: string | null;
+      }
+    | { kind: 'error'; message: string };
+
+  const [selectedProviders, setSelectedProviders] = useState<ReadonlySet<ByokProviderId>>(new Set());
+  const [byokKeys, setByokKeys] = useState<ByokKeyMap>(() => readSessionByokKeys());
+  const [byokModels, setByokModels] = useState<Record<ByokProviderId, string>>(() =>
+    Object.fromEntries(BYOK_PROVIDERS.map((p) => [p.id, p.defaultModel])) as Record<ByokProviderId, string>,
+  );
+  const [byokResults, setByokResults] = useState<Partial<Record<ByokProviderId, ByokRunStatus>>>({});
+  const [byokRunning, setByokRunning] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+
+  useEffect(() => {
+    const online = () => setIsOnline(true);
+    const offline = () => setIsOnline(false);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+    };
+  }, []);
 
   const activeScores: Record<string, number> = useMemo(() => {
     if (activeTab === 'paste' && parseStatus.kind === 'success') {
@@ -159,6 +220,15 @@ export function AddAiRaterModal({
     () => computeLivePs(activeScores, portfolioSettings.psModel),
     [activeScores, portfolioSettings.psModel],
   );
+
+  const selectedReadyProviders = BYOK_PROVIDERS.filter(
+    (p) => selectedProviders.has(p.id) && (byokKeys[p.id]?.trim() ?? '').length > 0,
+  );
+  const succeededByokRuns = BYOK_PROVIDERS.flatMap((p) => {
+    const status = byokResults[p.id];
+    return status?.kind === 'success' ? [{ provider: p, status }] : [];
+  });
+  const hasAnyByokPs = succeededByokRuns.some(({ status }) => status.ps !== null);
 
   // Parse JSON with debounce
   const handleJsonChange = useCallback((value: string) => {
@@ -181,12 +251,146 @@ export function AddAiRaterModal({
   }, []);
 
   const canSave = useMemo(() => {
+    if (activeTab === 'byok') return !byokRunning && succeededByokRuns.length > 0;
     if (modelName === '') return false;
     if (activeTab === 'paste') return parseStatus.kind === 'success';
     return Object.keys(manualScores).length > 0;
-  }, [modelName, activeTab, parseStatus, manualScores]);
+  }, [activeTab, byokRunning, succeededByokRuns.length, modelName, parseStatus, manualScores]);
+
+  const toggleProvider = useCallback((providerId: ByokProviderId, checked: boolean) => {
+    setSelectedProviders((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(providerId);
+      else next.delete(providerId);
+      return next;
+    });
+  }, []);
+
+  const handleByokKeyChange = useCallback((providerId: ByokProviderId, value: string) => {
+    writeSessionByokKey(providerId, value);
+    setByokKeys((prev) => {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        const next = { ...prev };
+        delete next[providerId];
+        return next;
+      }
+      return { ...prev, [providerId]: trimmed };
+    });
+  }, []);
+
+  const handleClearByokKeys = useCallback(() => {
+    clearSessionByokKeys();
+    setByokKeys({});
+  }, []);
+
+  const handleRunByok = useCallback(async () => {
+    if (!project || !isOnline || selectedReadyProviders.length === 0) return;
+    const prompt = generatePrismPrompt(project);
+    const pid = newId();
+    const recorded = recordPrismPrompt(projectId, evaluationId, prompt, pid);
+    const linkedPromptId = recorded ? pid : null;
+    const linkedPromptVersion = recorded ? PRISM_PROMPT_VERSION : null;
+
+    setByokRunning(true);
+    setByokResults((prev) => {
+      const next = { ...prev };
+      for (const p of selectedReadyProviders) next[p.id] = { kind: 'running' };
+      return next;
+    });
+
+    await Promise.allSettled(
+      selectedReadyProviders.map(async (provider) => {
+        const apiKey = byokKeys[provider.id]?.trim() ?? '';
+        const chosenModel = byokModels[provider.id]?.trim() || provider.defaultModel;
+        try {
+          const response = await fetch('/api/ai/prism-score', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-provider-api-key': apiKey,
+            },
+            body: JSON.stringify({ provider: provider.id, model: chosenModel, prompt }),
+          });
+          const data: unknown = await response.json().catch(() => null);
+          const parsed = response.ok ? ByokSuccessResponseSchema.safeParse(data) : null;
+          if (!response.ok || !parsed?.success) {
+            const message =
+              typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string'
+                ? data.error
+                : 'Provider returned an error.';
+            setByokResults((prev) => ({ ...prev, [provider.id]: { kind: 'error', message } }));
+            return;
+          }
+          const payload = parsed.data;
+          const ps = computeLivePs(payload.scores, portfolioSettings.psModel);
+          setByokResults((prev) => ({
+            ...prev,
+            [provider.id]: {
+              kind: 'success',
+              scores: payload.scores,
+              count: payload.count,
+              ps,
+              rawOutput: payload.rawOutput,
+              output: payload.output,
+              promptId: linkedPromptId,
+              promptVersion: linkedPromptVersion,
+            },
+          }));
+        } catch {
+          setByokResults((prev) => ({
+            ...prev,
+            [provider.id]: { kind: 'error', message: 'Network request failed.' },
+          }));
+        }
+      }),
+    );
+
+    setByokRunning(false);
+  }, [
+    project,
+    isOnline,
+    selectedReadyProviders,
+    recordPrismPrompt,
+    projectId,
+    evaluationId,
+    byokKeys,
+    byokModels,
+    portfolioSettings.psModel,
+  ]);
 
   const handleSave = useCallback(() => {
+    if (activeTab === 'byok') {
+      const now = new Date().toISOString();
+      for (const { provider, status } of succeededByokRuns) {
+        const raterId = newId();
+        const priorCount = raters.filter((r) => r.model?.toLowerCase() === provider.juryModel.toLowerCase()).length;
+        const rater: PrismRater = {
+          id: raterId,
+          name: `${provider.juryModel} run ${priorCount + 1}`,
+          type: 'ai-generated',
+          ...(viewer && { userId: viewer.id }),
+          model: provider.juryModel,
+          scoredAt: now,
+          aiRun: {
+            source: 'byok',
+            promptId: status.promptId,
+            promptVersion: status.promptVersion,
+            pastedAt: now,
+            rawOutput: status.rawOutput,
+            ...(Object.keys(status.output).length > 0 ? { output: status.output } : {}),
+          },
+        };
+        const raterScores: PrismRaterScores = {
+          raterId,
+          criterionScores: toCriterionScores(status.scores),
+        };
+        addPrismRaterWithScores(projectId, evaluationId, rater, raterScores);
+      }
+      onOpenChange(false);
+      return;
+    }
+
     const scoresToSave =
       activeTab === 'paste' && parseStatus.kind === 'success'
         ? parseStatus.scores
@@ -223,6 +427,8 @@ export function AddAiRaterModal({
     onOpenChange(false);
   }, [
     activeTab,
+    succeededByokRuns,
+    raters,
     parseStatus,
     manualScores,
     raterName,
@@ -247,7 +453,7 @@ export function AddAiRaterModal({
         <DialogHeader className="border-b px-6 py-4">
           <div className="flex items-center justify-between gap-4 pr-6">
             <DialogTitle className="text-lg font-semibold">Add AI Rater</DialogTitle>
-            {livePs !== null && (
+            {activeTab !== 'byok' && livePs !== null && (
               <Badge
                 variant="secondary"
                 className="shrink-0 bg-warning/10 text-warning"
@@ -256,60 +462,64 @@ export function AddAiRaterModal({
               </Badge>
             )}
           </div>
-          {livePs !== null && <p className="text-xs italic text-muted-foreground">{PS_DISCLAIMER}</p>}
+          {activeTab !== 'byok' && livePs !== null && (
+            <p className="text-xs italic text-muted-foreground">{PS_DISCLAIMER}</p>
+          )}
 
-          <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
-            <Label htmlFor="ai-rater-model" className="text-sm font-medium">
-              Model
-            </Label>
-            <Input
-              id="ai-rater-model"
-              list="ai-rater-models"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="h-8"
-              maxLength={AI_MODEL_NAME_MAX}
-              required
-              aria-required="true"
-            />
-            <datalist id="ai-rater-models">
-              {CORE_STUDY_MODELS.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-            <Label htmlFor="ai-rater-name" className="text-sm font-medium">
-              Rater name
-            </Label>
-            <Input
-              id="ai-rater-name"
-              value={raterName}
-              onChange={(e) => setRaterName(e.target.value)}
-              className="h-8"
-              placeholder={defaultName}
-            />
-            <Label htmlFor="ai-rater-prompt" className="text-sm font-medium">
-              Answers prompt
-            </Label>
-            <Select value={promptId} onValueChange={setPromptChoice}>
-              <SelectTrigger id="ai-rater-prompt" className="h-8 text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {prompts.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {promptLabel(p)}
-                  </SelectItem>
+          {activeTab !== 'byok' && (
+            <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+              <Label htmlFor="ai-rater-model" className="text-sm font-medium">
+                Model
+              </Label>
+              <Input
+                id="ai-rater-model"
+                list="ai-rater-models"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="h-8 text-base md:text-sm"
+                maxLength={AI_MODEL_NAME_MAX}
+                required
+                aria-required="true"
+              />
+              <datalist id="ai-rater-models">
+                {CORE_STUDY_MODELS.map((m) => (
+                  <option key={m} value={m} />
                 ))}
-                <SelectItem value={NO_PROMPT}>No prompt</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              </datalist>
+              <Label htmlFor="ai-rater-name" className="text-sm font-medium">
+                Rater name
+              </Label>
+              <Input
+                id="ai-rater-name"
+                value={raterName}
+                onChange={(e) => setRaterName(e.target.value)}
+                className="h-8 text-base md:text-sm"
+                placeholder={defaultName}
+              />
+              <Label htmlFor="ai-rater-prompt" className="text-sm font-medium">
+                Answers prompt
+              </Label>
+              <Select value={promptId} onValueChange={setPromptChoice}>
+                <SelectTrigger id="ai-rater-prompt" className="h-8 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {prompts.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {promptLabel(p)}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={NO_PROMPT}>No prompt</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
           <Tabs
             value={activeTab}
-            onValueChange={(v) => setActiveTab(v as 'paste' | 'manual')}
+            onValueChange={(v) => setActiveTab(v as 'paste' | 'manual' | 'byok')}
           >
             <TabsList aria-label="Entry method" className="mb-4 w-full">
               <TabsTrigger value="paste" className="flex-1">
@@ -317,6 +527,9 @@ export function AddAiRaterModal({
               </TabsTrigger>
               <TabsTrigger value="manual" className="flex-1">
                 Manual Entry
+              </TabsTrigger>
+              <TabsTrigger value="byok" className="flex-1">
+                Run with API
               </TabsTrigger>
             </TabsList>
 
@@ -330,7 +543,7 @@ export function AddAiRaterModal({
                   value={jsonText}
                   onChange={(e) => handleJsonChange(e.target.value)}
                   placeholder={'{"scores": {"PA1": 8, "PA2": 7, ...}, "reasoning": {...}}'}
-                  className="min-h-[160px] font-mono md:text-xs"
+                  className="min-h-[160px] font-mono text-base md:text-xs"
                   aria-describedby="ai-json-status"
                 />
               </div>
@@ -356,6 +569,121 @@ export function AddAiRaterModal({
                 />
               ))}
             </TabsContent>
+
+            <TabsContent value="byok" className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 p-3">
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                  Keys stay in this browser tab only, are never saved to your portfolio or exported, and are sent only to the provider you choose.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearByokKeys}
+                  disabled={Object.keys(byokKeys).length === 0 || byokRunning}
+                >
+                  Clear keys
+                </Button>
+              </div>
+
+              {hasAnyByokPs && (
+                <p className="text-xs italic text-muted-foreground">{PS_DISCLAIMER}</p>
+              )}
+
+              <div className="flex flex-col gap-2.5">
+                {BYOK_PROVIDERS.map((provider) => {
+                  const checked = selectedProviders.has(provider.id);
+                  const status = byokResults[provider.id];
+                  return (
+                    <div key={provider.id} className="flex flex-col gap-2.5 rounded-md border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id={`byok-provider-${provider.id}`}
+                            checked={checked}
+                            onCheckedChange={(value) => toggleProvider(provider.id, value === true)}
+                            disabled={byokRunning}
+                          />
+                          <Label htmlFor={`byok-provider-${provider.id}`} className="font-medium">
+                            {provider.label}
+                          </Label>
+                        </div>
+                        {status?.kind === 'running' && (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            Running...
+                          </span>
+                        )}
+                        {status?.kind === 'success' && (
+                          <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${STATUS_TONE.success.text}`}>
+                            <STATUS_TONE.success.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            {status.count}/{SUB_FACTOR_IDS.length} scores
+                            {status.ps !== null ? ` · ${PS_PRISM_LABEL} ${formatPs(status.ps)}` : ''}
+                          </span>
+                        )}
+                        {status?.kind === 'error' && (
+                          <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${STATUS_TONE.danger.text}`}>
+                            <STATUS_TONE.danger.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            {status.message}
+                          </span>
+                        )}
+                      </div>
+
+                      {checked && (
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <div className="flex flex-col gap-1">
+                            <Label htmlFor={`byok-key-${provider.id}`} className="text-xs">
+                              {provider.juryModel} API key
+                            </Label>
+                            <Input
+                              id={`byok-key-${provider.id}`}
+                              type="password"
+                              autoComplete="off"
+                              spellCheck={false}
+                              placeholder={provider.keyHint}
+                              value={byokKeys[provider.id] ?? ''}
+                              onChange={(e) => handleByokKeyChange(provider.id, e.target.value)}
+                              className="h-8 text-base md:text-xs"
+                              disabled={byokRunning}
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <Label htmlFor={`byok-model-${provider.id}`} className="text-xs">
+                              {provider.juryModel} model ID
+                            </Label>
+                            <Input
+                              id={`byok-model-${provider.id}`}
+                              type="text"
+                              maxLength={AI_MODEL_NAME_MAX}
+                              value={byokModels[provider.id]}
+                              onChange={(e) =>
+                                setByokModels((prev) => ({ ...prev, [provider.id]: e.target.value }))
+                              }
+                              className="h-8 text-base md:text-xs"
+                              disabled={byokRunning}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  onClick={() => void handleRunByok()}
+                  disabled={!isOnline || byokRunning || !project || selectedReadyProviders.length === 0}
+                >
+                  {byokRunning && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}
+                  Run AI-PRISM
+                </Button>
+                {!isOnline && (
+                  <p className="text-xs text-muted-foreground">Reconnect to run API scoring.</p>
+                )}
+              </div>
+            </TabsContent>
           </Tabs>
         </div>
 
@@ -364,7 +692,7 @@ export function AddAiRaterModal({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!canSave}>
-            Add AI Rater
+            {activeTab === 'byok' ? 'Add to AI Jury' : 'Add AI Rater'}
           </Button>
         </DialogFooter>
       </DialogContent>
