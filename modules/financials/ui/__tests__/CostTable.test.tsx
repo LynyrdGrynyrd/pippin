@@ -5,6 +5,7 @@ import { axe } from 'vitest-axe';
 import { describe, expect, it, vi } from 'vitest';
 import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 import { calculateAllFinancials, type ProjectFinancials } from '@/modules/financials/model';
+import { applyPatch } from '@/shared/lib/patch';
 import { CostTable } from '../CostTable';
 
 /** The table over financials that take each edit, as the store does; F $100K, D $600K, V $700K, C $500K. */
@@ -18,7 +19,7 @@ function renderTable({ gate = 3, ...overrides }: Partial<ProjectFinancials> & { 
         gate={gate}
         onUpdate={(patch) => {
           onUpdate(patch);
-          setFinancials((current) => calculateAllFinancials({ ...current, ...patch }, gate));
+          setFinancials((current) => calculateAllFinancials(applyPatch({ ...current }, patch), gate));
         }}
       />
     );
@@ -157,6 +158,40 @@ describe('CostTable', () => {
       await user.click(screen.getByRole('radio', { name: /^Dollars/ }));
       expect(onUpdate).toHaveBeenLastCalledWith({ resourcesRemainingUnit: 'dollars' });
       expect(screen.queryByLabelText('Person-days still ahead')).toBeNull();
+    });
+  });
+
+  describe('CapEx share', () => {
+    it('stays collapsed by default, saves per-stage CapEx, warns when over estimate, and clears the key', async () => {
+      const user = userEvent.setup();
+      const { onUpdate, container } = renderTable();
+      const toggle = screen.getByRole('button', { name: 'CapEx share' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByLabelText('Development CapEx ($)')).toBeNull();
+
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const devCapex = screen.getByLabelText('Development CapEx ($)');
+      await user.type(devCapex, '200000');
+      await user.tab();
+      expect(onUpdate).toHaveBeenLastCalledWith({ capexByStage: { development: 200_000 } });
+      expect(screen.getByText('OpEx: $400,000')).toBeInTheDocument();
+
+      await user.clear(devCapex);
+      await user.type(devCapex, '750000');
+      await user.tab();
+      expect(devCapex).toHaveAccessibleDescription('Development CapEx exceeds its estimate by $150,000.');
+      expect(await axe(container)).toHaveNoViolations();
+
+      await user.clear(devCapex);
+      await user.tab();
+      expect(onUpdate).toHaveBeenLastCalledWith({ capexByStage: undefined });
+    });
+
+    it('opens automatically when CapEx is already stored', () => {
+      renderTable({ capexByStage: { launch: 125_000 } });
+      expect(screen.getByRole('button', { name: 'CapEx share' })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByLabelText('Launch CapEx ($)')).toHaveValue('125,000');
     });
   });
 

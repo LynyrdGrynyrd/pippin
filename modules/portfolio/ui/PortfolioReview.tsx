@@ -10,8 +10,9 @@ import { EndMarketEcvChart } from './EndMarketEcvChart';
 import { OkrCoverage } from '@/modules/strategy/ui/OkrCoverage';
 import { krAmount, krProgressText, krRange } from '@/modules/strategy/ui/objective-text';
 import { generatePortfolioKpis, rankByProductivityIndex } from '@/modules/portfolio/model/portfolio-analytics';
-import { unconfirmedEcvInputs } from '@/modules/financials/model';
-import { ecvGate, missingCosts, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
+import { portfolioCapexOpexAhead, unconfirmedEcvInputs } from '@/modules/financials/model';
+import { ecvGate, isActiveProject, missingCosts, remainingText, VALUES_ASSUME_NOW } from '@/modules/projects/model';
+import { countsDollars } from '@/modules/scenarios/model';
 import { useGateAgenda } from '@/modules/gates/ui/use-gate-monitor';
 import { ReviewAgenda } from './ReviewAgenda';
 import { ecvCoverage, ecvWarnings } from './PortfolioKpiCards';
@@ -68,6 +69,10 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
     { term: 'On hold', value: String(kpis.onHold) },
   ];
 
+  const capexSplit = portfolioCapexOpexAhead(
+    projects.filter((p) => isActiveProject(p) && countsDollars(p)).map((p) => ({ financials: p.financials, gate: ecvGate(p) })),
+  );
+
   return (
     <article data-wide className="mx-auto flex w-full max-w-[110rem] flex-col gap-6 text-sm xl:text-base 2xl:gap-8 2xl:text-lg print:gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -112,6 +117,11 @@ export function PortfolioReview({ gateReviewsUnreadable = false }: { gateReviews
           <span>{ecvCoverage(kpis)}</span>
           {kpis.unranked.projects > 0 && <span> · {kpis.unranked.projects} unranked ({minus(formatCurrencyShort(kpis.unranked.value))})</span>}
           <span className="font-medium text-foreground">{ecvWarnings(kpis)}</span>
+        </p>
+      )}
+      {capexSplit.hasCapex && (
+        <p className="-mt-4 text-sm text-muted-foreground tabular-nums print:-mt-2 print:text-xs">
+          CapEx still ahead: {formatCurrencyShort(capexSplit.capexAhead)} · OpEx still ahead: {formatCurrencyShort(capexSplit.opexAhead)}
         </p>
       )}
       {ready ? <ReviewAgenda entries={flagged} /> : (

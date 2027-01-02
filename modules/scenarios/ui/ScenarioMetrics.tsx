@@ -6,7 +6,8 @@ import { calculateScenarioResult, compareScenarios, countsDollars } from '@/modu
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { KpiCard } from '@/shared/components/KpiCard';
-import { isActiveProject, isProductProject, VALUES_ASSUME_NOW, type PrismProject } from '@/modules/projects/model';
+import { portfolioCapexOpexAhead } from '@/modules/financials/model';
+import { ecvGate, isActiveProject, isProductProject, VALUES_ASSUME_NOW, type PrismProject } from '@/modules/projects/model';
 import { formatCurrencyShort, formatPercent, NO_VALUE } from '@/shared/lib/format-utils';
 import type { ScenarioResult } from '@/modules/scenarios/model/scenario';
 import { SectionHeader } from '@/shared/components/SectionHeader';
@@ -75,6 +76,10 @@ export function ScenarioMetrics({
   // As the scenario has them: a project on hold that it funds runs again, so its cost counts.
   const funded = included.map((p) => (p.status === 'on-hold' ? { ...p, status: 'active' as const } : p));
 
+  const capexSplit = portfolioCapexOpexAhead(
+    funded.filter(countsDollars).map((p) => ({ financials: p.financials, gate: ecvGate(p) })),
+  );
+
   const ecvDisplay = hasEcv(result) ? formatCurrencyShort(result.totalEcv) : NO_VALUE;
 
   const piDisplay = result.portfolioPi !== null ? result.portfolioPi.toFixed(2) : NO_VALUE;
@@ -133,6 +138,11 @@ export function ScenarioMetrics({
           }
         />
       </div>
+      {capexSplit.hasCapex && (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          CapEx still ahead: {formatCurrencyShort(capexSplit.capexAhead)} · OpEx still ahead: {formatCurrencyShort(capexSplit.opexAhead)}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {result.projectsMissingCosts > 0 && `${costWarning(result)} `}
         {result.projectsWithoutEcv > 0 &&

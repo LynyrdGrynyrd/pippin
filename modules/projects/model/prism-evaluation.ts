@@ -81,8 +81,8 @@ export const AI_MODEL_NAME_MAX = 80;
 export const PROMPT_RECORD_MAX = 60_000;
 
 export const AiRunSchema = z.object({
-  /** `agent`: an AI agent sent it itself, with a member's token. */
-  source: z.enum(['paste', 'manual', 'agent']),
+  /** `agent`: an AI agent sent it itself, with a member's token. `byok`: run via the user's API key relay. */
+  source: z.enum(['paste', 'manual', 'agent', 'byok']),
   /** The stored prompt this run answers, or null when none was chosen. */
   promptId: z.string().nullable(),
   promptVersion: z.string().nullable(),

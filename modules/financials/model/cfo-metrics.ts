@@ -6,14 +6,30 @@
  * Cooper's gate-specific ECV and PI formulas.
  */
 
+import { STAGE_COSTS, costsAhead } from './costs-ahead';
 import { calculatePV } from './financial-calculator';
 import type { ProjectFinancials } from './project-financials';
+
+export type StageCostStage = (typeof STAGE_COSTS)[number]['stage'];
 
 export interface CfoMetrics {
   totalInvestment: number;
   unriskedNpv: number | null;
   irr: number | null;
   discountedPaybackYears: number | null;
+}
+
+export interface CapexOpexSplit {
+  hasCapex: boolean;
+  totalCapex: number;
+  totalOpex: number;
+  overEstimateStages: readonly StageCostStage[];
+}
+
+export interface CapexOpexAhead {
+  hasCapex: boolean;
+  capexAhead: number;
+  opexAhead: number;
 }
 
 const IRR_PROBES = [
@@ -160,4 +176,76 @@ export function deriveCfoMetrics(
     irr: calculateIrr(totalInvestment, financials.cashFlows),
     discountedPaybackYears: calculateDiscountedPayback(totalInvestment, financials.cashFlows, financials.discountRate),
   };
+}
+
+type CapexInputs = Pick<
+  ProjectFinancials,
+  'feasibilityCost' | 'devCost' | 'validationCost' | 'commercializationCost' | 'capexByStage'
+>;
+type CapexAheadInputs = CapexInputs & Pick<ProjectFinancials, 'actualCostByStage'>;
+
+/** Full-project CapEx vs OpEx breakdown across the four stage cost estimates. */
+export function deriveCapexOpexSplit(financials: CapexInputs): CapexOpexSplit {
+  const byStage = financials.capexByStage;
+  let hasCapex = false;
+  let totalCapex = 0;
+  const overEstimateStages: StageCostStage[] = [];
+
+  for (const { stage, field } of STAGE_COSTS) {
+    const raw = byStage?.[stage];
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+      hasCapex = true;
+      totalCapex += raw;
+      if (raw > financials[field]) overEstimateStages.push(stage);
+    }
+  }
+
+  return {
+    hasCapex,
+    totalCapex,
+    totalOpex: Math.max(0, totalProjectInvestment(financials) - totalCapex),
+    overEstimateStages,
+  };
+}
+
+/**
+ * CapEx vs OpEx still ahead at `gate`. Clamps each stage's CapEx to `costsAhead` so
+ * `capexAhead + opexAhead === costsAhead(financials, gate).total` always holds.
+ */
+export function deriveCapexOpexAhead(financials: CapexAheadInputs, gate: number): CapexOpexAhead {
+  const byStage = financials.capexByStage;
+  const hasCapex = STAGE_COSTS.some(({ stage }) => {
+    const raw = byStage?.[stage];
+    return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0;
+  });
+  const ahead = costsAhead(financials, gate);
+  let capexAhead = 0;
+  let opexAhead = 0;
+
+  for (const { stage, field, lastGate } of STAGE_COSTS) {
+    if (gate > lastGate) continue;
+    const raw = byStage?.[stage];
+    const stageCapex = typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : 0;
+    const stageCapexAhead = Math.min(ahead[field], stageCapex);
+    capexAhead += stageCapexAhead;
+    opexAhead += ahead[field] - stageCapexAhead;
+  }
+
+  return { hasCapex, capexAhead, opexAhead };
+}
+
+/** Portfolio- or scenario-level CapEx vs OpEx still ahead across minimal structural inputs. */
+export function portfolioCapexOpexAhead(
+  projects: readonly { financials: CapexAheadInputs; gate: number }[],
+): CapexOpexAhead {
+  let hasCapex = false;
+  let capexAhead = 0;
+  let opexAhead = 0;
+  for (const { financials, gate } of projects) {
+    const split = deriveCapexOpexAhead(financials, gate);
+    if (split.hasCapex) hasCapex = true;
+    capexAhead += split.capexAhead;
+    opexAhead += split.opexAhead;
+  }
+  return { hasCapex, capexAhead, opexAhead };
 }

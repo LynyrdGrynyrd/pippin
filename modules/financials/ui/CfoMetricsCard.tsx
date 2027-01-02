@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { NO_VALUE, formatCurrency, formatPercent } from '@/shared/lib/format-utils';
-import { deriveCfoMetrics, type ProjectFinancials } from '@/modules/financials/model';
+import { wholePercents } from '@/shared/lib/whole-percents';
+import { deriveCapexOpexSplit, deriveCfoMetrics, type ProjectFinancials } from '@/modules/financials/model';
 
 function Metric({ term, value, children }: { term: string; value: string; children: ReactNode }) {
   return (
@@ -22,6 +23,9 @@ function Metric({ term, value, children }: { term: string; value: string; childr
  */
 export function CfoMetricsCard({ financials }: { financials: ProjectFinancials }) {
   const { totalInvestment, unriskedNpv, irr, discountedPaybackYears } = deriveCfoMetrics(financials);
+  const split = deriveCapexOpexSplit(financials);
+  const splitTotal = split.totalCapex + split.totalOpex;
+  const [capexShare, opexShare] = splitTotal > 0 ? wholePercents([split.totalCapex, split.totalOpex]) : [null, null];
   const missingInputs = totalInvestment <= 0 || financials.cashFlows.length === 0;
 
   return (
@@ -54,6 +58,17 @@ export function CfoMetricsCard({ financials }: { financials: ProjectFinancials }
                 : `At ${formatPercent(financials.discountRate * 100, 1)} discount`}
           </Metric>
         </dl>
+        {split.hasCapex && (
+          <p className="text-sm tabular-nums">
+            <span className="font-medium">CapEx:</span>{' '}
+            {formatCurrency(split.totalCapex)}
+            {capexShare !== null ? ` (${capexShare}%)` : ''}
+            {' · '}
+            <span className="font-medium">OpEx:</span>{' '}
+            {formatCurrency(split.totalOpex)}
+            {opexShare !== null ? ` (${opexShare}%)` : ''}
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           Unrisked full-project totals before stage probabilities, separate from gate-specific ECV.
         </p>

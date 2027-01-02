@@ -173,6 +173,8 @@ export const ProjectFinancialsSchema = z.object({
   plannedCostByStage: z.record(z.string(), z.number()).exactOptional(),
   /** Actual cost per stage (stage name → actual cost in dollars). */
   actualCostByStage: z.record(z.string(), z.number()).exactOptional(),
+  /** Optional capital expenditure (CapEx) share of each stage's cost estimate; OpEx = stage estimate - CapEx. ECV/PI still use total stage costs. */
+  capexByStage: z.partialRecord(z.enum(['business-case', 'development', 'testing', 'launch']), z.number().min(0)).exactOptional(),
   /** Free-text note explaining any budget variance. */
   budgetVarianceNote: z.string().exactOptional(),
   /** Fuzzy payoff analysis: three-point NPV estimate (pessimistic, most-likely, optimistic). */
