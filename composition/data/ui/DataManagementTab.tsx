@@ -9,7 +9,7 @@ import { useStore } from '@/composition/store';
 import { PortfolioWorkbook } from '@/composition/connectors/DownloadWorkbook';
 import { dataProblem } from '@/composition/data/data-problem';
 import { deletePreviousData, getPreviousDataInfo, readPreviousData, subscribePreviousData, type PreviousUpdate } from '@/composition/data/previous-data';
-import { exportProjectsToCsv } from '@/modules/projects/model/project-csv';
+import { exportProjectsToCsv } from '@/modules/projects/model';
 import { downloadCsv } from '@/shared/lib/download-csv';
 import { formatDate, todayIso } from '@/shared/lib/format-utils';
 import { DEMO_SETS } from '@/composition/demo/demo-sets';

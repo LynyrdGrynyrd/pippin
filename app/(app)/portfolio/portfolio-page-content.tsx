@@ -14,7 +14,7 @@ import { PortfolioBubbleChart } from '@/modules/portfolio/ui/PortfolioBubbleChar
 import { RiskHeatMap } from '@/modules/portfolio/ui/RiskHeatMap';
 import { useStore } from '@/composition/store';
 import { portfolioAnalytics } from '@/modules/portfolio/model';
-import { generatePortfolioKpis } from '@/modules/portfolio/model/portfolio-analytics';
+import { generatePortfolioKpis } from '@/modules/portfolio/model';
 import { InnovationTypeSchema, isProductProject, PROJECT_LANE_LABELS, type InnovationType } from '@/modules/projects/model';
 import { FilterChip } from '@/shared/components/FilterChip';
 import { SectionErrorBoundary } from '@/shared/components/error-boundary';
