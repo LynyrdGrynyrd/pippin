@@ -13,12 +13,11 @@ Pippin implements Dr. Robert G. Cooper's published methods: PRISM scoring (RTM 2
 
 ## What it does
 
-- **PRISM scoring.** Each rater scores 7 criteria and 20 sub-factors from 1 to 10. The team sees the average and where people disagree.
-- **Expected Commercial Value (ECV) by gate.** The formula follows the gate, from Gate 2 to Gate 5. Gate 1 has none: it is too early.
-- **Productivity Index (PI).** Ranks projects by ECV per dollar still to be spent.
-- **Gate meetings.** Criteria, conditions with an owner and a date, the decision, and a one-page printout.
-- **Portfolio.** Strategic buckets, a map of value against chance of success, risks, and what fits a budget.
-- **Method pages.** 15 pages on the frameworks, with their sources.
+- **PRISM scoring + optional BYOK AI jury.** Each rater scores 7 criteria and 20 sub-factors from 1 to 10; the team sees the average and where people disagree. Optionally run a 1-click multi-model AI-PRISM jury (Claude, ChatGPT, Gemini, DeepSeek, Perplexity Pro) with tab-only API keys — AI runs never enter the human team score.
+- **Expected Commercial Value (ECV) & Productivity Index (PI).** Gate-specific ECV from Gate 2 to Gate 5 (Gate 1 has none: too early) and PI per dollar still to spend. Also shows **unrisked CFO metrics** (NPV, IRR, Discounted Payback) and an optional per-stage **CapEx/OpEx split** without altering ECV or PI.
+- **Gate meetings & deliverables.** Criteria, conditions with an owner and a date, validated **stage deliverable URL links**, the decision, and a one-page printout.
+- **Portfolio & industry presets.** Editable portfolio name, industry presets (**Specialty materials**, **Industrial hardware**, **General / software & digital**), strategic buckets, a map of value against chance of success, risks, and budget scenarios.
+- **Method pages.** 17 framework method pages plus the Launch Odds reference, with sources.
 - **No network needed.** Once opened, the app keeps working offline in that browser.
 
 ## Run it yourself
@@ -32,7 +31,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). There is no database and no key to set up. Node 22.22.2 or a later 22, 24.15 or a later 24, or 26 and up.
 
-To deploy your own copy, point Netlify at a fork (`netlify.toml` is ready), or [build a Docker image](docs/self-hosting.md). The self-hosting guide also covers prebuilt images for published releases.
+To deploy your own copy, point Netlify at a fork (`netlify.toml` is ready), or grab prebuilt multi-arch Docker images (`ghcr.io/lynyrdgrynyrd/pippin:latest` / `:team`) and the standalone `pippin-mcp.mjs` bundle from [GitHub Releases](https://github.com/LynyrdGrynyrd/pippin/releases) — see [docs/self-hosting.md](docs/self-hosting.md).
+
+For a guided demo, start with the [2-minute walkthrough](docs/showcase/walkthrough.md) or the [3-minute Innovation Director gate-meeting walkthrough](docs/showcase/director-walkthrough.md).
 
 Claude and other AI agents can answer questions about a portfolio you export: [docs/mcp.md](docs/mcp.md).
 

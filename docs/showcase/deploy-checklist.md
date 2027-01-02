@@ -4,9 +4,9 @@ Netlify deploys application changes on `main` to [the public demo](https://prism
 
 ## Last verified deployment
 
-On 2026-12-28, the live demo reported `9b7a29b8`. All six [main checks](https://github.com/LynyrdGrynyrd/prismos/actions/runs/52187161772) passed for that revision, including 5,060 unit and component tests, 318 Chromium tests, 84 Firefox and WebKit tests combined, 27 database tests and both Docker jobs. The browser suites skipped 25 Chromium cases and 6 database cases. The live smoke checks and walkthrough passed after network retries.
+On 2027-01-02, the live demo reported `v0.12.0` (`73e8f1d8aeeb9478707285bd1e793acdf3985833`, `mode: "localStorage"`, `authEnabled: false`). All six [PR #115 CI checks](https://github.com/LynyrdGrynyrd/pippin/actions/runs/53306762436) passed (`quality`, `docker-smoke` x86 + ARM, `e2e`, `engines-e2e`, `db-e2e`) and all six [v0.12.0 release jobs](https://github.com/LynyrdGrynyrd/pippin/actions/runs/53310150339) published GHCR images and MCP assets (`pippin-mcp.mjs`, `pippin-mcp-licenses.md`). Live HTTP checks confirmed HSTS (`max-age=31536000; includeSubDomains; preload`), no `x-powered-by`/`x-nonce`, `404` on `/sign-in`, `/sign-up`, `/auth/mfa-setup`, and `/_next/image`, `Disallow: /` in `/robots.txt`, and `POST /api/ai/prism-score` returning `403` cross-origin and `400` without `x-provider-api-key` (both `cache-control: no-store`). Live Playwright checks passed `e2e/production-smoke.spec.ts` (including all 18 methodology pages on retry with `--timeout=90000`, 1 local-output check skipped) and `e2e/walkthrough.spec.ts` (2/2).
 
-[PR #54](https://github.com/LynyrdGrynyrd/prismos/pull/54) records an earlier deployment. The live checks above confirmed Netlify's HSTS policy, an absolute HTTPS share URL and a 404 from the image optimizer. The checklist below covers future builds. The owner still needs to confirm private operations, the timed rehearsal and sign-off in section 5.
+Earlier record: on 2026-12-28 (`9b7a29b8`, [PR #54](https://github.com/LynyrdGrynyrd/pippin/pull/54)). The checklist below covers future builds. The owner still needs to confirm private operations, the timed rehearsal and sign-off in section 5.
 
 ## 1. Build
 
