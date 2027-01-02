@@ -74,7 +74,8 @@ vi.mock('@/composition/data/import-export', () => ({
   importFromJson: vi.fn(() => ({ error: 'it is not a Pippin export.' })),
 }));
 
-vi.mock('@/modules/projects/model/project-csv', () => ({
+vi.mock('@/modules/projects/model/project-csv', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/projects/model/project-csv')>()),
   exportProjectsToCsv: vi.fn(() => ''),
 }));
 

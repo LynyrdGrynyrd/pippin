@@ -29,9 +29,6 @@ const columns: Column<Project>[] = [
   ['PRISM score', 17, p => p.prismScore],
   ['Project ID', 40, p => p.id],
   ['Project version', 29, p => p.version],
-  ['US trademark names reaching market', 39, p => p.launchReference?.reachedMarket],
-  ['Of those, still registered at 7.5 years', 42, p => p.launchReference?.stillRegistered],
-  ['Launch reference saved', 29, p => p.launchReference?.savedAt],
 ];
 
 function cell(value: Value, reference: string): string {
