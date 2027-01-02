@@ -19,3 +19,5 @@ Timed dry run (owner): under 2:15.
 ## A shorter path on a phone
 
 In a fresh browser profile, choose **Open the dashboard**, then **Review portfolio**. Under **Gate agenda**, open **Chemically Recycled PE Film Grade**. Look for **Money for Testing** under **The Ask**. You can see the request without recording a decision.
+
+For a 3-minute gate-meeting demo covering portfolio presets, deliverable links, CapEx/OpEx CFO metrics, and BYOK AI-PRISM jury runs, see the [Innovation Director walkthrough](director-walkthrough.md).
