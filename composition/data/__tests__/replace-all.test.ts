@@ -75,6 +75,7 @@ describe('STORED_KEYS', () => {
     'prismos-export', 'pippin-gate-actions-', // Download names
     'prismos-migration-done', 'prismos-demo-seeded', // Entries inside the app-settings key
     'pippin-tour-popover', // CSS class
+    'pippin-byok-keys-v1', // Tab-only sessionStorage key, cleared on sign-out in clearSharedData()
   ]);
 
   function sourceFiles(dir: string): string[] {

@@ -4,11 +4,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { DEFAULT_PS_MODEL, PS_DISCLAIMER, PS_PRISM_LABEL } from '@/modules/prism/model';
 import { PRISM_CRITERIA } from '@/modules/prism/model/prism-criteria';
+import { makeProject } from '@/composition/testing/fixtures/minimal-project';
 
 const store = vi.hoisted(() => ({
   prismProjects: [] as unknown[],
   portfolioSettings: { psModel: undefined as unknown },
   addPrismRaterWithScores: vi.fn(),
+  recordPrismPrompt: vi.fn((_projectId: string, _evaluationId: string, _text: string, _id?: string) => true),
   viewer: null as { id: string; name: string } | null,
 }));
 vi.mock('@/composition/store', () => ({
@@ -259,5 +261,125 @@ describe('AddAiRaterModal paste errors', () => {
   it('asks for a scores object when the paste has none', async () => {
     type(JSON.stringify({ PA1: 8 }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Expected a JSON object with a "scores" object of sub-factor scores');
+  });
+});
+
+describe('AddAiRaterModal BYOK API runner', () => {
+  const full = Object.fromEntries(subFactorIds.map((id) => [id, 8]));
+  const project = {
+    ...makeProject(),
+    id: 'p1',
+    prismEvaluations: [{ id: 'e1', raters: [], raterScores: [], prompts: [], calculations: { mainScores: {}, totalScore: null, ps: null, scoredCriteria: 0 } }],
+  };
+
+  afterEach(() => {
+    window.sessionStorage.clear();
+    store.prismProjects = [];
+    store.addPrismRaterWithScores.mockClear();
+    store.recordPrismPrompt.mockClear();
+    vi.restoreAllMocks();
+  });
+
+  async function openByok() {
+    store.prismProjects = [project];
+    render(<AddAiRaterModal open onOpenChange={() => {}} projectId="p1" evaluationId="e1" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Run with API' }));
+    return user;
+  }
+
+  it('runs 2 providers in parallel, handles partial failure, recomputes Ps, links promptId, and clears session keys', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body)) as { provider: string };
+      if (parsed.provider === 'anthropic') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-6',
+            scores: full,
+            count: 20,
+            rawOutput: JSON.stringify({ scores: full, ps: 99, recommendation: 'Go' }),
+            output: { recommendation: 'Go' },
+            dropped: [],
+            ignored: ['ps'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Provider rejected the API key.' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const user = await openByok();
+    await user.click(screen.getByRole('checkbox', { name: 'Claude (Anthropic)' }));
+    await user.click(screen.getByRole('checkbox', { name: 'ChatGPT (OpenAI)' }));
+    await user.type(screen.getByLabelText('Claude API key'), 'sk-ant-test');
+    await user.type(screen.getByLabelText('ChatGPT API key'), 'sk-openai-bad');
+
+    expect(window.sessionStorage.getItem('pippin-byok-keys-v1')).toContain('sk-ant-test');
+    await user.click(screen.getByRole('button', { name: 'Run AI-PRISM' }));
+
+    expect(await screen.findByText(`20/20 scores · ${PS_PRISM_LABEL} 75%`)).toBeInTheDocument();
+    expect(screen.getByText('Provider rejected the API key.')).toBeInTheDocument();
+    expect(screen.getByText(PS_DISCLAIMER)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(store.recordPrismPrompt).toHaveBeenCalledTimes(1);
+    const recordedPromptId = store.recordPrismPrompt.mock.calls[0]?.[3];
+    expect(typeof recordedPromptId).toBe('string');
+
+    expect(await axe(document.body)).toHaveNoViolations();
+
+    await user.click(screen.getByRole('button', { name: 'Clear keys' }));
+    expect(window.sessionStorage.getItem('pippin-byok-keys-v1')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Add to AI Jury' }));
+    expect(store.addPrismRaterWithScores).toHaveBeenCalledTimes(1);
+    expect(store.addPrismRaterWithScores.mock.lastCall?.[2]).toMatchObject({
+      type: 'ai-generated',
+      model: 'Claude',
+      aiRun: {
+        source: 'byok',
+        promptId: recordedPromptId,
+        promptVersion: 'prism-score/6',
+      },
+    });
+  });
+
+  it('saves multiple succeeded BYOK runs with distinct IDs', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body)) as { provider: string; model: string };
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          provider: parsed.provider,
+          model: parsed.model,
+          scores: full,
+          count: 20,
+          rawOutput: JSON.stringify({ scores: full }),
+          output: {},
+          dropped: [],
+          ignored: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const user = await openByok();
+    await user.click(screen.getByRole('checkbox', { name: 'Claude (Anthropic)' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Gemini (Google)' }));
+    await user.type(screen.getByLabelText('Claude API key'), 'sk-ant-1');
+    await user.type(screen.getByLabelText('Gemini API key'), 'AIza-2');
+    await user.click(screen.getByRole('button', { name: 'Run AI-PRISM' }));
+
+    expect(await screen.findAllByText(`20/20 scores · ${PS_PRISM_LABEL} 75%`)).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Add to AI Jury' }));
+
+    expect(store.addPrismRaterWithScores).toHaveBeenCalledTimes(2);
+    const id1 = (store.addPrismRaterWithScores.mock.calls[0]?.[2] as { id: string }).id;
+    const id2 = (store.addPrismRaterWithScores.mock.calls[1]?.[2] as { id: string }).id;
+    expect(id1).not.toBe(id2);
   });
 });

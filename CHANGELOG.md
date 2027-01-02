@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] — 2027-01-02
+
+### Added
+
+- **BYOK 1-click AI-PRISM scoring and CORE multi-model jury runner** via stateless relay `POST /api/ai/prism-score` (`composition/ai/prism-relay.ts`) for Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google), DeepSeek, and Perplexity Pro using plain `fetch` (zero new npm packages). Keys live only in browser `sessionStorage` with a **Clear keys** button, never touch the database or exports, and LLM-computed `totalScore`/`ps` are always stripped and recomputed locally. New **Run with API** tab in `AddAiRaterModal` records AI runs with `source: 'byok'` and links each run to the generated prompt (`recordPrismPrompt`).
+- **Optional stage CapEx vs. OpEx breakdown** (`capexByStage` on `ProjectFinancialsSchema`, data format **1.15.0**) inside a collapsible **CapEx share** panel in `CostTable`, keeping Cooper's gate-specific ECV and PI formulas 100% invariant on total stage costs. Shown on `CfoMetricsCard` with whole-percent shares and as an optional **CapEx still ahead · OpEx still ahead** summary line on `PortfolioReview` and `ScenarioMetrics` when recorded.
+- **Three-minute Innovation Director walkthrough** (`docs/showcase/director-walkthrough.md`) linked from `docs/showcase/walkthrough.md`.
+- **SQLite trigger capture in release snapshots** (`db/__tests__/releases/dump.ts`) plus the `0.11.0` release DB snapshot (27 tables, 11 projects, 62 triggers).
+
+### Changed
+
+- Excluded `/api/ai` from `proxy.ts` matcher so the BYOK route performs its own same-origin and DB-mode `run:prism` permission checks while keeping `connect-src 'self'`.
+- **Data format and browser format** bumped to **1.15.0**.
+
 ## [0.11.0] — 2027-01-01
 
 ### Added

@@ -41,6 +41,7 @@ async function dump(): Promise<void> {
 
   const { rows: tables } = await client.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
   const { rows: indexes } = await client.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name");
+  const { rows: triggers } = await client.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY name");
   const lines: string[] = [];
   for (const { name, sql } of tables) {
     lines.push(`${String(sql)};`);
@@ -59,7 +60,7 @@ async function dump(): Promise<void> {
     scorecards: await dal.scorecards.list(),
   };
   const out = path.resolve('db/__tests__/releases', packageJson.version);
-  writeFileSync(`${out}.sql`, `${[...lines, ...indexes.map(({ sql }) => `${String(sql)};`)].join('\n')}\n`);
+  writeFileSync(`${out}.sql`, `${[...lines, ...indexes.map(({ sql }) => `${String(sql)};`), ...triggers.map(({ sql }) => `${String(sql)};`)].join('\n')}\n`);
   writeFileSync(`${out}.json`, `${JSON.stringify(read)}\n`);
   client.close();
   console.log(`${out}.sql and .json written: ${tables.length} tables, ${read.projects.length} projects.`);

@@ -21,5 +21,17 @@ describe('CfoMetricsCard', () => {
     const { financials } = makeProject();
     render(<CfoMetricsCard financials={{ ...financials, cashFlows: [] }} />);
     expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(screen.queryByText(/CapEx:/)).not.toBeInTheDocument();
+  });
+
+  it('shows CapEx and OpEx totals with whole-percent shares when capexByStage is recorded', async () => {
+    const { financials } = makeProject();
+    const { container } = render(
+      <CfoMetricsCard financials={{ ...financials, capexByStage: { development: 475_000 } }} />,
+    );
+    expect(screen.getByText(/CapEx:/)).toBeInTheDocument();
+    expect(screen.getByText(/\$475,000 \(25%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/\$1,425,000 \(75%\)/)).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

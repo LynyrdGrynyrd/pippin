@@ -68,7 +68,7 @@ export interface PrismEvaluationSlice {
    * Returns false, keeping nothing, for a prompt over the stored cap: saving it would make the
    * project fail its parse on the next load.
    */
-  recordPrismPrompt: (projectId: string, evaluationId: string, text: string) => boolean;
+  recordPrismPrompt: (projectId: string, evaluationId: string, text: string, id?: string) => boolean;
   /** Save one Stage 1 step's finding on the evaluation; false when nothing was saved: a text over its cap, or no such evaluation. */
   saveStage1Finding: (projectId: string, evaluationId: string, stepId: Stage1StepId, finding: Stage1Finding) => boolean;
 
@@ -140,9 +140,9 @@ export const createPrismEvaluationSlice: StateCreator<AppStore, [], [], PrismEva
       return true;
     }),
 
-  recordPrismPrompt: (projectId, evaluationId, text) => {
+  recordPrismPrompt: (projectId, evaluationId, text, id) => {
     const record = PrismPromptRecordSchema.safeParse({
-      id: `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: id ?? `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       kind: 'prism-score',
       version: PRISM_PROMPT_VERSION,
       text,

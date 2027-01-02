@@ -260,6 +260,12 @@ describe('AiJuryCard AI-PRISM output', () => {
     expect(screen.getByText(output.bearCase)).toBeInTheDocument();
   });
 
+  it('labels a BYOK API run clearly in the audit trail', () => {
+    const byok: PrismRater = { ...ai('byok-1', 'ChatGPT'), aiRun: { source: 'byok', promptId: null, promptVersion: 'prism-score/6', pastedAt: '2026-12-11T10:00:00.000Z', output } };
+    renderJury([[byok, 64], [ai('gemini', 'Gemini'), 67.5]]);
+    expect(within(row('ChatGPT')).getByText('Run via API Dec 11, 2026')).toBeInTheDocument();
+  });
+
   it('opens by keyboard: scores with stated SDs, reasoning, bear case, risk register, next steps', async () => {
     const user = userEvent.setup();
     const { container } = renderJury(runs);

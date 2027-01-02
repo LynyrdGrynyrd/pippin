@@ -1,4 +1,16 @@
 export { calculateAiJury } from './ai-jury';
+export { parseAiScoresPaste, type AiScoresPaste } from './ai-run-output';
+export {
+  BYOK_GEMINI_MODEL_PATTERN,
+  BYOK_MODEL_PATTERN,
+  BYOK_PROVIDERS,
+  ByokProviderIdSchema,
+  ByokScoreRequestSchema,
+  extractJsonFromAiResponse,
+  type ByokProviderDefinition,
+  type ByokProviderId,
+  type ByokScoreRequest,
+} from './byok-providers';
 export { calculateAllPrism, calculatePs, rankCriteriaByImpact, rederivePrismResults, toCriterionScores } from './prism-calculator';
 export type { CriterionImpact } from './prism-calculator';
 export { RATER_NAME_MAX, isUnnamed, mayScoreCard, ownRater, raterLabel, raterNameError, teamRaters } from './raters';

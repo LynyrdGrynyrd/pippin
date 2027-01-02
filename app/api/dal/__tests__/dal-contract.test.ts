@@ -262,6 +262,10 @@ const approval = {
 const fullProject: PrismProject = {
   ...clone(projectA),
   id: 'contract-project-full',
+  financials: {
+    ...clone(projectA.financials),
+    capexByStage: { development: 100_000, launch: 250_000 },
+  },
   status: 'killed',
   sponsor: 'VP Materials',
   lead: 'Priya Nair',

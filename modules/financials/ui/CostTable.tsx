@@ -1,13 +1,16 @@
 'use client';
 
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { Button } from '@/shared/ui/button';
 import { Label } from '@/shared/ui/label';
 import { SectionHeader } from '@/shared/components/SectionHeader';
 import { STATUS_TONE } from '@/shared/components/status-tone';
 import { formatCurrency, NO_VALUE } from '@/shared/lib/format-utils';
-import { STAGE_COSTS, costsAhead, enteredCost, withCost, withStageAmount, type ProjectFinancials } from '@/modules/financials/model';
+import type { Patch } from '@/shared/lib/patch';
+import { STAGE_COSTS, costsAhead, enteredCost, withCost, withStageAmount, type ProjectFinancials, type StageCostStage } from '@/modules/financials/model';
 import { AmountField } from './saved-field';
 
 type Stage = (typeof STAGE_COSTS)[number]['stage'];
@@ -19,7 +22,7 @@ export interface CostTableProps {
   financials: ProjectFinancials;
   /** The gate whose ECV formula applies: a stage it no longer counts has nothing ahead. */
   gate: number;
-  onUpdate: (patch: Partial<ProjectFinancials>) => void;
+  onUpdate: (patch: Patch<ProjectFinancials>) => void;
 }
 
 /**
@@ -123,11 +126,79 @@ export const CostTable = memo(function CostTable({ financials, gate, onUpdate }:
           </tfoot>
         </table>
 
+        <CapexSection financials={financials} onUpdate={onUpdate} />
         <AheadUnit financials={financials} total={ahead.total} onUpdate={onUpdate} />
       </CardContent>
     </Card>
   );
 });
+
+/** Optional CapEx share of each stage's cost estimate; OpEx is derived as Estimate minus CapEx. */
+function CapexSection({ financials, onUpdate }: { financials: ProjectFinancials; onUpdate: CostTableProps['onUpdate'] }) {
+  const hasStoredCapex = Object.keys(financials.capexByStage ?? {}).length > 0;
+  const [open, setOpen] = useState(hasStoredCapex);
+  const saveCapex = (stage: StageCostStage, amount: number | null) => {
+    const current = financials.capexByStage ?? {};
+    const { [stage]: _previous, ...rest } = current;
+    const next = amount === null ? rest : { ...rest, [stage]: amount };
+    onUpdate({ capexByStage: Object.keys(next).length > 0 ? next : undefined });
+  };
+
+  return (
+    <div className="flex flex-col gap-3 border-t pt-3">
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-ml-2 h-8 px-2 font-medium"
+          aria-expanded={open}
+          aria-controls="capex-share-panel"
+          onClick={() => setOpen((current) => !current)}
+        >
+          {open ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
+          CapEx share
+        </Button>
+      </div>
+      {open && (
+        <div id="capex-share-panel" className="grid gap-3">
+          {STAGE_COSTS.map(({ stage, name, letter, field }) => {
+            const estimate = enteredCost(financials, field);
+            const capex = financials.capexByStage?.[stage];
+            const over = capex !== undefined && capex > financials[field] ? capex - financials[field] : null;
+            const overId = `${stage}-capex-over`;
+            const opex = estimate === null ? null : Math.max(0, estimate - (capex ?? 0));
+            return (
+              <div key={stage} className="grid grid-cols-1 gap-2 rounded-md border p-3 @md:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1fr)] @md:items-center">
+                <Label htmlFor={`capex-${stage}`} className="font-medium">
+                  {name} ({letter})
+                </Label>
+                <AmountField
+                  id={`capex-${stage}`}
+                  value={capex ?? null}
+                  onSave={(amount) => saveCapex(stage, amount)}
+                  min={0}
+                  aria-label={`${name} CapEx ($)`}
+                  aria-describedby={over === null ? undefined : overId}
+                  className="h-9 px-2 tabular-nums @md:text-right"
+                />
+                <p className="text-xs text-muted-foreground tabular-nums @md:text-right">
+                  OpEx: {opex === null ? NO_VALUE : formatCurrency(opex)}
+                </p>
+                {over !== null && (
+                  <p id={overId} className={`col-span-full flex items-start gap-1.5 text-xs font-medium ${STATUS_TONE.warning.text}`}>
+                    <STATUS_TONE.warning.Icon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {name} CapEx exceeds its estimate by {formatCurrency(over)}.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** An input cell; stacked, it carries the column's name itself. */
 function Cell({ label, children }: { label: string; children: ReactNode }) {

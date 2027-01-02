@@ -27,6 +27,7 @@ const EDITABLE_FINANCIAL_KEYS = [
   'launchReference',
   'plannedCostByStage',
   'actualCostByStage',
+  'capexByStage',
   // Typed in person-days only: in dollars it is derived from the costs.
   'resourcesRemaining',
   'resourcesRemainingUnit',
